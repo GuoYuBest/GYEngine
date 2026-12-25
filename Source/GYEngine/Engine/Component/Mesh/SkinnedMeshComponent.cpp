@@ -13,9 +13,9 @@ CSkinnedMeshComponent::CSkinnedMeshComponent()
 	MeshRenderLayerType = EMeshRenderLayerType::RENDERLAYER_SKINNED_OPAQUE;
 }
 
-void CSkinnedMeshComponent::CreateMesh(FSkinnedMeshRenderingData& MeshData, const string& InPath, const FIEParam& InParam)
+bool CSkinnedMeshComponent::CreateMesh(FSkinnedMeshRenderingData& MeshData, const string& InPath, const FIEParam& InParam)
 {
-	FMeshAssist::LoadFBXSkinnedMeshData(this, InPath, MeshData, InParam);
+	return FMeshAssist::LoadFBXSkinnedMeshData(this, InPath, MeshData, InParam);
 }
 
 void CSkinnedMeshComponent::TickAnimation(float InDeltaTime, FSkinnedTransformation& OutSkinnedTransformation)

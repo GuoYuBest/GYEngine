@@ -134,7 +134,7 @@ struct FGeometryMap :public IDirectXDeviceInterfece_Struct
 	void UpdateMaterialShaderResourceView(float DeltaTime, const FViewportInfo& ViewportInfo);
 	void UpdateLight(float DeltaTime, const FViewportInfo& ViewportInfo);
 	void UpdateFog(float DeltaTime, const FViewportInfo& ViewportInfo);
-	void UpdateSkinned(float DeltaTime, CComponent* InSkinComponent);
+	void UpdateSkinned(float DeltaTime);
 
 	//收集动态反射模型
 	void BuildDynamicReflectionMesh();
@@ -213,7 +213,7 @@ public:
 	void Draw2DTexture(float DeltaTime);
 	void DrawCubeMapTexture(float DeltaTime);
 	void DrawFog(float DeltaTime);
-	void DrawSkinned(float DeltaTime, int InSkinnedIndex = 0);
+	void DrawSkinned(int InSkinnedIndex);
 	void DrawEmptySkinned(float DeltaTime);
 public:
 	ID3D12DescriptorHeap* GetHeap()const {return DescriptorHeap.GetHeap();}

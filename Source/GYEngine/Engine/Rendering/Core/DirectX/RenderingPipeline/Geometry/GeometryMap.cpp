@@ -90,6 +90,8 @@ void FGeometryMap::UpdateCalculations(float DeltaTime, const FViewportInfo& View
 
 	UpdateFog(DeltaTime, ViewportInfo);
 
+	UpdateSkinned(DeltaTime);
+
 	//更新视口
 	DynamicShadowMap.UpdateCalculations(DeltaTime, ViewportInfo);
 }
@@ -347,15 +349,27 @@ void FGeometryMap::UpdateFog(float DeltaTime, const FViewportInfo& ViewportInfo)
 	}
 }
 
-void FGeometryMap::UpdateSkinned(float DeltaTime, CComponent* InSkinComponent)
+void FGeometryMap::UpdateSkinned(float DeltaTime)
 {
-	if (CSkinnedMeshComponent* InSkinnedMeshComponent = dynamic_cast<CSkinnedMeshComponent*>(InSkinComponent))
+	// guoyu:每帧在任何绘制通道之前采样一次，同一对象的所有绘制共享这份姿态。
+	for (const auto& RenderingData : FGeometry::RenderingDatas)
 	{
-		FSkinnedTransformation SkinnedTransformation;
-		InSkinnedMeshComponent->TickAnimation(DeltaTime, SkinnedTransformation);
+		if (RenderingData->SkinnedMeshObjectIndex < 0)
+		{
+			continue;
+		}
 
-		// guoyu:当前骨骼矩阵缓冲只分配一个槽，各次蒙皮绘制都写入槽 0。
-		SkinnedConstantBufferViews.Update(0,&SkinnedTransformation);
+		auto* SkinnedMeshComponent = static_cast<CSkinnedMeshComponent*>(RenderingData->Mesh);
+		FSkinnedTransformation SkinnedTransformation;
+		SkinnedMeshComponent->TickAnimation(DeltaTime, SkinnedTransformation);
+
+		// guoyu:DirectXMath 使用行布局，写入着色器常量缓冲区前按列布局转置。
+		for (XMFLOAT4X4& BoneTransform : SkinnedTransformation.BoneTransforms)
+		{
+			XMStoreFloat4x4(&BoneTransform, XMMatrixTranspose(XMLoadFloat4x4(&BoneTransform)));
+		}
+
+		SkinnedConstantBufferViews.Update(RenderingData->SkinnedMeshObjectIndex, &SkinnedTransformation);
 	}
 }
 
@@ -553,7 +567,19 @@ void FGeometryMap::BuildLightConstantBuffer()
 
 void FGeometryMap::BuildSkinnedMeshConstantBuffer()
 {
-	SkinnedConstantBufferViews.CreateConstant(sizeof(FSkinnedTransformation), 1);
+	int SkinnedMeshCount = 0;
+	for (const auto& RenderingData : FGeometry::RenderingDatas)
+	{
+		if (dynamic_cast<CSkinnedMeshComponent*>(RenderingData->Mesh))
+		{
+			RenderingData->SkinnedMeshObjectIndex = SkinnedMeshCount++;
+		}
+	}
+
+	if (SkinnedMeshCount > 0)
+	{
+		SkinnedConstantBufferViews.CreateConstant(sizeof(FSkinnedTransformation), SkinnedMeshCount);
+	}
 }
 
 UINT FGeometryMap::GetDrawMeshObjectNumber()
@@ -709,7 +735,7 @@ void FGeometryMap::DrawFog(float DeltaTime)
 		FogConstantBufferViews.GetBuffer()->GetGPUVirtualAddress());
 }
 
-void FGeometryMap::DrawSkinned(float DeltaTime, int InSkinnedIndex)
+void FGeometryMap::DrawSkinned(int InSkinnedIndex)
 {
 	int ConstantBufferByteSize = SkinnedConstantBufferViews.GetConstantBufferByteSize();
 	

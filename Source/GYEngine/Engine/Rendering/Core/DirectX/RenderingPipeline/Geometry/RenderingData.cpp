@@ -15,7 +15,7 @@ FRenderingData::FRenderingData()
 	, Mesh(NULL)
 	, MeshRenderingData(NULL)
 {
-	SkinnedMeshObjectIndex = 0;
+	SkinnedMeshObjectIndex = -1;
 }
 
 ERenderingMeshType FRenderingData::GetMeshType() const

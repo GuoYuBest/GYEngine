@@ -5,12 +5,14 @@
 #include "../Actor/Sky/Fog.h"
 #include "../Actor/Sky/Sky.h"
 #include "../Component/Mesh/Core/MeshComponentType.h"
+#include "../Debug/Log/SimpleLog.h"
 #include "../Mesh/BoxMesh.h"
 #include "../Mesh/Core/Material/Material.h"
 #include "../Mesh/CustomMesh.h"
 #include "../Mesh/CylinderMesh.h"
 #include "../Mesh/PlaneMesh.h"
 #include "../Mesh/PyramidMesh.h"
+#include "../Mesh/SkinnedMesh.h"
 #include "../Mesh/SphereMesh.h"
 #include "../Mesh/TorusMesh.h"
 
@@ -158,6 +160,24 @@ void PopulateDefaultScene(CWorld& World)
 		{
 			Material->SetMaterialType(EMaterialType::HalfLambert);
 			Material->SetBaseColor(fvector_4d(0.78f, 0.43f, 0.18f, 1.f));
+		}
+	}
+
+	if (GSkinnedMesh* Character = World.CreateActorObject<GSkinnedMesh>())
+	{
+		const std::string RelativePath = "Animation/LoopCharacter.fbx";
+		Character->Rename("Waving Robot");
+		if (Character->CreateMesh(FEnginePathHelper::GetEngineContentPath() + "/" + RelativePath))
+		{
+			Character->SetPosition(XMFLOAT3(-2.5f, FloorHeight, 5.f));
+			Character->SetScale(fvector_3d(1.35f));
+			// guoyu:当前阴影着色器只处理静态网格，角色在主通道显示蒙皮动画。
+			Character->SetCastShadow(false);
+			Engine_Log("Default scene loaded looping animation: %s", RelativePath.c_str());
+		}
+		else
+		{
+			Engine_Log_Warning("Could not place looping animation: %s", RelativePath.c_str());
 		}
 	}
 

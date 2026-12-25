@@ -25,8 +25,8 @@ public:
 	//骨架
 	CSkeleton* Skeleton;
 
-	//当前的动画Transform
-	std::vector<XMFLOAT4X4> CurrentAnimationBoneTransforms;
+	std::vector<size_t> BoneEvaluationOrder;
+	std::vector<XMFLOAT4X4> InverseBindTransforms;
 
 	//动画序列
 	std::map<std::string, CAnimationSequence*> Sequences;

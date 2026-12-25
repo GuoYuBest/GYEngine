@@ -116,6 +116,12 @@ void FRenderLayer::DrawObject(float DeltaTime,std::weak_ptr<FRenderingData>& InW
 
 		if (GetRenderingConditions())
 		{
+			const bool bSkinned = InRenderingData->GetMeshType() == ERenderingMeshType::SKINNED_MESH_TYPE;
+			if (bSkinned && InRenderingData->SkinnedMeshObjectIndex < 0)
+			{
+				return;
+			}
+
 			UINT MeshOffset = GeometryMap->MeshConstantBufferViews.GetConstantBufferByteSize();
 
 			D3D12_VERTEX_BUFFER_VIEW VBV = GeometryMap->Geometrys[InRenderingData->GeometryKey].GetVertexBufferView(InRenderingData->GeometryKey);
@@ -136,11 +142,9 @@ void FRenderLayer::DrawObject(float DeltaTime,std::weak_ptr<FRenderingData>& InW
 
 			//模型起始地址偏移
 
-			if (InRenderingData->GetMeshType() == ERenderingMeshType::SKINNED_MESH_TYPE)
+			if (bSkinned)
 			{
-				GeometryMap->UpdateSkinned(DeltaTime, InRenderingData->Mesh);
-
-				GeometryMap->DrawSkinned(DeltaTime,InRenderingData->SkinnedMeshObjectIndex);
+				GeometryMap->DrawSkinned(InRenderingData->SkinnedMeshObjectIndex);
 			}
 			else
 			{

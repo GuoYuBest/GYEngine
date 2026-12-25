@@ -1,5 +1,6 @@
 #pragma once
 #include "../../Mesh/Core/MeshManage.h"
+#include <type_traits>
 
 namespace MeshConstruction
 {
@@ -10,6 +11,19 @@ namespace MeshConstruction
 		{
             size_t HashKey = 0;
             InMesh->BuildKey(HashKey, forward<ParamTypes>(Params)...);
+
+            if constexpr (std::is_same_v<MeshType, FSkinnedVertex>)
+            {
+                // guoyu:每个蒙皮组件持有自己的播放状态，建好动画数据后才登记几何体。
+                FRenderContent<MeshType> MeshData;
+                if (!InMesh->CreateMesh(MeshData, forward<ParamTypes>(Params)...) || !MeshData.Data.IsVaild())
+                {
+                    return nullptr;
+                }
+                InManage->GetRenderingPipeline()->BuildMesh(HashKey, InMesh, MeshData);
+                InMesh->Initialize();
+                return InMesh;
+            }
 
             std::shared_ptr<FRenderingData> RenderingData;
             if (InManage->GetRenderingPipeline()->FindMeshRenderingDataByHash(HashKey, RenderingData, (int)InMesh->GetRenderLayerType()))

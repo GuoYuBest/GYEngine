@@ -11,7 +11,12 @@ FSkinnedAnimationData::FSkinnedAnimationData()
 
 void FSkinnedAnimationData::TickAnimation(float InDeltaTime, FSkinnedTransformation& OutSkinnedTransformation)
 {
-	int BoneNumber = Skeleton->Bones.size();
+	if (!Skeleton || BoneEvaluationOrder.empty())
+	{
+		return;
+	}
+
+	const size_t BoneNumber = Skeleton->Bones.size();
 	std::vector<XMFLOAT4X4> UnhandledBoneTransforms(BoneNumber);
 
 	// guoyu:先采样当前片段的骨骼局部姿态，再沿父子层级累积变换。
@@ -44,34 +49,26 @@ bool FSkinnedAnimationData::ProcessAnimation(
 
 void FSkinnedAnimationData::ProcessBoneTransforms(const std::vector<XMFLOAT4X4>& UnhandledBoneTransforms, std::vector<XMFLOAT4X4>& OutBoneTransforms)
 {
-	// guoyu:根骨骼没有父骨骼，后续骨骼按父索引读取已计算的姿态。
-	OutBoneTransforms[0] = UnhandledBoneTransforms[0];
-
-	for (int i = 1; i < Skeleton->Bones.size(); i++)
+	// guoyu:按导入时确定的先父后子顺序计算全局姿态，结果仍写回原骨骼索引。
+	for (size_t Index : BoneEvaluationOrder)
 	{
-		XMMATRIX CurrentUnhandledBoneTransforms = XMLoadFloat4x4(&UnhandledBoneTransforms[i]);
-	
-		int ParentIndex = Skeleton->BoneHierarchy[i];
-		XMMATRIX CurrentBoneParentTransforms = XMLoadFloat4x4(&OutBoneTransforms[ParentIndex]);
-	
-		XMMATRIX BoneTransforms = XMMatrixMultiply(CurrentUnhandledBoneTransforms,CurrentBoneParentTransforms);
-	
-		XMStoreFloat4x4(&OutBoneTransforms[i], BoneTransforms);
+		XMMATRIX Transform = XMLoadFloat4x4(&UnhandledBoneTransforms[Index]);
+		const int Parent = Skeleton->BoneHierarchy[Index];
+		if (Parent >= 0)
+		{
+			Transform = XMMatrixMultiply(Transform, XMLoadFloat4x4(&OutBoneTransforms[Parent]));
+		}
+		XMStoreFloat4x4(&OutBoneTransforms[Index], Transform);
 	}
 }
 
 void FSkinnedAnimationData::ProcessBoneTransforms(const std::vector<XMFLOAT4X4>& InBoneTransforms, FSkinnedTransformation& OutSkinnedTransformation)
 {
-	for (int i = 0; i < Skeleton->Bones.size(); i++)
+	for (size_t Index = 0; Index < InverseBindTransforms.size(); ++Index)
 	{
-		XMFLOAT4X4 BoneMatrix = EngineMath::ToFloat4x4(Skeleton->Bones[i].BoneMatrix);;
-		XMMATRIX BoneTransforms = XMLoadFloat4x4(&BoneMatrix);
-
-		XMMATRIX RelativeBoneTransforms = XMLoadFloat4x4(&InBoneTransforms[i]);
-
-		XMMATRIX FinalTransform = XMMatrixMultiply(BoneTransforms,RelativeBoneTransforms);
-
-		XMStoreFloat4x4(&OutSkinnedTransformation.BoneTransforms[i],FinalTransform);
+		const XMMATRIX InverseBind = XMLoadFloat4x4(&InverseBindTransforms[Index]);
+		const XMMATRIX BoneTransform = XMLoadFloat4x4(&InBoneTransforms[Index]);
+		XMStoreFloat4x4(&OutSkinnedTransformation.BoneTransforms[Index], XMMatrixMultiply(InverseBind, BoneTransform));
 	}
 }
 

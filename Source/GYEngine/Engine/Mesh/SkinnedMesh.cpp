@@ -23,7 +23,7 @@ void GSkinnedMesh::Draw(float DeltaTime)
 
 }
 
-void GSkinnedMesh::CreateMesh(const string& InPath, const FIEParam& InParam)
+bool GSkinnedMesh::CreateMesh(const string& InPath, const FIEParam& InParam)
 {
-	CREATE_SKINNED_RENDER_DATA(CSkinnedMeshComponent, InPath, InParam);
+	return ActorMeshConstruction::CreateSkinnedMeshRenderData<CSkinnedMeshComponent>(GetMeshManage(), this, InPath, InParam) != nullptr;
 }

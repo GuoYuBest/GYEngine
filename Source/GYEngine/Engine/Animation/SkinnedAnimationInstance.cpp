@@ -1,5 +1,6 @@
 #include "SkinnedAnimationInstance.h"
 #include "../Mesh/Core/SkinnedTransformation.h"
+#include <cmath>
 
 CSkinnedAnimationInstance::CSkinnedAnimationInstance()
 {
@@ -13,26 +14,23 @@ void CSkinnedAnimationInstance::Tick(float DeltaTime)
 
 void CSkinnedAnimationInstance::TickAnimation(float InDeltaTime, FSkinnedTransformation& OutSkinnedTransformation)
 {
-	AnimationData.AnimationTime += InDeltaTime * 0.02f;
-
-	float MaxAnimationTime = AnimationData.GetCurrentAnimationTimeLength();
-	if (AnimationData.AnimationTime >= MaxAnimationTime)
+	const float DurationSeconds = AnimationData.GetCurrentAnimationTimeLength();
+	if (DurationSeconds <= 0.f || !std::isfinite(DurationSeconds) || !AnimationData.Skeleton)
 	{
-		AnimationData.AnimationTime = 0.f;
-
-		// guoyu:片段到尾时将计时归零，并在本次更新中恢复骨骼初始矩阵。
 		ResetSkinnedTransformation(OutSkinnedTransformation);
+		return;
 	}
-	else
+
+	if (std::isfinite(InDeltaTime) && InDeltaTime > 0.f)
 	{
-		AnimationData.TickAnimation(InDeltaTime, OutSkinnedTransformation);
+		// guoyu:用秒推进片段，跨过末帧时保留余量，当前帧直接采样下一轮姿态。
+		AnimationData.AnimationTime = static_cast<float>(std::fmod(
+			static_cast<double>(AnimationData.AnimationTime) + InDeltaTime, static_cast<double>(DurationSeconds)));
 	}
+	AnimationData.TickAnimation(InDeltaTime, OutSkinnedTransformation);
 }
 
 void CSkinnedAnimationInstance::ResetSkinnedTransformation(FSkinnedTransformation& OutSkinnedTransformation)
 {
-	for (int i = 0; i < AnimationData.Skeleton->Bones.size(); i++)
-	{
-		OutSkinnedTransformation.BoneTransforms[i] = EngineMath::ToFloat4x4(AnimationData.Skeleton->Bones[i].BoneMatrix);
-	}
+	OutSkinnedTransformation = FSkinnedTransformation();
 }

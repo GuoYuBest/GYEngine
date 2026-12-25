@@ -15,7 +15,7 @@ class CSkinnedMeshComponent :public CMeshComponent
 public:
 	CSkinnedMeshComponent();
 
-	void CreateMesh(FSkinnedMeshRenderingData& MeshData, const string& InPath,const FIEParam& InParam);
+	bool CreateMesh(FSkinnedMeshRenderingData& MeshData, const string& InPath,const FIEParam& InParam);
 
 	virtual ERenderingMeshType GetMeshType() const { return ERenderingMeshType::SKINNED_MESH_TYPE; }
 

@@ -88,6 +88,7 @@ void FBoneAnimation::ProcessBoneAnimation(float InAnimationTime, XMFLOAT4X4& Out
                     ZeroVector,
                     LerpQuat,
                     LerpTranslation));
+            return;
         }
     }
 }

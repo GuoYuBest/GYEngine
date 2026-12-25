@@ -17,5 +17,5 @@ protected:
 		CMeshComponent* InMeshComponent,
 		const string& InPath,
 		FRenderContent<T>& MeshData,
-		const FIEParam& InParam, std::function<void(const FIERenderData&)> ExtendFunction);
+		const FIEParam& InParam, std::function<bool(const FIERenderData&)> ExtendFunction);
 };
