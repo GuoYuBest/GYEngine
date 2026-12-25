@@ -1,222 +1,135 @@
 #include "DynamicShadowCubeMap.h"
+#include "DynamicShadowMap.h"
 #include "../../Geometry/GeometryMap.h"
-#include "../../PipelineState/DirectXPipelineState.h"
-#include "../../../.././../../Core/Viewport/ClientViewport.h"
-#include "../../RenderLayer/RenderLayerManage.h"
-#include "../../../../../../Config/EngineRenderConfig.h"
-#include "../../../../../../Component/Mesh/Core/MeshComponentType.h"
-#include "../../../../../../Component/Mesh/Core/MeshComponent.h"
-#include "../../../../../../Manage/LightManage.h"
-#include "../../../../../../Component/Light/PointLightComponent.h"
+#include "../../RenderLayer/RenderLayer/OpaqueShadowRenderLayer.h"
 #include "../../RootSignature/DirectXRootSignatureType.h"
+#include "../../../../../../Component/Light/Core/LightConstantBuffer.h"
+#include "../../../../../../Debug/Log/SimpleLog.h"
+#include <algorithm>
 
 FDynamicShadowCubeMap::FDynamicShadowCubeMap()
-	:Super()
 {
-	
+	RenderTarget = std::make_shared<FCubeMapRenderTarget>(MaxLights);
 }
 
-void FDynamicShadowCubeMap::OnResize(int InWidth, int InHeight)
+UINT FDynamicShadowCubeMap::GetFirstView() const
 {
+	return 1 + GeometryMap->GetDynamicReflectionViewportNum() + FDynamicShadowMap::MaxLights;
 }
 
-//不一样
-void FDynamicShadowCubeMap::UpdateCalculations(float DeltaTime, const FViewportInfo& ViewportInfo)
+void FDynamicShadowCubeMap::BuildRenderTargetDescriptor()
 {
-	if (CubeMapViewport.size() == 6)
+	SetSRVOffset(GeometryMap->GetDrawTexture2DResourcesNumber() + GeometryMap->GetDrawCubeMapResourcesNumber() + 2);
+	BuildSRVOffset();
+
+	const D3D12_DESCRIPTOR_HEAP_DESC HeapDesc = {
+		D3D12_DESCRIPTOR_HEAP_TYPE_RTV, FaceCount * MaxLights, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0
+	};
+	const auto Device = GetD3D12Device();
+	const HRESULT Result = Device->CreateDescriptorHeap(&HeapDesc, IID_PPV_ARGS(RenderViews.ReleaseAndGetAddressOf()));
+	if (SUCCEEDED(Result))
 	{
-		int Index = 0;
-		for (int i = 0; i < GetLightManage()->GetLights().size(); i++)
+		auto* Target = static_cast<FCubeMapRenderTarget*>(RenderTarget.get());
+		for (UINT Slice = 0; Slice < FaceCount * MaxLights; ++Slice)
 		{
-			CLightComponent* Tmp = GetLightManage()->GetLights()[i];
-			if (Tmp->GetLightType() == ELightType::PointLight)
-			{
-				XMFLOAT3 F3 = Tmp->GetPosition();
-				SetViewportPosition(fvector_3d(F3.x, F3.y, F3.z));
-
-				for (size_t j = 0; j < 6; j++)
-				{
-					FViewportInfo MyViewportInfo;
-
-					XMFLOAT3 ViewPosition = CubeMapViewport[j]->GetPosition();
-					MyViewportInfo.ViewPosition = XMFLOAT4(ViewPosition.x, ViewPosition.y, ViewPosition.z, 1.f);
-					MyViewportInfo.ViewMatrix = CubeMapViewport[j]->ViewMatrix;
-					MyViewportInfo.ProjectMatrix = CubeMapViewport[j]->ProjectMatrix;
-
-					GeometryMap->UpdateViewportConstants(DeltaTime, MyViewportInfo,
-						1 +//给主视口
-						GeometryMap->GetDynamicReflectionViewportNum() + //给Shadow动态摄像机
-						1 +//给Shadow摄像机
-						j + Index * 6 //给动态摄像机
-						);
-				}
-
-				Index++;
-			}
+			Target->GetCPURenderTargetView(Slice) = CD3DX12_CPU_DESCRIPTOR_HANDLE(
+				RenderViews->GetCPUDescriptorHandleForHeapStart(), Slice, GetDescriptorHandleIncrementSizeByRTV());
 		}
 	}
+	else
+	{
+		Engine_Log_Warning("Could not allocate point shadow views (0x%08X).", static_cast<UINT>(Result));
+	}
+
+	RenderTarget->Initialize(Width, Height, DXGI_FORMAT_R32_FLOAT);
 }
 
-void FDynamicShadowCubeMap::Initialize(
-	FGeometryMap* InGeometryMap,
-	FDirectXPipelineState* InDirectXPipelineState,
-	FRenderLayerManage* InRenderLayer)
+void FDynamicShadowCubeMap::BuildDepthStencil()
 {
-	Super::Initialize(InGeometryMap, InDirectXPipelineState, InRenderLayer);
+	const D3D12_DESCRIPTOR_HEAP_DESC HeapDesc = {
+		D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 1, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0
+	};
+	const auto Device = GetD3D12Device();
+	HRESULT Result = Device->CreateDescriptorHeap(&HeapDesc, IID_PPV_ARGS(DepthView.ReleaseAndGetAddressOf()));
+	if (SUCCEEDED(Result))
+	{
+		const auto Desc = CD3DX12_RESOURCE_DESC::Tex2D(DXGI_FORMAT_D24_UNORM_S8_UINT, Width, Height, 1, 1,
+			1, 0, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL);
+		const CD3DX12_HEAP_PROPERTIES Heap(D3D12_HEAP_TYPE_DEFAULT);
+		const CD3DX12_CLEAR_VALUE Clear(DXGI_FORMAT_D24_UNORM_S8_UINT, 1.f, 0);
+		Result = Device->CreateCommittedResource(&Heap, D3D12_HEAP_FLAG_NONE, &Desc,
+			D3D12_RESOURCE_STATE_DEPTH_WRITE, &Clear, IID_PPV_ARGS(DepthStencilBuffer.ReleaseAndGetAddressOf()));
+	}
+	if (FAILED(Result))
+	{
+		Engine_Log_Warning("Could not allocate point shadow depth (0x%08X).", static_cast<UINT>(Result));
+		return;
+	}
+
+	DSVDes = CD3DX12_CPU_DESCRIPTOR_HANDLE(DepthView->GetCPUDescriptorHandleForHeapStart());
+	Device->CreateDepthStencilView(DepthStencilBuffer.Get(), nullptr, DSVDes);
 }
 
-//不一样 DynamicCubeMap
+void FDynamicShadowCubeMap::RegisterLight(float DeltaTime, FLight& Light)
+{
+	if (LightCount >= MaxLights || Light.EndAttenuation <= 0.001f ||
+		!RenderViews || !DepthStencilBuffer || !RenderTarget->GetRenderTarget())
+	{
+		return;
+	}
+
+	const XMVECTOR Eye = XMLoadFloat3(&Light.Position);
+	const FTmpViewportCapture Capture(fvector_3d(0.f));
+	const XMMATRIX Projection = XMMatrixPerspectiveFovLH(XM_PIDIV2, 1.f,
+		(std::min)(0.1f, Light.EndAttenuation * 0.05f), Light.EndAttenuation);
+	FViewportInfo Viewport;
+	XMStoreFloat4x4(&Viewport.ProjectMatrix, Projection);
+	// guoyu:点光源阴影的顶点和接收端使用同一远端距离归一化径向深度。
+	XMStoreFloat4(&Viewport.ViewPosition, XMVectorSetW(Eye, Light.EndAttenuation));
+	for (UINT Face = 0; Face < FaceCount; ++Face)
+	{
+		const auto& Direction = Capture.TargetPoint[Face];
+		const auto& Up = Capture.UP[Face];
+		const XMMATRIX View = XMMatrixLookToLH(Eye, XMVectorSet(Direction.x, Direction.y, Direction.z, 0.f),
+			XMVectorSet(Up.x, Up.y, Up.z, 0.f));
+		XMStoreFloat4x4(&Viewport.ViewMatrix, View);
+		GeometryMap->UpdateViewportConstants(DeltaTime, Viewport, GetFirstView() + LightCount * FaceCount + Face);
+	}
+	Light.ShadowIndex = static_cast<int>(LightCount++);
+}
+
 void FDynamicShadowCubeMap::PreDraw(float DeltaTime)
 {
-	if (FCubeMapRenderTarget* InRenderTarget = dynamic_cast<FCubeMapRenderTarget*>(RenderTarget.get()))
+	auto CommandList = GetGraphicsCommandList();
+	if (LightCount > 0)
 	{
-		int Index = 0;
-		for (int j = 0; j < GetLightManage()->GetLights().size(); j++)
+		auto* Target = static_cast<FCubeMapRenderTarget*>(RenderTarget.get());
+		auto* Resource = Target->GetRenderTarget();
+		const auto Begin = CD3DX12_RESOURCE_BARRIER::Transition(Resource,
+			D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+		CommandList->ResourceBarrier(1, &Begin);
+		const auto Viewport = Target->GetViewport();
+		const auto Scissor = Target->GetScissorRect();
+		CommandList->RSSetViewports(1, &Viewport);
+		CommandList->RSSetScissorRects(1, &Scissor);
+
+		const UINT FirstView = GetFirstView();
+		const UINT BufferStride = GeometryMap->GetViewportConstantBufferByteSize();
+		const auto BufferBase = GeometryMap->GetViewportGPUVirtualAddress();
+		for (UINT Slice = 0; Slice < LightCount * FaceCount; ++Slice)
 		{
-			CLightComponent* Tmp = GetLightManage()->GetLights()[j];
-			if (Tmp->GetLightType() == ELightType::PointLight)
-			{
-				//指向哪个资源 转换其状态
-				CD3DX12_RESOURCE_BARRIER ResourceBarrierPresent = CD3DX12_RESOURCE_BARRIER::Transition(
-					InRenderTarget->GetRenderTarget(),
-					D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_STATE_RENDER_TARGET);
-
-				GetGraphicsCommandList()->ResourceBarrier(1, &ResourceBarrierPresent);
-
-				//需要每帧执行
-				//绑定矩形框
-				auto RenderTargetViewport = InRenderTarget->GetViewport();
-				auto RenderTargetScissorRect = InRenderTarget->GetScissorRect();
-				GetGraphicsCommandList()->RSSetViewports(1, &RenderTargetViewport);
-				GetGraphicsCommandList()->RSSetScissorRects(1, &RenderTargetScissorRect);
-
-				UINT CBVSize = GeometryMap->GetViewportConstantBufferByteSize();
-				for (size_t i = 0; i < 6; i++)
-				{
-					//清除画布
-					GetGraphicsCommandList()->ClearRenderTargetView(
-						InRenderTarget->GetCPURenderTargetView(i),
-						DirectX::Colors::White,
-						0, nullptr);
-
-					//清除深度模板缓冲区
-					GetGraphicsCommandList()->ClearDepthStencilView(
-						DSVDes,
-						D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
-						1.f, 0, 0, NULL);
-
-					//输出的合并阶段
-					GetGraphicsCommandList()->OMSetRenderTargets(1,
-						&InRenderTarget->GetCPURenderTargetView(i),
-						true,
-						&DSVDes);
-
-					//更新6个摄像机 绑定6个摄像机
-					auto ViewprotAddr = GeometryMap->GetViewportGPUVirtualAddress();
-					ViewprotAddr += (
-						1 + //主摄像机
-						GeometryMap->GetDynamicReflectionViewportNum() + //CubeMap 反射
-						1 + //Shadow 平行光 聚光灯
-						i + Index * 6 //
-						) * CBVSize;
-
-					GetGraphicsCommandList()->SetGraphicsRootConstantBufferView(Signature_Viewport, ViewprotAddr);
-
-					RenderLayer->ResetPSO(RENDERLAYER_SHADOW_RENDER, EPipelineState::PointLightShadow);
-
-					//各类层级渲染
-					RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_OPAQUE, ERenderingConditions::RC_Shadow);
-					RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_SKINNED_OPAQUE, ERenderingConditions::RC_Shadow);//渲染动画层
-					RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_TRANSPARENT, ERenderingConditions::RC_Shadow);
-					RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_OPAQUE_REFLECTOR, ERenderingConditions::RC_Shadow);
-				}
-
-				CD3DX12_RESOURCE_BARRIER ResourceBarrierPresentRenderTarget = CD3DX12_RESOURCE_BARRIER::Transition(
-					RenderTarget->GetRenderTarget(),
-					D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_GENERIC_READ);
-
-				GetGraphicsCommandList()->ResourceBarrier(1, &ResourceBarrierPresentRenderTarget);
-
-				//更新CubeMap
-				//Debug 看
-
-				//绘制到ShadowCubeMap
-				GetGraphicsCommandList()->SetGraphicsRootDescriptorTable(Signature_ShadowCubeMap, InRenderTarget->GetGPUSRVOffset());
-			
-				Index++;
-			}
+			const auto TargetView = Target->GetCPURenderTargetView(Slice);
+			CommandList->ClearRenderTargetView(TargetView, DirectX::Colors::White, 0, nullptr);
+			CommandList->ClearDepthStencilView(DSVDes, D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
+				1.f, 0, 0, nullptr);
+			CommandList->OMSetRenderTargets(1, &TargetView, false, &DSVDes);
+			CommandList->SetGraphicsRootConstantBufferView(Signature_Viewport,
+				BufferBase + (FirstView + Slice) * BufferStride);
+			FOpaqueShadowRenderLayer::DrawCasters(*RenderLayer, DeltaTime, PointLightShadow, PointLightShadowSkinned);
 		}
+		const auto End = CD3DX12_RESOURCE_BARRIER::Transition(Resource,
+			D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+		CommandList->ResourceBarrier(1, &End);
 	}
-}
-
-//不一样
-void FDynamicShadowCubeMap::Draw(float DeltaTime)
-{
-
-}
-
-//偏移不一样
-void FDynamicShadowCubeMap::BuildDepthStencilDescriptor()
-{
-	UINT DescriptorHandleIncrementSize = GetD3D12Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-
-	DSVDes = CD3DX12_CPU_DESCRIPTOR_HANDLE(
-		GetDSVHeap()->GetCPUDescriptorHandleForHeapStart(),
-		3,
-		DescriptorHandleIncrementSize);
-}
-
-//RenderTarget 偏移不一样
-void FDynamicShadowCubeMap::BuildRenderTargetRTV()
-{
-	UINT RTVDescriptorSize = GetDescriptorHandleIncrementSizeByRTV();
-
-	//RTV的起始
-	auto RTVDesHeapStart = GetRTVHeap()->GetCPUDescriptorHandleForHeapStart();
-
-	if (FCubeMapRenderTarget* InRenderTarget = dynamic_cast<FCubeMapRenderTarget*>(RenderTarget.get()))
-	{
-		//偏移的地址记录
-		for (size_t i = 0; i < 6; i++)
-		{
-			InRenderTarget->GetCPURenderTargetView(i) = CD3DX12_CPU_DESCRIPTOR_HANDLE(
-				RTVDesHeapStart,
-				FEngineRenderConfig::GetRenderConfig()->SwapChainCount
-				+ 6  //反射 CubeMap的摄像机
-				+ i,
-				RTVDescriptorSize);
-		}
-	}
-}
-
-void FDynamicShadowCubeMap::BuildRenderTargetSRV()
-{
-	UINT CBVDescriptorSize = GetDescriptorHandleIncrementSizeByCBV_SRV_UAV();
-
-	auto CPUSRVDesHeapStart = GeometryMap->GetHeap()->GetCPUDescriptorHandleForHeapStart();
-	auto GPUSRVDesHeapStart = GeometryMap->GetHeap()->GetGPUDescriptorHandleForHeapStart();
-
-	int Offset =
-		GeometryMap->GetDrawTexture2DResourcesNumber() +
-		GeometryMap->GetDrawCubeMapResourcesNumber() +
-		1 + //反射cubemap
-		1;//shadop
-
-	if (FCubeMapRenderTarget* InRenderTarget = dynamic_cast<FCubeMapRenderTarget*>(RenderTarget.get()))
-	{
-		InRenderTarget->GetCPUSRVOffset() =
-			CD3DX12_CPU_DESCRIPTOR_HANDLE(CPUSRVDesHeapStart,
-				Offset,
-				CBVDescriptorSize);
-
-		InRenderTarget->GetGPUSRVOffset() =
-			CD3DX12_GPU_DESCRIPTOR_HANDLE(GPUSRVDesHeapStart,
-				Offset,
-				CBVDescriptorSize);
-	}
-}
-
-FDynamicShadowCubeMap::FTmpViewportCapture::FTmpViewportCapture(const fvector_3d& InCenterPoint)
-{
-	BuildViewportCapture(InCenterPoint);
+	CommandList->SetGraphicsRootDescriptorTable(Signature_ShadowCubeMap, RenderTarget->GetGPUSRVOffset());
 }

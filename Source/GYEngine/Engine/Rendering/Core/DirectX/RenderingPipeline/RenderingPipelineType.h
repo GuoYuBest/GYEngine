@@ -18,6 +18,9 @@ enum EPipelineState
 	State_SSAO = 21,
 	State_SSAO_Bilateral = 22,
 	Opaque_Skinned = 23,
+	OrthogonalShadowSkinned = 24,
+	PerspectiveShadowSkinned = 25,
+	PointLightShadowSkinned = 26,
 };
 
 enum ERenderingConditions

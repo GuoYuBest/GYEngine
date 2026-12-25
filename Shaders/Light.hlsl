@@ -4,100 +4,64 @@
 struct Light
 {
 	float3 LightIntensity;
-	float  StartAttenuation;//spot point
+	float StartAttenuation;
 
 	float3 LightDirection;
-	float  EndAttenuation;//spot point
+	float EndAttenuation;
 
 	float3 Position;
-	int	   LightType;
+	int LightType;
 
-	float  ConicalInnerCorner;//spot
-	float  ConicalOuterCorner;//spot
-	float xx1;
+	float ConicalInnerCorner;
+	float ConicalOuterCorner;
+	int ShadowIndex;
 	float xx2;
 
-	//灯光视角
 	float4x4 ShadowTransform;
 };
 
-float3 GetLightDirection(Light L, float3 InObjectWorldLocation)
+float3 SafeNormalize(float3 Direction, float3 Fallback)
 {
-	if (L.LightType == 0)
-	{
-		return -L.LightDirection;
-	}
-	else if (L.LightType == 1)
-	{
-		return L.Position - InObjectWorldLocation;
-	}
-	else if (L.LightType == 2)
-	{
-		return L.Position - InObjectWorldLocation;
-	}
-
-	return L.LightDirection;
+	const float LengthSquared = dot(Direction, Direction);
+	return LengthSquared > 1.e-8f ? Direction * rsqrt(max(LengthSquared, 1.e-8f)) : Fallback;
 }
 
-float4 AttenuationPointLights1(Light L,float Distance)
+// guoyu:返回从表面指向灯源的向量，聚光锥检测则用相反方向。
+float3 GetLightDirection(Light SceneLight, float3 WorldPosition)
 {
-	float4 LightStrength = float4(1.f, 1.f, 1.f, 1.f);
-
-	float AttenuationRange = L.EndAttenuation - L.StartAttenuation;
-
-	return LightStrength * (1 - Distance / AttenuationRange);
+	return SceneLight.LightType == 0 ? -SceneLight.LightDirection : SceneLight.Position - WorldPosition;
 }
 
-float4 AttenuationPointLights2(Light L,float Distance,float C,float I,float Q)
+float3 ComputeLightRadiance(Light SceneLight, float DistanceSquared, float3 SurfaceToLight)
 {
-	float4 LightStrength = float4(1.f, 1.f, 1.f, 1.f);
-	return (1.f / (C + I * Distance + pow(Q, 2.f) * Distance)) * LightStrength;
-}
-
-float4 ComputeLightStrength(Light L,float3 InObjectPointNormal,float3 InObjectWorldLocation, float3 NormalizeLightDirection)
-{
-	if (L.LightType == 0)
+	float3 Radiance = max(SceneLight.LightIntensity, 0.f);
+	if (SceneLight.LightType != 0)
 	{
-		return float4(1.f, 1.f, 1.f, 1.f) * float4(L.LightIntensity, 1.f);
-	}
-	else if (L.LightType == 1) //spot
-	{
-		float4 LightStrength = float4(L.LightIntensity, 1.f);
-		float3 LightVector = L.Position - InObjectWorldLocation;;
-		float Distance = length(LightVector);
+		const float End = max(SceneLight.EndAttenuation, 0.f);
+		const float Distance = sqrt(DistanceSquared);
+		// guoyu:起始距离以内保持原强度，之后按距离平方衰减，并在灯光边界平滑归零。
+		const float Start = clamp(SceneLight.StartAttenuation, 0.f, End);
+		const float ReferenceDistance = max(Start, 1.f);
+		const float Range = saturate((End - Distance) / max(End - Start, 1.e-4f));
+		float Attenuation = Range * Range * (3.f - 2.f * Range) *
+			(ReferenceDistance * ReferenceDistance / max(DistanceSquared, ReferenceDistance * ReferenceDistance));
 
-		if (Distance < L.EndAttenuation)
+		if (SceneLight.LightType == 2)
 		{
-			return AttenuationPointLights1(L, Distance) * LightStrength;
+			const float3 SpotDirection = SafeNormalize(SceneLight.LightDirection, 0.f);
+			const float CosInner = cos(clamp(SceneLight.ConicalInnerCorner, 0.f, 1.5707f));
+			const float CosOuter = cos(clamp(SceneLight.ConicalOuterCorner, 0.f, 1.5707f));
+			const float Cosine = dot(-SurfaceToLight, SpotDirection);
+			const float Cone = CosInner > CosOuter
+				? saturate((Cosine - CosOuter) / max(CosInner - CosOuter, 1.e-5f))
+				: step(CosOuter, Cosine);
+			Attenuation *= Cone * Cone * (3.f - 2.f * Cone);
 		}
-	}
-	else if (L.LightType == 2) //spot
-	{
-		float3 LightVector = L.Position - InObjectWorldLocation;;
-		float Distance = length(LightVector);
 
-		if (Distance < L.EndAttenuation)
-		{	
-			float DotValue = max(dot(NormalizeLightDirection, L.LightDirection), 0.f);
-			
-			float4 LightStrength = float4(L.LightIntensity, 1.f);
-			
-			float Theta1 = acos(DotValue);
-			
-			if (Theta1 <= L.ConicalInnerCorner)
-			{
-				return LightStrength;
-			}
-			else if (Theta1 <= L.ConicalOuterCorner)
-			{
-				float OuterInnerDistance = L.ConicalOuterCorner - L.ConicalInnerCorner;
-				float CurrentDistance = OuterInnerDistance - (Theta1 - L.ConicalInnerCorner);
-
-				return (CurrentDistance / OuterInnerDistance) * LightStrength;
-			}
-		}
+		Radiance *= Attenuation;
 	}
 
-	return float4( 0.f,0.f,0.f,1.f );
+	return Radiance;
 }
+
 #endif

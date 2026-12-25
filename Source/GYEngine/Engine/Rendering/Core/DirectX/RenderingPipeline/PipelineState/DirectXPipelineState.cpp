@@ -120,7 +120,7 @@ void FDirectXPipelineState::SaveDefaultGraphicsPipelineDesc()
     GPSDesc.SampleDesc.Quality = GetEngine()->GetRenderingEngine()->GetDXGISampleQuality();
 
     //RTV 和 DSV格式
-    GPSDesc.RTVFormats[0] = GetEngine()->GetRenderingEngine()->GetBackBufferFormat();
+    GPSDesc.RTVFormats[0] = CDirectXRenderingEngine::SceneColorFormat;
     GPSDesc.DSVFormat = GetEngine()->GetRenderingEngine()->GetDepthStencilFormat();
 
     DefaultGPSDesc = GPSDesc;

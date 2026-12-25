@@ -1,6 +1,7 @@
 #include "OpaqueShadowRenderLayer.h"
-#include "../../Geometry/GeometryMap.h"
+#include "../RenderLayerManage.h"
 #include "../../PipelineState/DirectXPipelineState.h"
+#include "../../../../../../Component/Mesh/Core/MeshComponentType.h"
 
 FOpaqueShadowRenderLayer::FOpaqueShadowRenderLayer()
 {
@@ -9,87 +10,78 @@ FOpaqueShadowRenderLayer::FOpaqueShadowRenderLayer()
 
 void FOpaqueShadowRenderLayer::Draw(float DeltaTime)
 {
-	//重置当前的PSO
 	DirectXPipelineState->ResetPSO();
-
 	Super::Draw(DeltaTime);
-}
-
-void FOpaqueShadowRenderLayer::BuildShader()
-{
-	//构建Shader
-	//HLSL
-	vector<ShaderType::FShaderMacro> ShaderMacro;
-	BuildShaderMacro(ShaderMacro);
-
-	vector<D3D_SHADER_MACRO> D3DShaderMacro;
-	ShaderType::ToD3DShaderMacro(ShaderMacro, D3DShaderMacro);
-
-	std::wstring ShaderPath = BuildShadersPaths(L"Shadow");
-	VertexShader.BuildShaders(ShaderPath, "VertexShaderMain", "vs_5_1", D3DShaderMacro.data());
-	PixelShader.BuildShaders(ShaderPath, "PixelShaderMain", "ps_5_1", D3DShaderMacro.data());
-	DirectXPipelineState->BindShader(VertexShader, PixelShader);
-
-	//输入布局
-	InputElementDesc =
-	{
-		{"POSITION",0,DXGI_FORMAT_R32G32B32_FLOAT,0,0,D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
-		{"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-	};
-	DirectXPipelineState->BindInputLayout(InputElementDesc.data(), InputElementDesc.size());
-}
-
-void FOpaqueShadowRenderLayer::BuildPointLightShadowShader()
-{
-	//构建Shader
-	//HLSL
-	vector<ShaderType::FShaderMacro> ShaderMacro;
-	BuildShaderMacro(ShaderMacro);
-
-	vector<D3D_SHADER_MACRO> D3DShaderMacro;
-	ShaderType::ToD3DShaderMacro(ShaderMacro, D3DShaderMacro);
-
-	std::wstring ShaderPath = BuildShadersPaths(L"PointLightShadow");
-	VertexShader.BuildShaders(ShaderPath, "VertexShaderMain", "vs_5_1", D3DShaderMacro.data());
-	PixelShader.BuildShaders(ShaderPath, "PixelShaderMain", "ps_5_1", D3DShaderMacro.data());
-	DirectXPipelineState->BindShader(VertexShader, PixelShader);
-
-	//输入布局
-	InputElementDesc =
-	{
-		{"POSITION",0,DXGI_FORMAT_R32G32B32_FLOAT,0,0,D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
-		{"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-	};
-
-	DirectXPipelineState->BindInputLayout(InputElementDesc.data(), InputElementDesc.size());
 }
 
 void FOpaqueShadowRenderLayer::BuildPSO()
 {
-	Super::BuildPSO();
+	BuildVariants(L"Shadow", false);
+	BuildVariants(L"PointLightShadow", true);
+}
 
-	// guoyu:阴影深度同时使用常量偏移和斜率偏移，减轻由深度精度引起的自阴影伪影。
-	D3D12_GRAPHICS_PIPELINE_STATE_DESC& GPSDesc = DirectXPipelineState->GetGPSDesc();
-	GPSDesc.RasterizerState.DepthBias = 100000;//固定偏移量
-	GPSDesc.RasterizerState.DepthBiasClamp = 0.0f;
-	GPSDesc.RasterizerState.SlopeScaledDepthBias = 1.0f;
+void FOpaqueShadowRenderLayer::BuildVariants(const wchar_t* ShaderName, bool bPoint)
+{
+	std::vector<ShaderType::FShaderMacro> ShaderMacro;
+	BuildShaderMacro(ShaderMacro);
 
-	//关闭RenderTarget
-	GPSDesc.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
-	GPSDesc.NumRenderTargets = 0;
+	std::vector<D3D_SHADER_MACRO> NativeMacro;
+	ShaderType::ToD3DShaderMacro(ShaderMacro, NativeMacro);
+	const std::wstring ShaderPath = BuildShadersPaths(ShaderName);
+	VertexShader.BuildShaders(ShaderPath, "VertexShaderMain", "vs_5_1", NativeMacro.data());
+	PixelShader.BuildShaders(ShaderPath, "PixelShaderMain", "ps_5_1", NativeMacro.data());
+	BuildStates(bPoint, false);
 
-	//构建固体
-	//给正交Shadow
-	DirectXPipelineState->Build(OrthogonalShadow);
+	ShaderMacro.push_back({"SKINNED", "1"});
+	NativeMacro.clear();
+	ShaderType::ToD3DShaderMacro(ShaderMacro, NativeMacro);
+	VertexShader.BuildShaders(ShaderPath, "VertexShaderMain", "vs_5_1", NativeMacro.data());
+	BuildStates(bPoint, true);
+}
 
-	//给透视Shadow
-	GPSDesc.RasterizerState.DepthBias = 1000;//固定偏移量
-	DirectXPipelineState->Build(PerspectiveShadow);
-
-	//万向阴影
+void FOpaqueShadowRenderLayer::BuildStates(bool bPoint, bool bSkinned)
+{
 	DirectXPipelineState->BuildParam();
-	BuildPointLightShadowShader();
-	DirectXPipelineState->Build(PointLightShadow);
+	DirectXPipelineState->BindShader(VertexShader, PixelShader);
+	InputElementDesc = {
+		{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0}
+	};
+	if (bSkinned)
+	{
+		InputElementDesc.push_back({"WEIGHTS", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 60, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0});
+		InputElementDesc.push_back({"BONEINDICES", 0, DXGI_FORMAT_R32G32B32A32_UINT, 0, 72, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0});
+	}
+	DirectXPipelineState->BindInputLayout(InputElementDesc.data(), static_cast<UINT>(InputElementDesc.size()));
+
+	auto& Desc = DirectXPipelineState->GetGPSDesc();
+	Desc.RTVFormats[0] = bPoint ? DXGI_FORMAT_R32_FLOAT : DXGI_FORMAT_UNKNOWN;
+	Desc.NumRenderTargets = bPoint ? 1 : 0;
+	Desc.SampleDesc = {1, 0};
+	if (bPoint)
+	{
+		DirectXPipelineState->Build(bSkinned ? PointLightShadowSkinned : PointLightShadow);
+		return;
+	}
+
+	// guoyu:平面阴影在深度写入时加小幅偏移，兼顾斜面自阴影与接触阴影。
+	Desc.RasterizerState.DepthBias = 1000;
+	Desc.RasterizerState.SlopeScaledDepthBias = 1.f;
+	DirectXPipelineState->Build(bSkinned ? OrthogonalShadowSkinned : OrthogonalShadow);
+	Desc.RasterizerState.DepthBias = 250;
+	DirectXPipelineState->Build(bSkinned ? PerspectiveShadowSkinned : PerspectiveShadow);
+}
+
+void FOpaqueShadowRenderLayer::DrawCasters(FRenderLayerManage& Layers, float DeltaTime,
+	EPipelineState StaticState, EPipelineState SkinnedState)
+{
+	Layers.ResetPSO(RENDERLAYER_SHADOW_RENDER, StaticState);
+	Layers.DrawMesh(DeltaTime, RENDERLAYER_OPAQUE, RC_Shadow);
+	Layers.DrawMesh(DeltaTime, RENDERLAYER_TRANSPARENT, RC_Shadow);
+	Layers.DrawMesh(DeltaTime, RENDERLAYER_OPAQUE_REFLECTOR, RC_Shadow);
+
+	// guoyu:蒙皮阴影的顶点格式独立，切换 PSO 后继续使用本帧骨骼常量。
+	Layers.ResetPSO(RENDERLAYER_SHADOW_RENDER, SkinnedState);
+	Layers.DrawMesh(DeltaTime, RENDERLAYER_SKINNED_OPAQUE, RC_Shadow);
 }
 
 void FOpaqueShadowRenderLayer::ResetPSO()

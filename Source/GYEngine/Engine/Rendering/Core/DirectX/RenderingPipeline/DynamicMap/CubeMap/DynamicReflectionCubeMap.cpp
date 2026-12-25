@@ -58,6 +58,8 @@ void FDynamicReflectionCubeMap::PreDraw(float DeltaTime)
 {
 	if (FCubeMapRenderTarget* InRenderTarget = dynamic_cast<FCubeMapRenderTarget*>(RenderTarget.get()))
 	{
+		// guoyu:捕获反射时采样天空贴图，避免同时读写正在绘制的反射资源。
+		GeometryMap->DrawCubeMapTexture(DeltaTime);
 		for (int j = 0; j < GeometryMap->GetDynamicReflectionMeshComponentsSize(); j++)
 		{
 			//指向哪个资源 转换其状态
@@ -134,9 +136,6 @@ void FDynamicReflectionCubeMap::PreDraw(float DeltaTime)
 
 			//重置CubeMap
 			GeometryMap->DrawCubeMapTexture(DeltaTime);
-
-			//End
-			EndSetMainViewportRenderTarget();
 		}
 	}
 }

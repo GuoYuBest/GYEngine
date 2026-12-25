@@ -10,6 +10,4 @@ class GParallelLight :public GLight
 
 public:
 	GParallelLight();
-
-	virtual void Tick(float DeltaTime);
 };

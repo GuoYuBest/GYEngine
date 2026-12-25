@@ -22,6 +22,7 @@ void PopulateDefaultScene(CWorld& World)
 	if (GParallelLight* ParallelLight = World.CreateActorObject<GParallelLight>())
 	{
 		ParallelLight->SetPosition(XMFLOAT3(10.f, -10.f, 10.f));
+		// guoyu:默认主光保持固定，方便观察材质和动画的受光变化。
 		ParallelLight->SetRotation(fvector_3d(30.f, 0.f, 0.f));
 		ParallelLight->SetScale(fvector_3d(1));
 		ParallelLight->SetLightIntensity(fvector_3d(1.1f,1.1f,1.1f));
@@ -171,8 +172,6 @@ void PopulateDefaultScene(CWorld& World)
 		{
 			Character->SetPosition(XMFLOAT3(-2.5f, FloorHeight, 5.f));
 			Character->SetScale(fvector_3d(1.35f));
-			// guoyu:当前阴影着色器只处理静态网格，角色在主通道显示蒙皮动画。
-			Character->SetCastShadow(false);
 			Engine_Log("Default scene loaded looping animation: %s", RelativePath.c_str());
 		}
 		else

@@ -13,6 +13,9 @@
 #include "../../../../../Component/Light/Core/LightComponent.h"
 #include "../../../RenderingTextureResourcesUpdate.h"
 #include "../RenderLayer/RenderLayerManage.h"
+#include <algorithm>
+#include <cmath>
+#include <iterator>
 #include "../../../../../Component/Sky/SkyConstantBuffer.h"
 #include "../../../../../Component/Mesh/SkinnedMeshComponent.h"
 #include "../../../../../Mesh/Core/SkinnedTransformation.h"
@@ -75,7 +78,6 @@ void FGeometryMap::PostDraw(float DeltaTime)
 
 void FGeometryMap::OnResize(int InWidth, int InHeight)
 {
-	DynamicShadowCubeMap.OnResize(InWidth, InHeight);
 }
 
 void FGeometryMap::UpdateCalculations(float DeltaTime, const FViewportInfo& ViewportInfo)
@@ -92,8 +94,6 @@ void FGeometryMap::UpdateCalculations(float DeltaTime, const FViewportInfo& View
 
 	UpdateSkinned(DeltaTime);
 
-	//更新视口
-	DynamicShadowMap.UpdateCalculations(DeltaTime, ViewportInfo);
 }
 
 void FGeometryMap::UpdateViewportConstants(float DeltaTime, const FViewportInfo& ViewportInfo, UINT InConstantBufferOffset)
@@ -157,10 +157,12 @@ void FGeometryMap::UpdateMaterialShaderResourceView(float DeltaTime, const FView
 
 				//外部资源导入
 				{
-					//这个是BaseColor
+					MaterialConstantBuffer.BaseColorNeedsSrgbDecode = 0;
 					if (auto BaseColorTextureResourcesPtr = FindRenderingTexture(InMaterial->GetBaseColorIndexKey()))
 					{
 						MaterialConstantBuffer.BaseColorIndex = (*BaseColorTextureResourcesPtr)->RenderingTextureID;
+						MaterialConstantBuffer.BaseColorNeedsSrgbDecode = FMaterialConstantBuffer::NeedsSrgbDecode(
+							(*BaseColorTextureResourcesPtr)->Data->GetDesc().Format);
 					}
 					else
 					{
@@ -210,113 +212,57 @@ void FGeometryMap::UpdateMaterialShaderResourceView(float DeltaTime, const FView
 
 void FGeometryMap::UpdateLight(float DeltaTime, const FViewportInfo& ViewportInfo)
 {
-	//更新灯光
 	FLightConstantBuffer LightConstantBuffer;
-	for (size_t i = 0; i < GetLightManage()->Lights.size(); i++)
+	DynamicShadowMap.BeginFrame();
+	DynamicShadowCubeMap.BeginFrame();
+
+	const auto& Lights = GetLightManage()->GetLights();
+	const size_t Count = (std::min)(Lights.size(), std::size(LightConstantBuffer.SceneLights));
+	for (size_t Index = 0; Index < Count; ++Index)
 	{
-		if (CLightComponent* InLightComponent = GetLightManage()->Lights[i])
+		auto* Component = Lights[Index];
+		if (!Component)
 		{
-			fvector_3d LightIntensity = InLightComponent->GetLightIntensity();
-			LightConstantBuffer.SceneLights[i].LightIntensity = XMFLOAT3(LightIntensity.x, LightIntensity.y, LightIntensity.z);
-			LightConstantBuffer.SceneLights[i].LightDirection = InLightComponent->GetForwardVector();
+			continue;
+		}
 
-			LightConstantBuffer.SceneLights[i].Position = InLightComponent->GetPosition();
-			LightConstantBuffer.SceneLights[i].LightType = InLightComponent->GetLightType();
+		FLight& Light = LightConstantBuffer.SceneLights[Index];
+		const auto Intensity = Component->GetLightIntensity();
+		Light.LightIntensity = XMFLOAT3(Intensity.x, Intensity.y, Intensity.z);
+		Light.LightDirection = Component->GetForwardVector();
+		Light.Position = Component->GetPosition();
+		Light.LightType = Component->GetLightType();
 
-			switch (InLightComponent->GetLightType())
+		if (Light.LightType == ELightType::PointLight || Light.LightType == ELightType::SpotLight)
+		{
+			if (auto* Range = dynamic_cast<CRangeLightComponent*>(Component))
 			{
-			case ELightType::DirectionalLight:
-			{
-				XMFLOAT3 ForwardVector = InLightComponent->GetForwardVector();
-
-				DynamicShadowMap.BuildParallelLightMatrix(
-					EngineMath::ToVector3d(ForwardVector), fvector_3d(0.f), 100.f);
-
-				XMFLOAT4X4 ShadowViewMatrix;
-				XMFLOAT4X4 ShadowProjectMatrix;
-				DynamicShadowMap.GetViewportMatrix(ShadowViewMatrix, ShadowProjectMatrix);
-
-				XMMATRIX ShadowViewMatrixRTX = XMLoadFloat4x4(&ShadowViewMatrix);
-				XMMATRIX ShadowProjectMatrixRTX = XMLoadFloat4x4(&ShadowProjectMatrix);
-
-				//NDC [-1,1]; = >[0,1]
-				//半兰伯特思想
-				XMMATRIX Transform =
-				{
-					0.5f, 0.0f, 0.0f, 0.0f,
-					0.0f, -0.5f, 0.0f, 0.0f,
-					0.0f, 0.0f, 1.0f, 0.0f,
-					0.5f, 0.5f, 0.0f, 1.0f
-				};
-
-				XMMATRIX ShadowViewProjectMatrixRTX =
-					ShadowViewMatrixRTX * ShadowProjectMatrixRTX * Transform;
-
-				//存储Shadow变换信息
-				XMStoreFloat4x4(&LightConstantBuffer.SceneLights[i].ShadowTransform, XMMatrixTranspose(ShadowViewProjectMatrixRTX));
-
-				break;
+				const float End = Range->GetEndAttenuation();
+				const float Start = Range->GetStartAttenuation();
+				Light.EndAttenuation = std::isfinite(End) ? (std::max)(0.f, End) : 0.f;
+				Light.StartAttenuation = std::isfinite(Start) ? std::clamp(Start, 0.f, Light.EndAttenuation) : 0.f;
 			}
-			case ELightType::PointLight:
+		}
+
+		if (auto* Spot = dynamic_cast<CSpotLightComponent*>(Component))
+		{
+			const float Outer = Spot->GetConicalOuterCorner();
+			const float Inner = Spot->GetConicalInnerCorner();
+			Light.ConicalOuterCorner = std::isfinite(Outer) ? XMConvertToRadians(std::clamp(Outer, 0.f, 89.f)) : 0.f;
+			Light.ConicalInnerCorner = std::isfinite(Inner)
+				? std::clamp(XMConvertToRadians(Inner), 0.f, Light.ConicalOuterCorner) : 0.f;
+		}
+
+		// guoyu:先登记实际占用的阴影切片，再把同一索引交给该灯的像素着色器。
+		if (Intensity.x > 0.f || Intensity.y > 0.f || Intensity.z > 0.f)
+		{
+			if (Light.LightType == ELightType::PointLight)
 			{
-				if (CRangeLightComponent* InRangeLightComponent = dynamic_cast<CRangeLightComponent*>(InLightComponent))
-				{
-					LightConstantBuffer.SceneLights[i].StartAttenuation = InRangeLightComponent->GetStartAttenuation();
-					LightConstantBuffer.SceneLights[i].EndAttenuation = InRangeLightComponent->GetEndAttenuation();
-				}
-
-				break;
+				DynamicShadowCubeMap.RegisterLight(DeltaTime, Light);
 			}
-			case ELightType::SpotLight:
+			else if (Light.LightType == ELightType::DirectionalLight || Light.LightType == ELightType::SpotLight)
 			{
-				if (CRangeLightComponent* InRangeLightComponent = dynamic_cast<CRangeLightComponent*>(InLightComponent))
-				{
-					LightConstantBuffer.SceneLights[i].StartAttenuation = InRangeLightComponent->GetStartAttenuation();
-					LightConstantBuffer.SceneLights[i].EndAttenuation = InRangeLightComponent->GetEndAttenuation();
-				}
-
-				if (InLightComponent->GetLightType() == ELightType::SpotLight)
-				{
-					if (CSpotLightComponent* InSpotLightComponent = dynamic_cast<CSpotLightComponent*>(InLightComponent))
-					{
-						LightConstantBuffer.SceneLights[i].ConicalInnerCorner = math_utils::angle_to_radian(InSpotLightComponent->GetConicalInnerCorner());
-						LightConstantBuffer.SceneLights[i].ConicalOuterCorner = math_utils::angle_to_radian(InSpotLightComponent->GetConicalOuterCorner());
-					}
-				}
-
-				XMFLOAT3 ForwardVector = InLightComponent->GetForwardVector();
-				XMFLOAT3 Position = InLightComponent->GetPosition();
-
-				DynamicShadowMap.BuildSpotLightMatrix(
-					EngineMath::ToVector3d(ForwardVector),
-					EngineMath::ToVector3d(Position),
-					370.f);
-
-				XMFLOAT4X4 ShadowViewMatrix;
-				XMFLOAT4X4 ShadowProjectMatrix;
-				DynamicShadowMap.GetViewportMatrix(ShadowViewMatrix, ShadowProjectMatrix);
-
-				XMMATRIX ShadowViewMatrixRTX = XMLoadFloat4x4(&ShadowViewMatrix);
-				XMMATRIX ShadowProjectMatrixRTX = XMLoadFloat4x4(&ShadowProjectMatrix);
-
-				//NDC [-1,1]; = >[0,1]
-				//半兰伯特思想
-				XMMATRIX Transform =
-				{
-					0.5f, 0.0f, 0.0f, 0.0f,
-					0.0f, -0.5f, 0.0f, 0.0f,
-					0.0f, 0.0f, 1.0f, 0.0f,
-					0.5f, 0.5f, 0.0f, 1.0f
-				};
-
-				XMMATRIX ShadowViewProjectMatrixRTX =
-					ShadowViewMatrixRTX * ShadowProjectMatrixRTX * Transform;
-
-				//存储Shadow变换信息
-				XMStoreFloat4x4(&LightConstantBuffer.SceneLights[i].ShadowTransform, XMMatrixTranspose(ShadowViewProjectMatrixRTX));
-
-				break;
-			}
+				DynamicShadowMap.RegisterLight(DeltaTime, Light);
 			}
 		}
 	}
@@ -388,12 +334,8 @@ void FGeometryMap::BuildFog()
 void FGeometryMap::BuildShadow()
 {
 	DynamicShadowMap.Initialize(2048, 2048);
-	DynamicShadowMap.BuildViewport(fvector_3d(0.f, 0.f, 0.f));
-	DynamicShadowMap.BuildDepthStencilDescriptor();
 	DynamicShadowMap.BuildRenderTargetDescriptor();
 
-	DynamicShadowCubeMap.BuildViewport(fvector_3d(0.f, 0.f, 0.f));
-	DynamicShadowCubeMap.BuildDepthStencilDescriptor();
 	DynamicShadowCubeMap.BuildRenderTargetDescriptor();
 	DynamicShadowCubeMap.BuildDepthStencil();
 }
@@ -630,8 +572,8 @@ void FGeometryMap::BuildViewportConstantBufferView(UINT InViewportOffset)
 	ViewportConstantBufferViews.CreateConstant(sizeof(FViewportTransformation),
 		1 + //主视口 摄像机
 		GetDynamicReflectionViewportNum() + //这个是动态反射的视口
-		1 + //Shadow 摄像机视口
-		6 + //ShadowCubeMap
+		FDynamicShadowMap::MaxLights +
+		FDynamicShadowCubeMap::MaxLights * FDynamicShadowCubeMap::FaceCount +
 		InViewportOffset);
 
 }

@@ -1,6 +1,8 @@
 #include "DirectXRenderingEngine.h"
 #include "CoreObject/CoreMinimalObject.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include "../../../../Config/EngineRenderConfig.h"
 #include "../../../../Rendering/Core/Rendering.h"
@@ -9,6 +11,7 @@
 #include "../../../../Manage/LightManage.h"
 #include "../../../../Core/Camera.h"
 #include "../../../../Core/Construction/MacroConstruction.h"
+#include "../../../../Shader/Core/Shader.h"
 #include "CoreMacro.h"
 
 #if defined(_WIN32)
@@ -48,7 +51,8 @@ int CDirectXRenderingEngine::PreInitialize(FWinMainCommandParameters InParameter
 int CDirectXRenderingEngine::Initialize(FWinMainCommandParameters InParameters)
 {
 	const FEngineRenderConfig* RenderConfig = FEngineRenderConfig::GetRenderConfig();
-	if (!InitializeDirect3D() || !ResizeBackBuffers(RenderConfig->ClientWidth, RenderConfig->ClientHeight))
+	if (!InitializeDirect3D() || !BuildToneMapPipeline() ||
+		!ResizeBackBuffers(RenderConfig->ClientWidth, RenderConfig->ClientHeight))
 	{
 		return 1;
 	}
@@ -109,6 +113,8 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 	MeshManage->Draw(DeltaTime);
 	MeshManage->PostDraw(DeltaTime);
 
+	ComposeSceneColor();
+	MeshManage->GetRenderingPipeline()->DrawEditor(DeltaTime);
 	EndSetMainViewportRenderTarget();
 
 	if (!CheckRenderResult(GraphicsCommandList->Close(), "GraphicsCommandList::Close (frame)"))
@@ -206,6 +212,11 @@ bool CDirectXRenderingEngine::ResizeBackBuffers(int Width, int Height)
 	DSVDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
 	D3dDevice->CreateDepthStencilView(DepthStencilBuffer.Get(), &DSVDesc, DSVHeap->GetCPUDescriptorHandleForHeapStart());
 
+	if (!ResizeSceneColor(Width, Height))
+	{
+		return false;
+	}
+
 	if (!CheckRenderResult(CommandAllocator->Reset(), "CommandAllocator::Reset (resize)") ||
 		!CheckRenderResult(GraphicsCommandList->Reset(CommandAllocator.Get(), nullptr), "GraphicsCommandList::Reset (resize)"))
 	{
@@ -241,6 +252,94 @@ bool CDirectXRenderingEngine::ResizeBackBuffers(int Width, int Height)
 	return true;
 }
 
+bool CDirectXRenderingEngine::BuildToneMapPipeline()
+{
+	D3D12_DESCRIPTOR_HEAP_DESC RTVDesc = {};
+	RTVDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+	RTVDesc.NumDescriptors = 1;
+	D3D12_DESCRIPTOR_HEAP_DESC SRVDesc = {};
+	SRVDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+	SRVDesc.NumDescriptors = 1;
+	SRVDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+	if (!CheckRenderResult(D3dDevice->CreateDescriptorHeap(&RTVDesc, IID_PPV_ARGS(&SceneColorRTVHeap)),
+		"Device::CreateDescriptorHeap (scene color RTV)") ||
+		!CheckRenderResult(D3dDevice->CreateDescriptorHeap(&SRVDesc, IID_PPV_ARGS(&SceneColorSRVHeap)),
+			"Device::CreateDescriptorHeap (tone map SRV)"))
+	{
+		return false;
+	}
+
+	CD3DX12_DESCRIPTOR_RANGE SceneColorRange;
+	SceneColorRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0);
+	CD3DX12_ROOT_PARAMETER Parameters[2];
+	Parameters[0].InitAsDescriptorTable(1, &SceneColorRange, D3D12_SHADER_VISIBILITY_PIXEL);
+	Parameters[1].InitAsConstants(1, 0, 0, D3D12_SHADER_VISIBILITY_PIXEL);
+	const CD3DX12_ROOT_SIGNATURE_DESC RootDesc(2, Parameters);
+	ComPtr<ID3DBlob> SerializedRoot;
+	if (!CheckRenderResult(D3D12SerializeRootSignature(&RootDesc, D3D_ROOT_SIGNATURE_VERSION_1,
+		&SerializedRoot, nullptr), "D3D12SerializeRootSignature (tone map)") ||
+		!CheckRenderResult(D3dDevice->CreateRootSignature(0, SerializedRoot->GetBufferPointer(),
+			SerializedRoot->GetBufferSize(), IID_PPV_ARGS(&ToneMapRootSignature)),
+			"Device::CreateRootSignature (tone map)"))
+	{
+		return false;
+	}
+
+	const wstring ShaderPath = FEnginePathHelper::GetEngineShadersPath() + L"/ToneMap.hlsl";
+	FShader VertexShader;
+	FShader PixelShader;
+	if (!CheckRenderResult(VertexShader.CompileShaders(ShaderPath, "VertexShaderMain", "vs_5_1"),
+		"Compile tone map vertex shader") ||
+		!CheckRenderResult(PixelShader.CompileShaders(ShaderPath, "PixelShaderMain", "ps_5_1"),
+			"Compile tone map pixel shader"))
+	{
+		return false;
+	}
+
+	D3D12_GRAPHICS_PIPELINE_STATE_DESC Desc = {};
+	Desc.pRootSignature = ToneMapRootSignature.Get();
+	Desc.VS = { VertexShader.GetBufferPointer(), VertexShader.GetBufferSize() };
+	Desc.PS = { PixelShader.GetBufferPointer(), PixelShader.GetBufferSize() };
+	Desc.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
+	Desc.SampleMask = UINT_MAX;
+	Desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
+	Desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+	Desc.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
+	Desc.DepthStencilState.DepthEnable = FALSE;
+	Desc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+	Desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+	Desc.NumRenderTargets = 1;
+	Desc.RTVFormats[0] = BackBufferFormat;
+	Desc.SampleDesc.Count = 1;
+	return CheckRenderResult(D3dDevice->CreateGraphicsPipelineState(&Desc, IID_PPV_ARGS(&ToneMapPipeline)),
+		"Device::CreateGraphicsPipelineState (tone map)");
+}
+
+bool CDirectXRenderingEngine::ResizeSceneColor(int Width, int Height)
+{
+	const auto Desc = CD3DX12_RESOURCE_DESC::Tex2D(SceneColorFormat, Width, Height, 1, 1, 1, 0,
+		D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+	const CD3DX12_HEAP_PROPERTIES Heap(D3D12_HEAP_TYPE_DEFAULT);
+	const CD3DX12_CLEAR_VALUE ClearValue(SceneColorFormat, DirectX::Colors::Black);
+	ComPtr<ID3D12Resource> NewSceneColor;
+	if (!CheckRenderResult(D3dDevice->CreateCommittedResource(&Heap, D3D12_HEAP_FLAG_NONE, &Desc,
+		D3D12_RESOURCE_STATE_RENDER_TARGET, &ClearValue, IID_PPV_ARGS(&NewSceneColor)),
+		"Device::CreateCommittedResource (scene color)"))
+	{
+		return false;
+	}
+
+	SceneColorBuffer = NewSceneColor;
+	D3dDevice->CreateRenderTargetView(SceneColorBuffer.Get(), nullptr, SceneColorRTVHeap->GetCPUDescriptorHandleForHeapStart());
+	D3D12_SHADER_RESOURCE_VIEW_DESC SRVDesc = {};
+	SRVDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	SRVDesc.Format = SceneColorFormat;
+	SRVDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	SRVDesc.Texture2D.MipLevels = 1;
+	D3dDevice->CreateShaderResourceView(SceneColorBuffer.Get(), &SRVDesc, SceneColorSRVHeap->GetCPUDescriptorHandleForHeapStart());
+	return true;
+}
+
 int CDirectXRenderingEngine::PreShutdown()
 {
 
@@ -266,22 +365,46 @@ int CDirectXRenderingEngine::PostShutdown()
 
 void CDirectXRenderingEngine::StartSetMainViewportRenderTarget()
 {
-	//指向哪个资源 转换其状态
-	CD3DX12_RESOURCE_BARRIER ResourceBarrierPresent = CD3DX12_RESOURCE_BARRIER::Transition(GetCurrentSwapBuff(),
-		D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
-
-	GraphicsCommandList->ResourceBarrier(1, &ResourceBarrierPresent);
-
-	//需要每帧执行
-	//绑定矩形框
 	GraphicsCommandList->RSSetViewports(1, &World->GetCamera()->ViewportInfo);
 	GraphicsCommandList->RSSetScissorRects(1, &World->GetCamera()->ViewportScissorRect);
 
-	//输出的合并阶段
-	D3D12_CPU_DESCRIPTOR_HANDLE SwapBufferView = GetCurrentSwapBufferView();
-	D3D12_CPU_DESCRIPTOR_HANDLE DepthStencilView = GetCurrentDepthStencilView();
-	GraphicsCommandList->OMSetRenderTargets(1, &SwapBufferView,
-		true, &DepthStencilView);
+	const auto SceneColorView = SceneColorRTVHeap->GetCPUDescriptorHandleForHeapStart();
+	const auto DepthStencilView = GetCurrentDepthStencilView();
+	GraphicsCommandList->OMSetRenderTargets(1, &SceneColorView, true, &DepthStencilView);
+}
+
+void CDirectXRenderingEngine::ComposeSceneColor(float InExposureEV)
+{
+	// guoyu:场景以线性浮点格式完成混合，呈现前才做曝光和色调映射。
+	const D3D12_RESOURCE_BARRIER Barriers[] = {
+		CD3DX12_RESOURCE_BARRIER::Transition(SceneColorBuffer.Get(),
+			D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
+		CD3DX12_RESOURCE_BARRIER::Transition(GetCurrentSwapBuff(),
+			D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET)
+	};
+	GraphicsCommandList->ResourceBarrier(2, Barriers);
+
+	const D3D12_VIEWPORT Viewport = { 0.f, 0.f, static_cast<float>(BackBufferWidth),
+		static_cast<float>(BackBufferHeight), 0.f, 1.f };
+	const D3D12_RECT Scissor = { 0, 0, BackBufferWidth, BackBufferHeight };
+	const auto SwapBufferView = GetCurrentSwapBufferView();
+	GraphicsCommandList->RSSetViewports(1, &Viewport);
+	GraphicsCommandList->RSSetScissorRects(1, &Scissor);
+	GraphicsCommandList->OMSetRenderTargets(1, &SwapBufferView, true, nullptr);
+
+	ID3D12DescriptorHeap* Heap = SceneColorSRVHeap.Get();
+	GraphicsCommandList->SetDescriptorHeaps(1, &Heap);
+	GraphicsCommandList->SetGraphicsRootSignature(ToneMapRootSignature.Get());
+	GraphicsCommandList->SetGraphicsRootDescriptorTable(0, Heap->GetGPUDescriptorHandleForHeapStart());
+	const float ExposureEV = std::isfinite(InExposureEV) ? std::clamp(InExposureEV, -16.f, 16.f) : 0.f;
+	GraphicsCommandList->SetGraphicsRoot32BitConstants(1, 1, &ExposureEV, 0);
+	GraphicsCommandList->SetPipelineState(ToneMapPipeline.Get());
+	GraphicsCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	GraphicsCommandList->DrawInstanced(3, 1, 0, 0);
+
+	const auto RestoreSceneColor = CD3DX12_RESOURCE_BARRIER::Transition(SceneColorBuffer.Get(),
+		D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+	GraphicsCommandList->ResourceBarrier(1, &RestoreSceneColor);
 }
 
 void CDirectXRenderingEngine::EndSetMainViewportRenderTarget()
@@ -293,20 +416,9 @@ void CDirectXRenderingEngine::EndSetMainViewportRenderTarget()
 
 void CDirectXRenderingEngine::ClearMainSwapChainCanvas()
 {
-	CD3DX12_RESOURCE_BARRIER SwapBufferRenderTargetBarrier = CD3DX12_RESOURCE_BARRIER::Transition(
-		GetCurrentSwapBuff(),
-		D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
-	GraphicsCommandList->ResourceBarrier(1, &SwapBufferRenderTargetBarrier);
-
-	//清除画布
-	GraphicsCommandList->ClearRenderTargetView(GetCurrentSwapBufferView(),
+	GraphicsCommandList->ClearRenderTargetView(SceneColorRTVHeap->GetCPUDescriptorHandleForHeapStart(),
 		DirectX::Colors::Black,
 		0, nullptr);
-
-	CD3DX12_RESOURCE_BARRIER SwapBufferPresentBarrier = CD3DX12_RESOURCE_BARRIER::Transition(
-		GetCurrentSwapBuff(),
-		D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
-	GraphicsCommandList->ResourceBarrier(1, &SwapBufferPresentBarrier);
 
 	//清除深度模板缓冲区
 	GraphicsCommandList->ClearDepthStencilView(GetCurrentDepthStencilView(),

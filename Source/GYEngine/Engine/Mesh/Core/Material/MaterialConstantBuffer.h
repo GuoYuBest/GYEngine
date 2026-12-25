@@ -4,6 +4,7 @@
 struct FMaterialConstantBuffer
 {
 	FMaterialConstantBuffer();
+	static bool NeedsSrgbDecode(DXGI_FORMAT Format);
 
 	int MaterialType;// 4
 	float	 Roughness;
@@ -22,5 +23,5 @@ struct FMaterialConstantBuffer
 	float Transparency;
 	XMFLOAT4X4 TransformInformation;
 	XMFLOAT3 Metallicity;
-	float xxx5;
+	int BaseColorNeedsSrgbDecode;
 };

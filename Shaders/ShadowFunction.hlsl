@@ -3,105 +3,57 @@
 
 #include "ShaderCommon.hlsl"
 
-//直接采样 有锯齿
-float GetShadowFactor(float4 InWorldPosition,float4x4 InShadowMatrix)
+float GetLightShadowFactor(Light L, float4 WorldPosition)
 {
-	float4 ShadowPointHome = mul(InWorldPosition, InShadowMatrix);
-
-	float ShadowDepth = ShadowPointHome.z;
-	return SimpleShadowMap.SampleCmpLevelZero(ShadowSampler,ShadowPointHome.xy,ShadowDepth);
-}
-
-//直接采样 有锯齿 有透视
-float GetShadowFactorByDirectSample(float4 InWorldPosition, float4x4 InShadowMatrix)
-{
-	float4 ShadowPointHome = mul(InWorldPosition, InShadowMatrix);
-	return SimpleShadowMap.Sample(TextureSampler, ShadowPointHome.xy).r;
-}
-
-//经典的四个样本PCF采样 有模糊的锯齿
-float GetShadowFactorPCF4(float4 InWorldPosition, float4x4 InShadowMatrix)
-{
-	uint Width = 0;
-	uint Height = 0;
-	uint NumMips = 0;
-
-	SimpleShadowMap.GetDimensions(0, Width, Height, NumMips);
-
-	float SampleSize = 1.f / Width;
-
-	float4 ShadowPointHome = mul(InWorldPosition, InShadowMatrix);
-	float S1 = SimpleShadowMap.Sample(TextureSampler, ShadowPointHome.xy).r;
-	float S2 = SimpleShadowMap.Sample(TextureSampler, ShadowPointHome.xy + float2(SampleSize,0.f)).r;
-	float S3 = SimpleShadowMap.Sample(TextureSampler, ShadowPointHome.xy + float2(0.f, SampleSize)).r;
-	float S4 = SimpleShadowMap.Sample(TextureSampler, ShadowPointHome.xy + float2(SampleSize, SampleSize)).r;
-
-	ShadowPointHome.xyz /= ShadowPointHome.w;
-
-	float ShadowDepth = ShadowPointHome.z;
-
-	float R1 = ShadowDepth <= S1;
-	float R2 = ShadowDepth <= S2;
-	float R3 = ShadowDepth <= S3;
-	float R4 = ShadowDepth <= S4;
-
-	//转到纹素空间
-	float2 TexelsPosition = frac(Width * ShadowPointHome.xy);
-
-	return lerp(
-		lerp(R1, R2, TexelsPosition.x),
-		lerp(R3, R4, TexelsPosition.x),
-		TexelsPosition.y);
-}
-
-//九个点的PCF采样
-float GetShadowFactorPCF9(float4 InWorldPosition, float4x4 InShadowMatrix)
-{
-	float4 ShadowPointHome = mul(InWorldPosition, InShadowMatrix);
-
-	ShadowPointHome.xyz /= ShadowPointHome.w;
-	float ShadowDepth = ShadowPointHome.z;
-
-	uint Width = 0;
-	uint Height = 0;
-	uint NumMips = 0;
-
-	SimpleShadowMap.GetDimensions(0, Width, Height, NumMips);
-	float SampleSize = 1.f / Width;
-
-	const float2 ConstShadowSample[9] =
+	float Result = 1.f;
+	if (L.ShadowIndex >= 0)
 	{
-		float2(-SampleSize,  -SampleSize),  float2(0.0f,  -SampleSize), float2(SampleSize,  -SampleSize),
-		float2(-SampleSize, 0.0f),			float2(0.0f, 0.0f),			float2(SampleSize, 0.0f),
-		float2(-SampleSize,  +SampleSize),  float2(0.0f,  +SampleSize), float2(SampleSize,  +SampleSize)
-	};
-
-	float R = 0.f;
-
-	for (int i = 0; i < 9; i++)
-	{
-		R += SimpleShadowMap.SampleCmpLevelZero(
-			ShadowSampler, 
-			ShadowPointHome.xy + ConstShadowSample[i],
-			ShadowDepth).r;
+		if (L.LightType == 1)
+		{
+			const float3 Direction = WorldPosition.xyz - L.Position;
+			const float Range = L.EndAttenuation;
+			const float Distance = length(Direction);
+			if (!(Distance <= 1.e-4f || Distance >= Range))
+			{
+				// guoyu:立方图保存从光源到遮挡物的径向距离，比较时使用相同的范围和单位。
+				const float Occluder = SimpleShadowCubeMap.SampleLevel(TextureSampler, float4(Direction, L.ShadowIndex), 0.f);
+				const float Bias = max(0.02f, 0.002f * Distance);
+				Result = (Distance - Bias) / Range <= Occluder ? 1.f : 0.f;
+			}
+		}
+		else
+		{
+			const float4 Clip = mul(WorldPosition, L.ShadowTransform);
+			if (!(Clip.w <= 0.f))
+			{
+				const float3 Projected = Clip.xyz / Clip.w;
+				if (!(any(Projected < 0.f) || any(Projected > 1.f)))
+				{
+					uint Width = 1;
+					uint Height = 1;
+					uint Slices = 0;
+					uint Mips = 0;
+					SimpleShadowMap.GetDimensions(0, Width, Height, Slices, Mips);
+					const float2 Texel = 1.f / float2(Width, Height);
+					const float2 MinUV = Texel * 0.5f;
+					const float Depth = Projected.z - 0.0001f;
+					float Visibility = 0.f;
+					[unroll]
+					for (int Row = -1; Row <= 1; ++Row)
+					{
+						[unroll]
+						for (int Column = -1; Column <= 1; ++Column)
+						{
+							const float2 UV = clamp(Projected.xy + float2(Column, Row) * Texel, MinUV, 1.f - MinUV);
+							Visibility += SimpleShadowMap.SampleCmpLevelZero(ShadowSampler, float3(UV, L.ShadowIndex), Depth);
+						}
+					}
+					Result = Visibility / 9.f;
+				}
+			}
+		}
 	}
-
-	return max(R / 9.f,0.5f);
-}
-
-float ProcessingOmnidirectionalSampleCubeMapShadow(float4 InWorldPosition, float3 InWorldLightPosition)
-{
-	float3 LightView = InWorldPosition.xyz - InWorldLightPosition;
-	
-	return SimpleShadowCubeMap.Sample(TextureSampler, LightView).r;
-}
-
-float ProcessingOmnidirectionalSampleCmpLevelZeroCubeMapShadow(float4 InWorldPosition, float3 InWorldLightPosition)
-{
-	float3 LightView = InWorldPosition.xyz - InWorldLightPosition;
-
-	float ShadowDepth = 0.f;
-	return SimpleShadowCubeMap.SampleCmpLevelZero(ShadowSampler,float4(LightView,1.f), ShadowDepth).r;
+	return Result;
 }
 
 //笛卡尔转球面
@@ -320,24 +272,18 @@ float4 GetCubeMapFaceDebugColor(int Index)
 
 float SampleBuildCDTexture(float2 InTexCoord)
 {
-    float PI = 3.1415926f;//180°
-    float PI2 = PI * 2.f;//360°
-
-    float2 TexCoord = InTexCoord - 0.5f;
-    float2 ATan2Value = atan2(TexCoord.x, TexCoord.y);//
-    float A = ATan2Value.y;
-
-    float R = 0.f;
-    if (A > 0.f)
+    const float TwoPi = 6.2831853f;
+    const float2 TexCoord = InTexCoord - 0.5f;
+    const float Angle = atan2(TexCoord.x, TexCoord.y);
+    if (Angle > 0.f)
     {
-        R = ATan2Value / PI2;//把正值映射到 0-1
+        return Angle / TwoPi;
     }
-    else if (A < 0.f)
+    if (Angle < 0.f)
     {
-        R = (ATan2Value.y + PI2) / PI2; //映射到 0-1空间里面
+        return (Angle + TwoPi) / TwoPi;
     }
-
-    return R;
+    return 0.f;
 }
 
 #endif

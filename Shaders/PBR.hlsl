@@ -1,51 +1,39 @@
 #ifndef PBR_HLSL
 #define PBR_HLSL
 
-float3 GetDiffuseLambert(float3 DiffuseColor)
+#include "Light.hlsl"
+
+float3 GetPBRFresnel(float3 F0, float VoH)
 {
-	float PI = 3.1415926;
-	return DiffuseColor * (1 / PI);
+	return F0 + (1.f - F0) * pow(1.f - saturate(VoH), 5.f);
 }
 
-float4 GetDistributionGGX(float3 N, float3 H, float Roughness)
+float3 EvaluatePBRDirectLight(
+	float3 Normal, float3 ViewDirection, float3 LightDirection,
+	float3 BaseColor, float3 Metallic, float Roughness, float3 F0)
 {
-	float PI = 3.1415926;
+	const float NoL = saturate(dot(Normal, LightDirection));
+	const float NoV = saturate(dot(Normal, ViewDirection));
+	float3 DirectLighting = 0.f;
+	if (NoL > 0.f && NoV > 0.f)
+	{
+		const float3 HalfDirection = SafeNormalize(ViewDirection + LightDirection, Normal);
+		const float NoH = saturate(dot(Normal, HalfDirection));
+		const float VoH = saturate(dot(ViewDirection, HalfDirection));
+		const float Alpha = Roughness * Roughness;
+		const float AlphaSquared = Alpha * Alpha;
+		const float DDenominator = (1.f - NoH * NoH) + NoH * NoH * AlphaSquared;
+		const float Distribution = AlphaSquared / max(3.14159265f * DDenominator * DDenominator, 1.e-8f);
 
-	float a2 = pow(Roughness, 2);
-
-	float NoH = saturate(dot(N, H));
-	float d = (NoH * NoH * (a2 - 1) + 1);
-
-	return a2 / max((d * d * PI), 0.001);
-}
-
-float SchlickGGX(float Dot, float K_Dir)
-{
-	return Dot / max(K_Dir + ((1 - K_Dir) * Dot), 0.001);
-}
-
-float GSmith(float3 N, float3 V, float3 L, float Roughness)
-{
-	float K_Dir = pow(Roughness, 2) / 8.f;
-
-	float NoV = saturate(dot(N, V));
-	float NoL = saturate(dot(N, L));
-
-	return SchlickGGX(NoV, K_Dir) * SchlickGGX(NoL, K_Dir);
-}
-
-//间接光
-float3 GetDirectLight(float HoL, float3 F0, float Roughness)
-{
-	float F = exp2((-5.55473 * HoL - 6.98316) * HoL);
-	return lerp(F,1,F0);
-}
-
-//直接光
-float3 GetIndirectLight(float NoV, float3 F0, float Roughness)
-{
-	float F = exp2((-5.55473 * NoV - 6.98316) * NoV);
-	return F0 + F * saturate(1 - Roughness - F0);
+		// guoyu:相关 Smith 可见性包含几何项和分母，避免掠射角出现除零。
+		const float ViewVisibility = NoL * sqrt(NoV * NoV * (1.f - AlphaSquared) + AlphaSquared);
+		const float LightVisibility = NoV * sqrt(NoL * NoL * (1.f - AlphaSquared) + AlphaSquared);
+		const float Visibility = 0.5f / max(ViewVisibility + LightVisibility, 1.e-5f);
+		const float3 Fresnel = GetPBRFresnel(F0, VoH);
+		const float3 Diffuse = (1.f - Fresnel) * (1.f - Metallic) * BaseColor * 0.318309886f;
+		DirectLighting = (Diffuse + Distribution * Visibility * Fresnel) * NoL;
+	}
+	return DirectLighting;
 }
 
 #endif

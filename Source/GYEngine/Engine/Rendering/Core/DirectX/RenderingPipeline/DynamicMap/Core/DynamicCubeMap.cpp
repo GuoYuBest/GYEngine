@@ -6,6 +6,7 @@
 #include "../../../../../../Config/EngineRenderConfig.h"
 #include "../../../../../../Component/Mesh/Core/MeshComponentType.h"
 #include "../../../../../../Component/Mesh/Core/MeshComponent.h"
+#include "../../../../../Enigne/DirectX/Core/DirectXRenderingEngine.h"
 
 FDynamicCubeMap::FDynamicCubeMap()
 	:Super()
@@ -97,7 +98,12 @@ void FDynamicCubeMap::BuildRenderTargetDescriptor()
 	BuildRenderTargetSRV();
 
 	//初始化Target
-	RenderTarget->Initialize(Width, Height, DXGI_FORMAT_R8G8B8A8_UNORM);
+	RenderTarget->Initialize(Width, Height, CDirectXRenderingEngine::SceneColorFormat);
+}
+
+FDynamicCubeMap::FTmpViewportCapture::FTmpViewportCapture(const fvector_3d& InCenterPoint)
+{
+	BuildViewportCapture(InCenterPoint);
 }
 
 void FDynamicCubeMap::FTmpViewportCapture::BuildViewportCapture(const fvector_3d& InCenterPoint)

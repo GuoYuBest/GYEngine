@@ -12,6 +12,11 @@ public:
 		const string& InEntryFunName,
 		const string& InShadersVersion,
 		const D3D_SHADER_MACRO* InShaderMacro = NULL);
+	HRESULT CompileShaders(
+		const wstring& InFileName,
+		const string& InEntryFunName,
+		const string& InShadersVersion,
+		const D3D_SHADER_MACRO* InShaderMacro = nullptr);
 private:
 	ComPtr<ID3DBlob> ShaderCode;
 };

@@ -16,6 +16,15 @@ void FShader::BuildShaders(
 	const string& InShadersVersion,
 	const D3D_SHADER_MACRO* InShaderMacro)
 {
+	ANALYSIS_HRESULT(CompileShaders(InFileName, InEntryFunName, InShadersVersion, InShaderMacro));
+}
+
+HRESULT FShader::CompileShaders(
+	const wstring& InFileName,
+	const string& InEntryFunName,
+	const string& InShadersVersion,
+	const D3D_SHADER_MACRO* InShaderMacro)
+{
 	wchar_t WStringFileName[1024] = { 0 };
 	{
 		char WToCBuff[1024] = { 0 };
@@ -30,6 +39,7 @@ void FShader::BuildShaders(
 	}
 
 	ComPtr<ID3DBlob> ErrorShaderMsg;
+	ShaderCode.Reset();
 	HRESULT R = D3DCompileFromFile(WStringFileName,
 		InShaderMacro,D3D_COMPILE_STANDARD_FILE_INCLUDE,
 		InEntryFunName.c_str(), InShadersVersion.c_str(),
@@ -51,10 +61,7 @@ void FShader::BuildShaders(
 		{
 			Engine_Log_Error("%s", p);
 		}
-
-		//弹出日志
 	}
 
-	//失败就奔溃了
-	ANALYSIS_HRESULT(R);
+	return R;
 }

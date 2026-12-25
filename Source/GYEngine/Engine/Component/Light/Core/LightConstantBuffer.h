@@ -16,8 +16,8 @@ struct FLight
 
 	float  ConicalInnerCorner;//spot 弧度
 	float  ConicalOuterCorner;//spot 弧度
-	float  xx1;
-	float  xx2;
+	int    ShadowIndex;
+	float  Padding;
 
 	//灯光视角
 	XMFLOAT4X4 ShadowTransform;

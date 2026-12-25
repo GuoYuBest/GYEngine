@@ -27,16 +27,19 @@ public:
 	virtual int PostShutdown();
 public:
 	void StartSetMainViewportRenderTarget();
+	void ComposeSceneColor(float InExposureEV = 0.f);
 	void EndSetMainViewportRenderTarget();
 	void ClearMainSwapChainCanvas();
 
 public:
 	ID3D12Resource* GetCurrentSwapBuff() const;
+	ID3D12Resource* GetSceneColorBuffer() const { return SceneColorBuffer.Get(); }
 	D3D12_CPU_DESCRIPTOR_HANDLE GetCurrentSwapBufferView() const;
 	D3D12_CPU_DESCRIPTOR_HANDLE GetCurrentDepthStencilView() const;
 
 public:
 	DXGI_FORMAT GetBackBufferFormat() const { return BackBufferFormat; }
+	static constexpr DXGI_FORMAT SceneColorFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
 	DXGI_FORMAT GetDepthStencilFormat() const { return DepthStencilFormat; }
 	UINT GetDXGISampleCount()const;
 	UINT GetDXGISampleQuality()const;
@@ -49,6 +52,8 @@ protected:
 	bool WaitForGPUCommands();
 	bool InitializeDirect3D();
 	bool ResizeBackBuffers(int Width, int Height);
+	bool BuildToneMapPipeline();
+	bool ResizeSceneColor(int Width, int Height);
 
 protected:
 	CLightManage* LightManage;
@@ -76,6 +81,11 @@ protected:
 
 	vector<ComPtr<ID3D12Resource>> SwapChainBuffer;
 	ComPtr<ID3D12Resource> DepthStencilBuffer;
+	ComPtr<ID3D12Resource> SceneColorBuffer;
+	ComPtr<ID3D12DescriptorHeap> SceneColorRTVHeap;
+	ComPtr<ID3D12DescriptorHeap> SceneColorSRVHeap;
+	ComPtr<ID3D12RootSignature> ToneMapRootSignature;
+	ComPtr<ID3D12PipelineState> ToneMapPipeline;
 protected:
 	UINT M4XQualityLevels;
 	bool bMSAA4XEnabled;

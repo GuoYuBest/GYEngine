@@ -7,7 +7,7 @@ class FCubeMapRenderTarget :public FRenderTarget
 	typedef FRenderTarget Super;
 	friend class FDynamicCubeMap;
 public:
-	FCubeMapRenderTarget();
+	explicit FCubeMapRenderTarget(UINT InCubeCount = 1);
 
 	virtual void Initialize(UINT InWidth,UINT InHeight,DXGI_FORMAT InFormat);
 
@@ -19,6 +19,7 @@ private:
 	virtual void BuildRTVDescriptors();
 
 private:
+	UINT CubeCount;
 	//RTV
 	std::vector<CD3DX12_CPU_DESCRIPTOR_HANDLE> CPURenderTargetView;
 };

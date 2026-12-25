@@ -17,12 +17,26 @@ float3 FresnelSchlickMethod(float3 InF0,float3 InObjectPointNormal,float3 InDire
 
 float4 GetMaterialBaseColor(MaterialConstBuffer MatConstBuffer,float2 InTexCoord)
 {
+	float4 Color = MatConstBuffer.BaseColor;
 	if (MatConstBuffer.BaseColorIndex != -1)
 	{
-		return SimpleTexture2DMap[MatConstBuffer.BaseColorIndex].Sample(TextureSampler, InTexCoord);
+		Color = SimpleTexture2DMap[MatConstBuffer.BaseColorIndex].Sample(TextureSampler, InTexCoord);
 	}
 
-	return MatConstBuffer.BaseColor;
+	return Color;
+}
+
+float4 GetLinearMaterialBaseColor(MaterialConstBuffer Material, float2 TexCoord)
+{
+	float4 Color = GetMaterialBaseColor(Material, TexCoord);
+	if (Material.BaseColorIndex >= 0 && Material.BaseColorNeedsSrgbDecode != 0)
+	{
+		// guoyu:只解码旧 DDS 底色的 RGB，法线、标注了 sRGB 的贴图和透明度保持各自的格式。
+		const float3 LinearLow = Color.rgb / 12.92f;
+		const float3 LinearHigh = pow((max(Color.rgb, 0.f) + 0.055f) / 1.055f, 2.4f);
+		Color.rgb = lerp(LinearLow, LinearHigh, step(0.04045f, Color.rgb));
+	}
+	return Color;
 }
 
 float3 GetMaterialNormals(
@@ -31,6 +45,7 @@ float3 GetMaterialNormals(
 	float3 InUnitWorldNormal,
 	float3 InWorldTangent)
 {
+	float3 Normal = InUnitWorldNormal;
 	if (MatConstBuffer.NormalIndex != -1)
 	{
 		float4 SampleNormal = SimpleTexture2DMap[MatConstBuffer.NormalIndex].Sample(AnisotropicSampler, InTexCoord);
@@ -42,20 +57,21 @@ float3 GetMaterialNormals(
 		float3x3 TBN = GetBuildTBNMatrix(InUnitWorldNormal, InWorldTangent);
 
 		//把切线空间下的采样法线转为世界的法线
-		return mul(NormalsInTangentSpace,TBN);
+		Normal = mul(NormalsInTangentSpace, TBN);
 	}
 
-	return InUnitWorldNormal;
+	return Normal;
 }
 
 float4 GetMaterialSpecular(MaterialConstBuffer MatConstBuffer, float2 InTexCoord)
 {
+	float4 Specular = float4(MatConstBuffer.SpecularColor, 1.f);
 	if (MatConstBuffer.SpecularIndex != -1)
 	{
-		return SimpleTexture2DMap[MatConstBuffer.SpecularIndex].Sample(TextureSampler, InTexCoord);
+		Specular = SimpleTexture2DMap[MatConstBuffer.SpecularIndex].Sample(TextureSampler, InTexCoord);
 	}
 
-	return float4(MatConstBuffer.SpecularColor,1.f);
+	return Specular;
 }
 
 float3 GetReflect(float3 InUnitWorldNormal,float3 WorldPosition)
@@ -72,7 +88,48 @@ float3 GetRefract(float3 InUnitWorldNormal, float3 WorldPosition,float InRefract
 
 float3 GetReflectionSampleColor(float3 InUnitWorldNormal,float3 NewReflect)
 {
-	return SimpleCubeMap.Sample(TextureSampler, NewReflect);
+	return SimpleCubeMap.Sample(AnisotropicSampler, NewReflect).rgb;
+}
+
+float GetSkyMaxMip()
+{
+#if CUBE_MAP_NUM > 0
+	uint Width, Height, MipCount;
+	SimpleCubeMap.GetDimensions(0, Width, Height, MipCount);
+	return float(max(MipCount, 1u) - 1u);
+#else
+	return 0.f;
+#endif
+}
+
+float3 SampleSkyDiffuse(float3 Normal, float MaxMip)
+{
+#if CUBE_MAP_NUM > 0
+	// guoyu:用低分辨率天空和五个法线半球方向近似漫反射光照。
+	const float3 Axis = abs(Normal.y) < 0.99f ? float3(0.f, 1.f, 0.f) : float3(1.f, 0.f, 0.f);
+	const float3 Tangent = normalize(cross(Axis, Normal));
+	const float3 Bitangent = cross(Normal, Tangent);
+	const float Mip = max(MaxMip - 1.f, 0.f);
+	const float3 Center = SimpleCubeMap.SampleLevel(AnisotropicSampler, Normal, Mip).rgb;
+	const float3 Sides =
+		SimpleCubeMap.SampleLevel(AnisotropicSampler, Normal + Tangent, Mip).rgb +
+		SimpleCubeMap.SampleLevel(AnisotropicSampler, Normal - Tangent, Mip).rgb +
+		SimpleCubeMap.SampleLevel(AnisotropicSampler, Normal + Bitangent, Mip).rgb +
+		SimpleCubeMap.SampleLevel(AnisotropicSampler, Normal - Bitangent, Mip).rgb;
+	return Center * 0.25f + Sides * 0.1875f;
+#else
+	return 0.f;
+#endif
+}
+
+float3 SampleSkySpecular(float3 Reflection, float Roughness, float MaxMip)
+{
+#if CUBE_MAP_NUM > 0
+	// guoyu:复用天空 DDS 的普通 mip 近似高粗糙度反射，粗糙表面取更模糊的一层。
+	return SimpleCubeMap.SampleLevel(AnisotropicSampler, Reflection, Roughness * MaxMip).rgb;
+#else
+	return 0.f;
+#endif
 }
 
 float GetShininess(MaterialConstBuffer MatConstBuffer)

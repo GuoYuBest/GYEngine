@@ -99,7 +99,7 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 	MaterialConstBuffer MatConstBuffer = Materials[MaterialIndex];
 
 	MVOut.TexPositionHome /= MVOut.TexPositionHome.w;
-	float AmbientAccessibility = SimpleSSAOMap.Sample(TextureSampler, MVOut.TexPositionHome.xy, 0.0f).r;
+	float AmbientAccessibility = saturate(SimpleSSAOMap.Sample(TextureSampler, MVOut.TexPositionHome.xy).r);
 	
 	if (MatConstBuffer.MaterialType == 101)
 	{
@@ -109,7 +109,7 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 	FMaterial Material;
 
 	//获取BaseColor
-	Material.BaseColor = GetMaterialBaseColor(MatConstBuffer, MVOut.TexCoord);
+	Material.BaseColor = GetLinearMaterialBaseColor(MatConstBuffer, MVOut.TexCoord);
 
 	//BaseColor
 	if (MatConstBuffer.MaterialType == 12)
@@ -126,27 +126,51 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 		return float4(MVOut.Normal,1.f);
 	}
 
-	float4 AmbientLight = { 0.15f, 0.15f, 0.25f, 1.0f };
-	float3 ModelNormal = normalize(MVOut.Normal);
+	const float3 GeometricNormal = SafeNormalize(MVOut.Normal, float3(0.f, 1.f, 0.f));
+	const float3 ModelNormal = SafeNormalize(
+		GetMaterialNormals(MatConstBuffer, MVOut.TexCoord, GeometricNormal, MVOut.UTangent), GeometricNormal);
+	const float3 ViewDirection = SafeNormalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz, ModelNormal);
+	const bool IsPBR = MatConstBuffer.MaterialType == 20;
+	const float Roughness = clamp(MatConstBuffer.MaterialRoughness, 0.08f, 1.f);
+	const float3 Metallic = saturate(MatConstBuffer.Metallicity);
+	const float3 BaseColor = saturate(Material.BaseColor.rgb);
+	const float3 F0 = lerp(0.04f, BaseColor, Metallic);
+	const float4 SurfaceSpecular = IsPBR ? 0.f : GetMaterialSpecular(MatConstBuffer, MVOut.TexCoord);
+	float3 FinalColor = 0.f;
 
-	//获取法线 如果设置了法线贴图就获取法线贴图
-	ModelNormal = GetMaterialNormals(MatConstBuffer, MVOut.TexCoord,ModelNormal,MVOut.UTangent);
-
-	float DotValue = 0;
-
-	float4 FinalColor = { 0.f,0.f,0.f,1.f };
-
+	[loop]
 	for (int i = 0; i < 16; i++)
 	{
-		if (length(SceneLights[i].LightIntensity.xyz) > 0.f)
+		const Light SceneLight = SceneLights[i];
+		if (any(SceneLight.LightIntensity > 0.f))
 		{
-			//拿到Specular
-			float4 Specular = GetMaterialSpecular(MatConstBuffer, MVOut.TexCoord);
+			const float3 LightVector = GetLightDirection(SceneLight, MVOut.WorldPosition.xyz);
+			const float DistanceSquared = dot(LightVector, LightVector);
+			if (DistanceSquared <= 1.e-8f)
+			{
+				continue;
+			}
+			const float3 NormalizeLightDirection = LightVector * rsqrt(DistanceSquared);
+			const float3 Radiance = ComputeLightRadiance(SceneLight, DistanceSquared, NormalizeLightDirection);
+			if (!any(Radiance > 0.f))
+			{
+				continue;
+			}
 
-			float3 NormalizeLightDirection = normalize(GetLightDirection(SceneLights[i],MVOut.WorldPosition.xyz));
+			if (IsPBR)
+			{
+				const float3 Direct = EvaluatePBRDirectLight(
+					ModelNormal, ViewDirection, NormalizeLightDirection, BaseColor, Metallic, Roughness, F0);
+				if (any(Direct > 0.f))
+				{
+					// guoyu:逐灯累积线性能量，阴影只衰减自己对应的直射光。
+					FinalColor += Direct * Radiance * GetLightShadowFactor(SceneLight, MVOut.WorldPosition);
+				}
+				continue;
+			}
 
-			float4 LightStrength = ComputeLightStrength(SceneLights[i], ModelNormal, MVOut.WorldPosition.xyz, NormalizeLightDirection);
-
+			float DotValue = 0.f;
+			float4 Specular = SurfaceSpecular;
 			//兰伯特
 			if (MatConstBuffer.MaterialType == 0)
 			{
@@ -162,7 +186,6 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 			else if (MatConstBuffer.MaterialType == 2)
 			{
 				float3 ReflectDirection = normalize(-reflect(NormalizeLightDirection, ModelNormal));
-				float3 ViewDirection = normalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz);
 
 				DotValue = pow(max(dot(ModelNormal, NormalizeLightDirection), 0.0), 2.f);
 
@@ -174,8 +197,7 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 			//blinn-phong 
 			else if (MatConstBuffer.MaterialType == 3)
 			{
-				float3 ViewDirection = normalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz);
-				float3 HalfDirection = normalize(ViewDirection + NormalizeLightDirection);
+				float3 HalfDirection = SafeNormalize(ViewDirection + NormalizeLightDirection, ModelNormal);
 
 				// guoyu:在半兰伯特漫反射上减去固定阈值，再平方压低暗部。
 				DotValue = pow(max(0.0,(dot(ModelNormal, NormalizeLightDirection) * 0.5f + 0.5f) - 0.2f),2);
@@ -195,7 +217,6 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 			}
 			else if (MatConstBuffer.MaterialType == 5)//Minnaert 模拟月球和天鹅绒效果
 			{
-				float3 ViewDirection = normalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz);
 
 				float DotLight = pow(max(dot(ModelNormal, NormalizeLightDirection), 0.0), 2.f);
 				float DotView = max(dot(ModelNormal, ViewDirection), 0.0);
@@ -245,7 +266,6 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 					DotValue = floor(DiffuseReflection * Layered) / Layered;
 
 					//菲尼尔效果
-					float3 ViewDirection = normalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz);
 					float3 F0 = { 0.05f,0.05f,0.05f };
 					Specular.xyz = FresnelSchlickMethod(F0, ModelNormal, ViewDirection, 3).xyz;
 
@@ -266,7 +286,6 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 			{
 				//phong
 				float3 ReflectDirection = normalize(-reflect(NormalizeLightDirection, ModelNormal));
-				float3 ViewDirection = normalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz);
 
 				//wrap
 				float WrapValue = 1.2f;
@@ -287,7 +306,7 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 				float TransmissionIntensity = 2.f;
 				float TransmissionScope = 1.5f;
 
-				float3 LightNormalizeValue = -normalize(ModelNormal * SSSValue + NormalizeLightDirection);
+				float3 LightNormalizeValue = -SafeNormalize(ModelNormal * SSSValue + NormalizeLightDirection, ModelNormal);
 				DotValue = DotValue + pow(saturate(dot(LightNormalizeValue, ViewDirection)), TransmissionScope) * TransmissionIntensity;
 			}
 			else if (MatConstBuffer.MaterialType == 10)// kajiya-kay模型
@@ -296,7 +315,6 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 			}
 			else if (MatConstBuffer.MaterialType == 11)//OrenNayar
 			{
-				float3 ViewDirection = normalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz);
 
 				float NormalLight = saturate(pow(max(dot(ModelNormal, NormalizeLightDirection), 0.0), 2.f));//兰伯特
 				float NormalView = saturate(dot(ModelNormal, ViewDirection));
@@ -321,81 +339,40 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 			else if (MatConstBuffer.MaterialType == 15)//透明物体
 			{
 			}
-			else if (MatConstBuffer.MaterialType == 20)//PBR
-			{
-				float3 L = NormalizeLightDirection;
-				float3 V = normalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz);
-				float3 H = normalize(V + L);
-				float3 N = ModelNormal;
-
-				float PI = 3.1415926;
-
-				float Roughness = MatConstBuffer.MaterialRoughness;
-				float3 Metallic = MatConstBuffer.Metallicity;
-
-				float4 D = GetDistributionGGX(N, H, Roughness);
-
-				float3 F0 = 0.04f;
-				F0 = lerp(F0, MatConstBuffer.BaseColor.rgb, Metallic);
-				float4 F = float4(FresnelSchlickMethod(F0, N, V, 5), 1.0f);
-
-				float4 G = GSmith(N, V, L, Roughness);
-
-				float LoH = saturate(dot(L, H));
-				float NoV = saturate(dot(N, V));
-				float NoL = saturate(dot(N, L));
-
-				float3 FIndirect = GetIndirectLight(LoH, F0, Roughness);
-				float3 IndirKS = GetDirectLight(NoV,F0, Roughness);
-
-				float4 Kd = 1 - float4(FIndirect,1.f);
-				Kd *=(1-float4(IndirKS,1.f))*(1 - float4(Metallic, 1.f));
-
-				float3 Diffuse = Kd.rgb * GetDiffuseLambert(MatConstBuffer.BaseColor.rgb);
-
-				float4 Value = (D * F * G) / (4 * (NoV * NoL));
-				Specular = float4(Value.rgb, 1.f);
-
-				float3 Radiance = LightStrength.xyz;
-				float3 MyColor = (Diffuse + Specular.xyz) * NoL * Radiance;
-
-				//IBL
-				return float4(MyColor.xyz, 1.0f);
-			}
 			//菲尼尔
 			else if (MatConstBuffer.MaterialType == 100)
 			{
 				//另一种菲尼尔方法
-				float3 ViewDirection = normalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz);
 				DotValue = pow(1.f - max(dot(ModelNormal, ViewDirection), 0.0), 2.f);
 
 				//Schlick 菲尼尔方法
 			}
 
-			float4 Diffuse = Material.BaseColor;;
-			Specular = saturate(Specular);
-
-
-			float ShadowFactor = 1.f;
-			if (SceneLights[i].LightType == 1)
+			if (DotValue > 0.f)
 			{
-				ShadowFactor = ProcessingOmnidirectionalSampleCmpLevelZeroCubeMapShadow(MVOut.WorldPosition, SceneLights[i].Position);
+				const float ShadowFactor = GetLightShadowFactor(SceneLight, MVOut.WorldPosition);
+				FinalColor += max(Material.BaseColor.rgb + saturate(Specular.rgb), 0.f) * Radiance * DotValue * ShadowFactor;
 			}
-			else
-			{
-				ShadowFactor = GetShadowFactorPCF9(MVOut.WorldPosition, SceneLights[i].ShadowTransform);
-			}
-	
-			FinalColor += ShadowFactor * (saturate((Diffuse + Specular) * LightStrength * DotValue));
 		}
 	}
 
-	//通过渲染方程推出来的
-	float4 Ambient = (AmbientAccessibility + 0.1f) * AmbientLight * Material.BaseColor;
-
-	//最终颜色贡献
-	MVOut.Color = FinalColor + //最终颜色
-		Ambient; //间接光
+	// guoyu:屏幕空间遮蔽只影响天空补光和环境反射，直射部分已使用各自的阴影。
+	const float SkyMaxMip = GetSkyMaxMip();
+	const float3 SkyDiffuse = SampleSkyDiffuse(ModelNormal, SkyMaxMip);
+	if (IsPBR)
+	{
+		const float NoV = saturate(dot(ModelNormal, ViewDirection));
+		const float3 Fresnel = FresnelSchlickRoughness(NoV, F0, Roughness);
+		const float3 Diffuse = SkyDiffuse * BaseColor * (1.f - Metallic) * (1.f - Fresnel);
+		const float3 Reflected = SampleSkySpecular(reflect(-ViewDirection, ModelNormal), Roughness, SkyMaxMip);
+		FinalColor += Diffuse * AmbientAccessibility +
+			Reflected * Fresnel * lerp(1.f, AmbientAccessibility, Roughness);
+	}
+	else
+	{
+		FinalColor += Material.BaseColor.rgb * SkyDiffuse * AmbientAccessibility;
+	}
+	MVOut.Color = float4(FinalColor, Material.BaseColor.a);
 
 	switch (MatConstBuffer.MaterialType)
 	{
@@ -419,9 +396,8 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 			float3 SampleReflectionColor = GetReflectionSampleColor(ModelNormal, NewReflect);
 			
 			//算A通道
-			float3 V = normalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz);
 			float Shininess = GetShininess(MatConstBuffer);
-			float3 FresnelFactor = FresnelSchlickFactor(MatConstBuffer, ModelNormal, V);
+			float3 FresnelFactor = FresnelSchlickFactor(MatConstBuffer, ModelNormal, ViewDirection);
 
 			float3 Color = lerp(SampleRefractColor , SampleReflectionColor, pow(Shininess * FresnelFactor,2));
 
@@ -442,7 +418,7 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 	}
 	
 	//计算雾
-	MVOut.Color = GetFogValue(MVOut.Color, MVOut.WorldPosition);
+	MVOut.Color = GetFogValue(MVOut.Color, MVOut.WorldPosition.xyz);
 
 	return MVOut.Color;
 }

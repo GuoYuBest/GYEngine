@@ -1,278 +1,108 @@
 #include "DynamicShadowMap.h"
-#include "../../RenderTarget/ShadowMapRenderTarget.h"
 #include "../../Geometry/GeometryMap.h"
-#include "../../RenderTarget/ShadowMapRenderTarget.h"
-#include "../../RenderLayer/RenderLayerManage.h"
-#include "../../../../../../Config/EngineRenderConfig.h"
-#include "../../../.././../../Core/Viewport/ClientViewport.h"
-#include "../../../../../../Component/Mesh/Core/MeshComponentType.h"
-#include "../../../../../../Component/Mesh/Core/MeshComponent.h"
-#include "../../../../../../Component/Light/Core/LightComponent.h"
-#include "../../../../../../Manage/LightManage.h"
-#include "../../../../../../Component/Light/Core/LightConstantBuffer.h"
-#include "../../../../../../Component/Light/SpotLightComponent.h"
-#include "../../../../../../Component/Light/ParallelLightComponent.h"
-#include "../../../../../../Component/Light/PointLightComponent.h"
+#include "../../RenderLayer/RenderLayer/OpaqueShadowRenderLayer.h"
 #include "../../RootSignature/DirectXRootSignatureType.h"
+#include "../../../../../../Component/Light/Core/LightConstantBuffer.h"
+#include "../../../../../../Component/Light/Core/LightType.h"
+#include <algorithm>
+#include <cmath>
 
 FDynamicShadowMap::FDynamicShadowMap()
-	:Super()
 {
 	CreateRenderTarget<FShadowMapRenderTarget>();
 }
 
-void FDynamicShadowMap::OnResize(int InWidth, int InHeight)
+void FDynamicShadowMap::BuildRenderTargetDescriptor()
 {
+	SetSRVOffset(GeometryMap->GetDrawTexture2DResourcesNumber() + GeometryMap->GetDrawCubeMapResourcesNumber() + 1);
+	BuildSRVOffset();
+	RenderTarget->Initialize(Width, Height, DXGI_FORMAT_R24G8_TYPELESS);
 }
 
-void FDynamicShadowMap::UpdateCalculations(float DeltaTime, const FViewportInfo& ViewportInfo)
+void FDynamicShadowMap::RegisterLight(float DeltaTime, FLight& Light)
 {
-	Super::UpdateCalculations(DeltaTime, ViewportInfo);
-
-	//更新视口
-	if (ShadowViewport)
+	const auto* Target = static_cast<FShadowMapRenderTarget*>(RenderTarget.get());
+	if (LightCount >= MaxLights || !Target->IsReady())
 	{
-		for (size_t i = 0; i < GetLightManage()->GetLights().size(); i++)
-		{
-			if (CLightComponent* InLightComponent = GetLightManage()->GetLights()[i])
-			{
-				FViewportInfo ShadowViewportInfo;
-				GetViewportMatrix(ShadowViewportInfo.ViewMatrix, ShadowViewportInfo.ProjectMatrix);
-				ShadowViewportInfo.ViewPosition =
-					XMFLOAT4(
-						ShadowViewport->GetPosition().x,
-						ShadowViewport->GetPosition().y,
-						ShadowViewport->GetPosition().z,
-						1.f);
+		return;
+	}
 
-				GeometryMap->UpdateViewportConstants(
-					DeltaTime,
-					ShadowViewportInfo,
-					GeometryMap->GetDynamicReflectionViewportNum() + //动态反射的摄像机
-					1);//主视口
-			}
-		}
-	}	
-}
+	const XMVECTOR RawDirection = XMLoadFloat3(&Light.LightDirection);
+	const float LengthSquared = XMVectorGetX(XMVector3LengthSq(RawDirection));
+	if (!std::isfinite(LengthSquared) || LengthSquared <= 1.e-8f)
+	{
+		return;
+	}
+	const XMVECTOR Direction = XMVector3Normalize(RawDirection);
+	const XMVECTOR Up = std::abs(XMVectorGetY(Direction)) < 0.99f
+		? XMVectorSet(0.f, 1.f, 0.f, 0.f) : XMVectorSet(1.f, 0.f, 0.f, 0.f);
 
-void FDynamicShadowMap::Initialize(FGeometryMap* InGeometryMap, FDirectXPipelineState* InDirectXPipelineState, FRenderLayerManage* InRenderLayer)
-{
-	Super::Initialize(InGeometryMap, InDirectXPipelineState, InRenderLayer);
-}
+	// guoyu:聚光灯投影与光照共用前向方向、外锥角和有效范围。
+	const bool bSpot = Light.LightType == ELightType::SpotLight;
+	if (bSpot && (Light.EndAttenuation <= 0.001f || Light.ConicalOuterCorner <= 0.f))
+	{
+		return;
+	}
 
-void FDynamicShadowMap::PreDraw(float DeltaTime)
-{
-	Super::PreDraw(DeltaTime);
+	constexpr float DirectionalRadius = 100.f;
+	const XMVECTOR Eye = bSpot ? XMLoadFloat3(&Light.Position) : XMVectorScale(Direction, -DirectionalRadius);
+	const XMMATRIX View = XMMatrixLookToLH(Eye, Direction, Up);
+	const XMMATRIX Projection = bSpot
+		? XMMatrixPerspectiveFovLH(2.f * Light.ConicalOuterCorner, 1.f,
+			(std::min)(0.1f, Light.EndAttenuation * 0.05f), Light.EndAttenuation)
+		: XMMatrixOrthographicLH(2.f * DirectionalRadius, 2.f * DirectionalRadius, 0.f, 2.f * DirectionalRadius);
+
+	const XMMATRIX ToTexture(
+		0.5f, 0.f, 0.f, 0.f,
+		0.f, -0.5f, 0.f, 0.f,
+		0.f, 0.f, 1.f, 0.f,
+		0.5f, 0.5f, 0.f, 1.f);
+	XMStoreFloat4x4(&Light.ShadowTransform, XMMatrixTranspose(View * Projection * ToTexture));
+	Light.ShadowIndex = static_cast<int>(LightCount);
+
+	FViewportInfo ShadowViewport;
+	XMStoreFloat4x4(&ShadowViewport.ViewMatrix, View);
+	XMStoreFloat4x4(&ShadowViewport.ProjectMatrix, Projection);
+	XMStoreFloat4(&ShadowViewport.ViewPosition, XMVectorSetW(Eye, 1.f));
+	GeometryMap->UpdateViewportConstants(DeltaTime, ShadowViewport,
+		1 + GeometryMap->GetDynamicReflectionViewportNum() + LightCount);
+	SpotLightSlots[LightCount++] = bSpot;
 }
 
 void FDynamicShadowMap::Draw(float DeltaTime)
 {
-	Super::Draw(DeltaTime);
-
-	for (size_t i = 0; i < GetLightManage()->GetLights().size(); i++)
+	const auto* Target = static_cast<FShadowMapRenderTarget*>(RenderTarget.get());
+	auto CommandList = GetGraphicsCommandList();
+	if (LightCount > 0)
 	{
-		if (CLightComponent* InLightComponent = GetLightManage()->GetLights()[i])
+		auto* Resource = Target->GetRenderTarget();
+		const auto Begin = CD3DX12_RESOURCE_BARRIER::Transition(Resource,
+			D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+		CommandList->ResourceBarrier(1, &Begin);
+		const auto Viewport = Target->GetViewport();
+		const auto Scissor = Target->GetScissorRect();
+		CommandList->RSSetViewports(1, &Viewport);
+		CommandList->RSSetScissorRects(1, &Scissor);
+
+		const UINT FirstShadowView = 1 + GeometryMap->GetDynamicReflectionViewportNum();
+		const UINT BufferStride = GeometryMap->GetViewportConstantBufferByteSize();
+		const auto BufferBase = GeometryMap->GetViewportGPUVirtualAddress();
+		for (UINT Index = 0; Index < LightCount; ++Index)
 		{
-			if (FShadowMapRenderTarget* InRenderTarget = dynamic_cast<FShadowMapRenderTarget*>(RenderTarget.get()))
-			{
-				ELightType InLightType = InLightComponent->GetLightType();
-				if (InLightType != ELightType::PointLight)
-				{
-					CD3DX12_RESOURCE_BARRIER ResourceBarrierPresent = CD3DX12_RESOURCE_BARRIER::Transition(
-						RenderTarget->GetRenderTarget(),
-						D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_STATE_DEPTH_WRITE);
-
-					GetGraphicsCommandList()->ResourceBarrier(1, &ResourceBarrierPresent);
-
-					//需要每帧执行
-					//绑定矩形框
-					auto RenderTargetViewport = InRenderTarget->GetViewport();
-					auto RenderTargetScissorRect = InRenderTarget->GetScissorRect();
-					GetGraphicsCommandList()->RSSetViewports(1, &RenderTargetViewport);
-					GetGraphicsCommandList()->RSSetScissorRects(1, &RenderTargetScissorRect);
-
-					UINT CBVSize = GeometryMap->ViewportConstantBufferViews.GetConstantBufferByteSize();
-
-					//清除深度模板缓冲区
-					GetGraphicsCommandList()->ClearDepthStencilView(
-						InRenderTarget->DSVDes,
-						D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
-						1.f, 0, 0, NULL);
-
-					//输出的合并阶段
-					GetGraphicsCommandList()->OMSetRenderTargets(0,
-						nullptr,
-						false,
-						&InRenderTarget->DSVDes);
-
-					auto ViewprotAddr = GeometryMap->ViewportConstantBufferViews.GetBuffer()->GetGPUVirtualAddress();
-					ViewprotAddr += (
-						1 + //主摄像机
-						GeometryMap->GetDynamicReflectionViewportNum()) //反射摄像机
-						* CBVSize;
-
-					GetGraphicsCommandList()->SetGraphicsRootConstantBufferView(Signature_Viewport, ViewprotAddr);
-
-					DrawShadowMapTexture(DeltaTime);
-
-					switch (InLightType)
-					{
-					case DirectionalLight:
-						RenderLayer->ResetPSO(RENDERLAYER_SHADOW_RENDER, EPipelineState::OrthogonalShadow);
-						break;
-					case PointLight:
-						RenderLayer->ResetPSO(RENDERLAYER_SHADOW_RENDER, EPipelineState::PerspectiveShadow);
-						break;
-					case SpotLight:
-						RenderLayer->ResetPSO(RENDERLAYER_SHADOW_RENDER, EPipelineState::PerspectiveShadow);
-						break;
-					}
-
-					//
-					//OrthogonalShadow
-					RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_OPAQUE, ERenderingConditions::RC_Shadow);
-					RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_SKINNED_OPAQUE, ERenderingConditions::RC_Shadow);//渲染动画层
-					RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_TRANSPARENT, ERenderingConditions::RC_Shadow);
-					RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_OPAQUE_REFLECTOR, ERenderingConditions::RC_Shadow);
-
-					CD3DX12_RESOURCE_BARRIER ResourceBarrierPresentRenderTarget = CD3DX12_RESOURCE_BARRIER::Transition(
-						RenderTarget->GetRenderTarget(),
-						D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_GENERIC_READ);
-
-					GetGraphicsCommandList()->ResourceBarrier(1, &ResourceBarrierPresentRenderTarget);
-				}
-			}
+			const auto DepthView = Target->GetDepthView(Index);
+			CommandList->ClearDepthStencilView(DepthView, D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
+				1.f, 0, 0, nullptr);
+			CommandList->OMSetRenderTargets(0, nullptr, false, &DepthView);
+			CommandList->SetGraphicsRootConstantBufferView(Signature_Viewport,
+				BufferBase + (FirstShadowView + Index) * BufferStride);
+			const bool bSpot = SpotLightSlots[Index];
+			FOpaqueShadowRenderLayer::DrawCasters(*RenderLayer, DeltaTime,
+				bSpot ? PerspectiveShadow : OrthogonalShadow,
+				bSpot ? PerspectiveShadowSkinned : OrthogonalShadowSkinned);
 		}
+		const auto End = CD3DX12_RESOURCE_BARRIER::Transition(Resource,
+			D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+		CommandList->ResourceBarrier(1, &End);
 	}
-}
-
-void FDynamicShadowMap::GetViewportMatrix(XMFLOAT4X4& OutViewMatrix, XMFLOAT4X4& OutProjectMatrix)
-{
-	if (ShadowViewport)
-	{
-		OutViewMatrix = ShadowViewport->ViewMatrix;
-		OutProjectMatrix = ShadowViewport->ProjectMatrix;
-	}
-}
-
-void FDynamicShadowMap::DrawShadowMapTexture(float DeltaTime)
-{
-	GetGraphicsCommandList()->SetGraphicsRootDescriptorTable(Signature_ShadowMap,RenderTarget->GetGPUSRVOffset());
-}
-
-void FDynamicShadowMap::SetViewportPosition(const fvector_3d& InPosition)
-{
-	ShadowViewport->SetPosition(XMFLOAT3(InPosition.x, InPosition.y, InPosition.z));
-}
-
-void FDynamicShadowMap::SetViewportRotation(const fvector_3d& InRotation)
-{
-	ShadowViewport->SetRotation(InRotation);
-}
-
-void FDynamicShadowMap::BuildViewMatrix(float DeltaTime)
-{
-	ShadowViewport->BuildViewMatrix(DeltaTime);
-}
-
-void FDynamicShadowMap::BuildParallelLightMatrix(
-	const fvector_3d& InDirection,
-	const fvector_3d& InTargetPosition,
-	float InRadius)
-{
-	//ShadowViewport
-	//构建ViewMatrix
-	fvector_3d ViewPosition = (InDirection * -InRadius);
-	ShadowViewport->SetPosition(XMFLOAT3(ViewPosition.x, ViewPosition.y, ViewPosition.z));
-	ShadowViewport->FaceTarget(ViewPosition, InTargetPosition,fvector_3d(0.f,1.f,0.f));
-	
-	BuildViewMatrix(0.3f);
-
-	//构建ProjMatrix
-	ShadowViewport->BuildOrthographicOffCenterLHMatrix(InRadius, InTargetPosition);
-}
-
-void FDynamicShadowMap::BuildSpotLightMatrix(
-	const fvector_3d& InDirection, 
-	const fvector_3d& InPosition, float InRadius)
-{
-	//ShadowViewport
-	//构建ViewMatrix
-	fvector_3d ViewPosition = (InDirection * -InRadius);
-	ShadowViewport->SetPosition(XMFLOAT3(InPosition.x, InPosition.y, InPosition.z));
-	ShadowViewport->FaceTarget(InPosition, ViewPosition, fvector_3d(0.f, 1.f, 0.f));
-
-	BuildViewMatrix(0.3f);
-
-	//构建ProjMatrix
-	ShadowViewport->SetFrustum(0.9f * XM_PI, 1.f, 0.1f, InRadius);
-}
-
-void FDynamicShadowMap::BuildViewport(const fvector_3d& InCenterPoint)
-{
-	FCreateObjectParam Param;
-	ShadowViewport = CreateObject<GClientViewport>(Param,new GClientViewport());
-	ShadowViewport->SetPosition(XMFLOAT3(InCenterPoint.x, InCenterPoint.y, InCenterPoint.z));
-	ShadowViewport->FaceTarget(InCenterPoint, fvector_3d(10.f), fvector_3d(0.f, 1.f, 0.f));
-	ShadowViewport->SetFrustum(0.5f * XM_PI, 1.f, 0.1f, 100.f);
-
-	ShadowViewport->ViewportInfo = RenderTarget->GetViewport();
-	ShadowViewport->ViewportScissorRect = RenderTarget->GetScissorRect();
-
-	BuildViewMatrix(0.3f);
-}
-
-void FDynamicShadowMap::BuildDepthStencilDescriptor()
-{
-	UINT DescriptorHandleIncrementSize = GetD3D12Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-
-	if (FShadowMapRenderTarget* InRenderTarget = dynamic_cast<FShadowMapRenderTarget*>(RenderTarget.get()))
-	{
-		InRenderTarget->DSVDes = CD3DX12_CPU_DESCRIPTOR_HANDLE(
-			GetDSVHeap()->GetCPUDescriptorHandleForHeapStart(),
-			1+ //主视口的 DSV
-			1, //CubeMap DSV
-			DescriptorHandleIncrementSize);
-	}
-}
-
-void FDynamicShadowMap::Initialize(int InWidth, int InHeight)
-{
-	Width = InWidth;
-	Height = InHeight;
-}
-
-void FDynamicShadowMap::BuildRenderTargetSRV()
-{
-	UINT CBVDescriptorSize = GetDescriptorHandleIncrementSizeByCBV_SRV_UAV();
-
-	auto CPUSRVDesHeapStart = GeometryMap->GetHeap()->GetCPUDescriptorHandleForHeapStart();
-	auto GPUSRVDesHeapStart = GeometryMap->GetHeap()->GetGPUDescriptorHandleForHeapStart();
-	
-	int ShadowMapOffset =
-		GeometryMap->GetDrawTexture2DResourcesNumber() +
-		GeometryMap->GetDrawCubeMapResourcesNumber()
-		+ 1;//Cubemap
-	
-	if (FShadowMapRenderTarget* InRenderTarget = dynamic_cast<FShadowMapRenderTarget*>(RenderTarget.get()))
-	{
-		//主要是创建OrthogonalShadow常量缓冲区
-		InRenderTarget->CPUShaderResourceView =
-			CD3DX12_CPU_DESCRIPTOR_HANDLE(CPUSRVDesHeapStart,
-				ShadowMapOffset,//
-				CBVDescriptorSize);
-
-		//我们后期要更新
-		InRenderTarget->GPUShaderResourceView =
-			CD3DX12_GPU_DESCRIPTOR_HANDLE(GPUSRVDesHeapStart,
-				ShadowMapOffset,//
-				CBVDescriptorSize);
-	}
-}
-
-void FDynamicShadowMap::BuildRenderTargetDescriptor()
-{
-	BuildRenderTargetSRV();
-
-	RenderTarget->Initialize(Width, Height, DXGI_FORMAT_D24_UNORM_S8_UINT);
+	CommandList->SetGraphicsRootDescriptorTable(Signature_ShadowMap, RenderTarget->GetGPUSRVOffset());
 }

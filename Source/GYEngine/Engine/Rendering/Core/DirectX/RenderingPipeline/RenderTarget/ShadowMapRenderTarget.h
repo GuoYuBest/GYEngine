@@ -1,25 +1,19 @@
 #pragma once
 #include "Core/RenderTarget.h"
 
-//提供渲染内容的接口
-class FShadowMapRenderTarget :public FRenderTarget
+class FShadowMapRenderTarget final : public FRenderTarget
 {
-	typedef FRenderTarget Super;
-
-	friend class FDynamicShadowMap;
 public:
-	FShadowMapRenderTarget();
+	static constexpr UINT SliceCount = 2;
 
-	virtual void Initialize(UINT InWidth, UINT InHeight, DXGI_FORMAT InFormat);
+	void Initialize(UINT InWidth, UINT InHeight, DXGI_FORMAT InFormat) override;
+	bool IsReady() const { return RenderTargetMap && DepthViews; }
+	D3D12_CPU_DESCRIPTOR_HANDLE GetDepthView(UINT Slice) const;
 
-protected:
-	virtual void BuildRenderTargetMap();
-	virtual void BuildSRVDescriptors() ;
-	virtual void BuildDSVDescriptors() ;
+private:
+	void BuildRenderTargetMap() override;
+	void BuildSRVDescriptors() override;
+	void BuildDSVDescriptors();
 
-protected:
-	void BuildShadowConstantBuffer();
-
-protected:
-	CD3DX12_CPU_DESCRIPTOR_HANDLE DSVDes;//深度模板描述
+	ComPtr<ID3D12DescriptorHeap> DepthViews;
 };

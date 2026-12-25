@@ -8,11 +8,11 @@ SamplerState AnisotropicSampler : register(s1);
 SamplerComparisonState ShadowSampler : register(s2);
 SamplerState DepthSampler : register(s3);
 
-Texture2D    SimpleShadowMap : register(t2);
+Texture2DArray<float> SimpleShadowMap : register(t2);
 Texture2D    SimpleSSAOMap : register(t3);
 Texture2D    SimpleTexture2DMap[TEXTURE2D_MAP_NUM] : register(t4);
 TextureCube  SimpleCubeMap: register(t0);//6
-TextureCube  SimpleShadowCubeMap: register(t1);//点光源 四面八方的照射 8
+TextureCubeArray<float> SimpleShadowCubeMap : register(t1);
 
 cbuffer ObjectConstBuffer : register(b0)//b0->b14
 {
@@ -76,7 +76,7 @@ struct MaterialConstBuffer
 	float4x4 TransformInformation;
 
 	float3 Metallicity;
-	float XXX5;
+	int BaseColorNeedsSrgbDecode;
 };
 
 StructuredBuffer<MaterialConstBuffer> Materials : register(t0, Space1);

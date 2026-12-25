@@ -25,5 +25,5 @@ MeshVertexOut VertexShaderMain(MeshVertexIn Input)
 float4 PixelShaderMain(MeshVertexOut Input) : SV_TARGET
 {
 	// guoyu:天空使用立方体贴图的颜色，避免把天空网格的距离用于场景雾化。
-	return SimpleCubeMap.Sample(TextureSampler, Input.CubeDirection);
+	return SimpleCubeMap.Sample(AnisotropicSampler, Input.CubeDirection);
 }

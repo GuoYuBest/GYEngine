@@ -30,7 +30,6 @@ bool FRenderingPipeline::FindMeshRenderingDataByHash(const size_t& InHash, std::
 void FRenderingPipeline::UpdateCalculations(float DeltaTime, const FViewportInfo& ViewportInfo)
 {
 	SSAO.UpdateCalculations(DeltaTime, ViewportInfo);
-	GeometryMap.DynamicShadowCubeMap.UpdateCalculations(DeltaTime, ViewportInfo);
 	DynamicCubeMap.UpdateCalculations(DeltaTime, ViewportInfo);
 	GeometryMap.UpdateCalculations(DeltaTime, ViewportInfo);
 	RenderLayer.UpdateCalculations(DeltaTime, ViewportInfo);
@@ -212,9 +211,6 @@ void FRenderingPipeline::Draw(float DeltaTime)
 	//渲染操作手柄
 	RenderLayer.Draw(RENDERLAYER_OPERATION_HANDLE, DeltaTime);
 
-	//渲染UI
-	UIPipeline.Draw(DeltaTime);
-
 	DirectXPipelineState.Draw(DeltaTime);
 }
 
@@ -223,4 +219,12 @@ void FRenderingPipeline::PostDraw(float DeltaTime)
 	GeometryMap.PostDraw(DeltaTime);
 	RenderLayer.PostDraw(DeltaTime);
 	DirectXPipelineState.PostDraw(DeltaTime);
+}
+
+void FRenderingPipeline::DrawEditor(float DeltaTime)
+{
+	// guoyu:色调映射绑定了独立描述符堆，界面绘制前恢复字体所在的堆。
+	ID3D12DescriptorHeap* Heap = GeometryMap.GetHeap();
+	GetGraphicsCommandList()->SetDescriptorHeaps(1, &Heap);
+	UIPipeline.Draw(DeltaTime);
 }

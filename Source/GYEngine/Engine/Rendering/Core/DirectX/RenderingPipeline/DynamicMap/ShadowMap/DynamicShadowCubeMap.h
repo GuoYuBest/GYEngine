@@ -1,30 +1,26 @@
 #pragma once
 #include "../Core/DynamicCubeMap.h"
 
+struct FLight;
 
-class GClientViewport;
-struct FGeometryMap;
-struct FDirectXPipelineState;
-class FRenderLayerManage;
-struct FViewportInfo;
-
-class FDynamicShadowCubeMap :public FDynamicCubeMap
+class FDynamicShadowCubeMap final : public FDynamicCubeMap
 {
-	typedef FDynamicCubeMap Super;
-
 public:
+	static constexpr UINT MaxLights = 2;
+	static constexpr UINT FaceCount = 6;
+
 	FDynamicShadowCubeMap();
 
-	virtual void OnResize(int InWidth, int InHeight);
-	virtual void UpdateCalculations(float DeltaTime, const FViewportInfo& ViewportInfo);
-	virtual void Initialize(FGeometryMap* InGeometryMap, FDirectXPipelineState* InDirectXPipelineState, FRenderLayerManage* InRenderLayer);
-	virtual void PreDraw(float DeltaTime);
-	virtual void Draw(float DeltaTime);
-public:
+	void BeginFrame() { LightCount = 0; }
+	void RegisterLight(float DeltaTime, FLight& Light);
+	void PreDraw(float DeltaTime) override;
+	void BuildRenderTargetDescriptor() override;
+	void BuildDepthStencil() override;
 
-	virtual void BuildDepthStencilDescriptor();
+private:
+	UINT GetFirstView() const;
 
-protected:
-	virtual void BuildRenderTargetRTV();
-	virtual void BuildRenderTargetSRV();
+	ComPtr<ID3D12DescriptorHeap> RenderViews;
+	ComPtr<ID3D12DescriptorHeap> DepthView;
+	UINT LightCount = 0;
 };
