@@ -1,0 +1,20 @@
+/.vs/
+/.idea/
+/Binaries/
+/Intermediate/
+/Saved/
+/Source/*/x64/
+/Source/GYEngine/LinkCodeReflection.build.cpp
+/Source/GYEngine/imgui_log.txt
+*.vcxproj.user
+
+# 旧工具和重复的 FBX 运行库。
+/Source/*/VSGenerator.exe
+/Source/GYEngine/FBXSDK.dll
+/Source/GYEngine/libfbxsdk.dll
+/Source/GYMeshImportExportTool/libfbxsdk.dll
+
+# 工程链接并部署的是 FBX SDK 的 x64/debug 版本。
+/Source/GYMeshImportExportTool/ThirdPartyLibrary/FBX/lib/vs2015/x86/
+/Source/GYMeshImportExportTool/ThirdPartyLibrary/FBX/lib/vs2015/x64/release/
+*.pdb

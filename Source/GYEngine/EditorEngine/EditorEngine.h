@@ -1,0 +1,49 @@
+#pragma once
+#include "../Engine/Core/Engine.h"
+#include "Core/EditorBase.h"
+
+struct FEditorWindowVisibility
+{
+	bool bOutLine = true;
+	bool bDetails = true;
+	bool bBrowse = true;
+	bool bLog = true;
+};
+
+class CEditorEngine :public CEngine,public FEditorBase
+{
+public:
+	CEditorEngine();
+
+	virtual int PreInitialize(
+#if defined(_WIN32)
+		FWinMainCommandParameters InParameters
+#endif // 1
+	);
+
+	virtual int Initialize(
+#if defined(_WIN32)
+		FWinMainCommandParameters InParameters
+#endif // 1
+	) ;
+	virtual int PostInitialize();
+
+	virtual void Tick(float DeltaTime) {};
+	virtual void OnResize(int InWidth, int InHeight);
+
+	virtual int PreShutdown();
+	virtual int Shutdown();
+	virtual int PostShutdown();
+
+public:
+	virtual void InitializeEditor();
+	virtual void DrawEditor(float DeltaTime);
+	virtual void ShutdownEditor();
+
+public:
+	void DrawWorkspace();
+
+protected:
+	FEditorWindowVisibility WindowVisibility;
+	std::vector<std::shared_ptr<FEditorBase>> Editors;
+};

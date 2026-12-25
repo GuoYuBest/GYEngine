@@ -1,0 +1,23 @@
+#pragma once
+#include "../../../../../Interface/DirectXDeviceInterfece.h"
+#include "imgui.h"
+
+struct FIMGUIPipeline :public IDirectXDeviceInterfece_Struct
+{
+	FIMGUIPipeline();
+
+	void Initialize(ID3D12DescriptorHeap* InHeap, UINT InOffset);
+
+	void Draw(float DeltaTime);
+
+	void Shutdown();
+
+protected:
+	void Tick(float DeltaTime);
+
+private:
+	void UpdateDisplayScale();
+
+	ImGuiStyle UnscaledStyle;
+	UINT AppliedDpi = 0;
+};

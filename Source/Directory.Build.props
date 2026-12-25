@@ -1,0 +1,13 @@
+<Project>
+    <PropertyGroup>
+        <GYRootDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\'))</GYRootDir>
+        <GYBinariesDir>$(GYRootDir)Binaries\Win64\</GYBinariesDir>
+        <GYIntermediateDir>$(GYRootDir)Intermediate\$(Platform)\$(Configuration)\</GYIntermediateDir>
+        <GYReflectionDir>$(GYIntermediateDir)CodeReflection</GYReflectionDir>
+    </PropertyGroup>
+    <ItemDefinitionGroup>
+        <ClCompile>
+            <AdditionalOptions>/source-charset:utf-8 %(AdditionalOptions)</AdditionalOptions>
+        </ClCompile>
+    </ItemDefinitionGroup>
+</Project>

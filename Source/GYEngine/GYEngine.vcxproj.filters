@@ -1,0 +1,1762 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <ItemGroup>
+        <Filter Include="Common">
+            <UniqueIdentifier>{48768101-C69D-4280-8E32-5962DC1324C1}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine">
+            <UniqueIdentifier>{3E6940AB-CCA9-4DD7-8D30-697B3B9143BF}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor">
+            <UniqueIdentifier>{87183878-446B-41B0-BCB3-9D2EB17B12B5}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\BlueprintCompile">
+            <UniqueIdentifier>{C8A11755-2EDA-4793-9D6A-7E3688D8DECD}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core">
+            <UniqueIdentifier>{5980F293-1D2F-4461-95E6-9C5A19234A4F}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection">
+            <UniqueIdentifier>{DDC14E79-0D74-4C22-B27F-9F29492DB940}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend">
+            <UniqueIdentifier>{1AEE5A10-DE7A-4737-BD83-7D110FA81E43}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\Interface">
+            <UniqueIdentifier>{BA50314C-7267-44D2-A6F0-2D7816C664B2}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core\BlueprintEditor">
+            <UniqueIdentifier>{2C317D51-8519-4ABF-AC7C-A06EE365F79D}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core\BlueprintGraphic">
+            <UniqueIdentifier>{F6BA9275-268B-42A1-BEF2-224789D8F29B}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core\BlueprintMenu">
+            <UniqueIdentifier>{F9F42030-831B-4B88-9B05-A375658F2292}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core\BlueprintNode">
+            <UniqueIdentifier>{173D7DA8-DA15-43A4-8F5D-FE74F284C18F}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core\BlueprintSAD">
+            <UniqueIdentifier>{C400A716-35A9-454B-9405-D9477866F55F}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core\BlueprintSAD\BlueprintDeserialization">
+            <UniqueIdentifier>{6C24023A-9E6B-489A-AC9C-1405B0B8365E}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core\BlueprintSAD\BlueprintSerialize">
+            <UniqueIdentifier>{46CDC27D-C3B8-4C1C-83A8-13D6E660FE86}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core\BlueprintToolbarEidtor">
+            <UniqueIdentifier>{EF7AA87F-B7ED-4455-971E-213FE67E7D05}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\Core\BlueprintToolButton">
+            <UniqueIdentifier>{3AFAB6CA-D82D-40C5-BFE4-4AED046F0D77}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\DataTableBlueprintEditor">
+            <UniqueIdentifier>{83755953-AE78-4940-A490-9B308298AFE9}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\EnumBlueprintEditor">
+            <UniqueIdentifier>{50020C6A-F4FB-4621-8FD0-BB2164B0C36A}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor">
+            <UniqueIdentifier>{6356AC89-FE50-4626-96F6-E33387FF39ED}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Details">
+            <UniqueIdentifier>{FFFF43F9-5BA4-4939-B11D-C3B310EE4B8C}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Graphic">
+            <UniqueIdentifier>{31F1FD21-FE01-4C14-A602-7A29DBAA5EF6}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Menu">
+            <UniqueIdentifier>{992ADFDA-E78C-4C95-9DFB-742B4B316868}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node">
+            <UniqueIdentifier>{ECF11A88-1102-4046-BE63-C8878EDBC65B}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode">
+            <UniqueIdentifier>{1C657C60-ED75-4ABA-91C3-2E1170686BCB}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin">
+            <UniqueIdentifier>{EF5A56F9-D51E-47C9-92C0-5D5F023A1C35}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Toolbar">
+            <UniqueIdentifier>{C4B49052-B26C-4F29-B536-A24B88A59538}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\ToolButton">
+            <UniqueIdentifier>{2DF2E77D-D6D4-43AA-8130-814BD0A716F0}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BlueprintEditor\StructBlueprintEditor">
+            <UniqueIdentifier>{8387CDD1-3D8D-4257-A79C-18BE24DC44C0}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BrowseEditor">
+            <UniqueIdentifier>{780AB0E5-0546-4FCC-AD1C-3E02EA401DB5}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BrowseEditor\Core">
+            <UniqueIdentifier>{C1D0B01A-EE1D-477E-B376-34E9A030319B}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BrowseEditor\Editor">
+            <UniqueIdentifier>{B5D98427-BE13-41A3-AA7D-D1A24F84EC0E}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BrowseEditor\Editor\Element">
+            <UniqueIdentifier>{E00EE411-56E3-454C-A5BE-26F8304E79A1}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\BrowseEditor\Editor\Menu">
+            <UniqueIdentifier>{9D84B4D0-5B85-4D35-AC02-6ADE2F487111}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\Core">
+            <UniqueIdentifier>{E07EA7A1-4208-4CA4-9EA7-2435F14CBAF1}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\DetailsEditor">
+            <UniqueIdentifier>{6C38DE25-8D21-4B76-991F-DFE821DE0A2B}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\DetailsEditor\Core">
+            <UniqueIdentifier>{960FAA3F-FA94-4B5D-A0E5-621D35B5E4A9}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\DetailsEditor\Mappings">
+            <UniqueIdentifier>{472C90DD-0A7F-4BE2-805E-5E5DE83E4088}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\LogEditor">
+            <UniqueIdentifier>{607705C0-CE05-429A-9C85-F9C6D927BAAF}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\LogEditor\LogObject">
+            <UniqueIdentifier>{84D0D8DC-EA56-45AC-A55B-42BB98E4FAA4}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\OutLineEditor">
+            <UniqueIdentifier>{917A0781-363C-4FE2-9088-41C56A6E737C}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\SelectEditor">
+            <UniqueIdentifier>{D48E543E-3013-43D9-B1D4-7A79D706AA1E}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\SelectEditor\OperationHandle">
+            <UniqueIdentifier>{C710F48D-22A5-46F9-98E7-C8755AE3140B}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\SelectEditor\OperationHandle\Core">
+            <UniqueIdentifier>{477A75FF-2655-4F5F-A75A-9C8DE9C91300}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="EditorEngine\ToolbarEditor">
+            <UniqueIdentifier>{C9A38D4C-A9E3-4A8E-9E76-A3A8A754BF05}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine">
+            <UniqueIdentifier>{B9A4B1CA-23CF-4073-9DE5-F6598DB6EC56}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Actor">
+            <UniqueIdentifier>{92068037-9299-41F1-B24E-62E94F5D66F6}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Actor\Core">
+            <UniqueIdentifier>{8BF36F10-FE32-41F7-A151-FB5AE8F20CEA}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Actor\Light">
+            <UniqueIdentifier>{CA956298-EC88-485B-A8CF-E0EF074C1657}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Actor\Light\Core">
+            <UniqueIdentifier>{7A38E0FC-D19A-4E4A-B836-1F8C5E236E1B}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Actor\Sky">
+            <UniqueIdentifier>{593F1FB9-F4BB-4BFA-A733-12A940AC7374}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Animation">
+            <UniqueIdentifier>{AEB843EE-12F1-4189-9BDF-1918A1020136}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Animation\Core">
+            <UniqueIdentifier>{B941C512-5D9C-4FB0-932B-BD7D0489E4E8}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Animation\Skeleton">
+            <UniqueIdentifier>{95EA598C-5F90-4868-BAAE-59E61220A980}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Collision">
+            <UniqueIdentifier>{733A93EC-CF81-4FBB-80C0-9283E819BFB9}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Component">
+            <UniqueIdentifier>{49ABA332-C8A9-4B26-8283-DA5135F031AB}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Component\Input">
+            <UniqueIdentifier>{ED4F8E62-69FA-4ABA-B906-2BD6F5F90711}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Component\Light">
+            <UniqueIdentifier>{F401599E-F113-4B4C-BD47-94C806B9A5DC}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Component\Light\Core">
+            <UniqueIdentifier>{A0616EFD-0036-495D-A18F-2DFD641E55F2}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Component\Mesh">
+            <UniqueIdentifier>{19D1172D-A2DB-4B6A-A2C5-2BEA5785E022}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Component\Mesh\Core">
+            <UniqueIdentifier>{A75107DF-0A71-408E-9933-EC95055A499E}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Component\Sky">
+            <UniqueIdentifier>{A337659E-B856-424D-83B4-1F607D5EEFE4}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Config">
+            <UniqueIdentifier>{BDC613BE-DEC0-4910-8BD1-FCDC32378EE0}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Config\Core">
+            <UniqueIdentifier>{79617EFC-E930-471A-B701-419E12BB38BA}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Core">
+            <UniqueIdentifier>{E6A03B90-8E44-4C99-B1DD-6CCB1FDAC54D}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Core\Construction">
+            <UniqueIdentifier>{7034FA58-47DB-41D5-83DD-004864D26CBC}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Core\Viewport">
+            <UniqueIdentifier>{B1253128-8B44-4B1C-BDBA-A7B1F3B7439C}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Interface">
+            <UniqueIdentifier>{A4044F98-BF2C-4E4E-B780-80752E87B1C2}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Library">
+            <UniqueIdentifier>{7F971645-EB07-4AC4-955D-B587D9FCE6A1}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Library\Core">
+            <UniqueIdentifier>{4303AF6C-FDA6-47A0-8D30-F36336E5EA53}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Manage">
+            <UniqueIdentifier>{9871B3B9-7B7F-413B-97FF-721F14FEEB82}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Math">
+            <UniqueIdentifier>{28230A7A-4B10-4F6E-87FC-BB8E4A3D40DB}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Mesh">
+            <UniqueIdentifier>{37095F78-54EC-40FF-B98B-AC45526811A7}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Mesh\Core">
+            <UniqueIdentifier>{B2C7DADF-4EFC-44D1-B8C4-606FC165D235}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Mesh\Core\Material">
+            <UniqueIdentifier>{C6EA5BD7-8C11-4958-BF7F-32865D30CB62}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Platform">
+            <UniqueIdentifier>{64850FDE-283D-4A4E-83D9-EF19E061AFCD}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Platform\Windows">
+            <UniqueIdentifier>{D5123415-605A-4EF8-BF12-FD8632877E49}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering">
+            <UniqueIdentifier>{2EE63163-1648-4FC3-80A0-004CA669D1FB}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core">
+            <UniqueIdentifier>{242B8E70-FE57-44B8-859B-A9EB8A9E9A95}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\Buffer">
+            <UniqueIdentifier>{56DD0FC4-1C5E-403A-80CA-24E9BAD35146}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX">
+            <UniqueIdentifier>{0B5A4EEF-9523-4A92-8E52-99785248A0E8}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline">
+            <UniqueIdentifier>{B7181513-951F-4662-9C69-3513A94AA953}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\AmbientOcclusion">
+            <UniqueIdentifier>{0953AACD-F6B6-4688-BD78-CBCB1505BDEF}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\AmbientOcclusion\ScreenSpace">
+            <UniqueIdentifier>{B924E1C5-959F-41DD-B66F-DB03C72E046E}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\ConstantBuffer">
+            <UniqueIdentifier>{AD045CFF-19C0-4BFC-9C96-9C02C6ADEC11}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DescriptorHeap">
+            <UniqueIdentifier>{8440841F-F088-47ED-9492-E02F03064CF8}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap">
+            <UniqueIdentifier>{619364B9-ADF0-4664-8096-FC3C1C4F306E}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\Core">
+            <UniqueIdentifier>{9DE0D970-A1E3-4921-B764-0F2204A7FC05}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\CubeMap">
+            <UniqueIdentifier>{8F1493B8-DE09-4155-8BE4-C2AADBD94C8C}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\ShadowMap">
+            <UniqueIdentifier>{5B8CCE5E-88FA-4A25-B126-66255117F1BB}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\Geometry">
+            <UniqueIdentifier>{0D38575E-4507-4484-AD06-5A5A0CFC4282}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\PipelineState">
+            <UniqueIdentifier>{784440A3-8018-4853-9A83-2761FA8BF22A}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer">
+            <UniqueIdentifier>{A8073673-4E86-4726-9F45-29A289F9E711}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\Core">
+            <UniqueIdentifier>{C2480EB2-3506-4DEA-A7C3-A6FC40734813}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer">
+            <UniqueIdentifier>{99C0E00F-8E9C-4C8B-B39B-DDA694C23BCA}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\BufferRenderLayer">
+            <UniqueIdentifier>{9098F785-C5A2-4C4F-86C4-C4BBDA38A156}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\Core">
+            <UniqueIdentifier>{B9F8DECE-8B09-44F0-BC54-B7EB3A1F81CF}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer">
+            <UniqueIdentifier>{4A09ABCF-9827-43AC-BCA8-0B731D2EA7A4}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget">
+            <UniqueIdentifier>{C67A7C5C-8D9F-4CA2-890E-0891D38186A5}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget\Core">
+            <UniqueIdentifier>{70AE28E1-2B01-40D8-81E9-BEFB473BDC82}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature">
+            <UniqueIdentifier>{9A826434-8769-41D6-8B3A-D19D2AAD10C2}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature\Core">
+            <UniqueIdentifier>{7B484857-F00A-43C9-89BB-B2E8F1517072}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\StaticSampler">
+            <UniqueIdentifier>{41D34911-CDB4-411E-B79B-9423583F622D}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Core\DirectX\RenderingPipeline\UI">
+            <UniqueIdentifier>{99596587-B657-4456-A153-22FFD0FEAD6F}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\DirectX12">
+            <UniqueIdentifier>{38A90E39-3AE7-48A5-BB74-9D4234EA9278}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Enigne">
+            <UniqueIdentifier>{3FCFFBB3-EDE4-4BB2-BB51-6FFD03908013}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Enigne\Core">
+            <UniqueIdentifier>{2536074E-9536-4186-9593-0BE1DE2F1AB0}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Enigne\DirectX">
+            <UniqueIdentifier>{E0E31E4B-3664-48F2-8B77-7C58952BECBB}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Enigne\DirectX\Core">
+            <UniqueIdentifier>{2F0F2C21-C448-40DC-8F1A-418E1991AA77}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Enigne\Metal">
+            <UniqueIdentifier>{E578F56B-7B63-4F77-B90D-EFD2C0360FD4}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Enigne\Metal\Core">
+            <UniqueIdentifier>{D6938474-D887-4D3D-8CFA-A0F36C15D135}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Enigne\OpenGL">
+            <UniqueIdentifier>{3C4CB8E0-D34B-4EA8-925E-988E7E5A150B}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Enigne\OpenGL\Core">
+            <UniqueIdentifier>{33E9B94E-FB35-4375-8E3D-D8C0A6E55F09}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Enigne\Vulkan">
+            <UniqueIdentifier>{B5A1C89A-409D-4102-936F-6BA2056E100A}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Rendering\Enigne\Vulkan\Core">
+            <UniqueIdentifier>{23E6E9FB-DCB4-4B6D-9EAC-9EAA83B26733}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Shader">
+            <UniqueIdentifier>{5BB027B7-1D40-4366-B8AC-BA322651B4EA}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="Engine\Shader\Core">
+            <UniqueIdentifier>{EBEF5A13-46B4-4135-A796-9F5CC490D95B}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="imgui">
+            <UniqueIdentifier>{F827BD19-DE04-4160-B506-27A3D9EFD9A4}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="imgui\backends">
+            <UniqueIdentifier>{84770BBC-96FF-4A71-A2B8-0B03524F225B}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="imgui\libs">
+            <UniqueIdentifier>{0235823D-DF4E-423E-B81E-A2730A4D413D}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="imgui\libs\glfw">
+            <UniqueIdentifier>{D1DA3F85-2AE7-4664-B7E0-0BFD0EE74659}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="imgui\libs\glfw\include">
+            <UniqueIdentifier>{2C601BC7-1EFD-4AAB-9490-C00FB605E377}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="imgui\libs\glfw\include\GLFW">
+            <UniqueIdentifier>{562EEC65-43AB-4118-87DA-5F96C667C95A}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="imgui\libs\glfw\lib-vc2010-32">
+            <UniqueIdentifier>{27950E6E-C013-46FA-8D04-BE402E371048}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="imgui\libs\glfw\lib-vc2010-64">
+            <UniqueIdentifier>{2E4BE8E3-181E-498C-8397-A37CB9BB19B6}</UniqueIdentifier>
+        </Filter>
+    </ItemGroup>
+    <ItemGroup>
+        <ClCompile Include="Common\EngineVariableTable.cpp">
+            <Filter>Common</Filter>
+        </ClCompile>
+        <ClCompile Include="Common\OperationHandleSelectManage.cpp">
+            <Filter>Common</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\BlueprintCompile\BlueprintCompilerContext.cpp">
+            <Filter>EditorEngine\BlueprintEditor\BlueprintCompile</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\BlueprintCompile\BlueprintFunctionContext.cpp">
+            <Filter>EditorEngine\BlueprintEditor\BlueprintCompile</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\BlueprintCompile\CompilerBytecodeBackend.cpp">
+            <Filter>EditorEngine\BlueprintEditor\BlueprintCompile</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\BlueprintCompile\ScriptBuilder.cpp">
+            <Filter>EditorEngine\BlueprintEditor\BlueprintCompile</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\BlueprintConfigInfo.cpp">
+            <Filter>EditorEngine\BlueprintEditor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\BlueprintFunctionLibrary.cpp">
+            <Filter>EditorEngine\BlueprintEditor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend\BlueprintBezierCubicConnection.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend\BlueprintBezierQuadraticConnection.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend\BlueprintLineConnection.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionManage.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintConnection</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintDrawConnection.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintConnection</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintEditor\BlueprintEditor.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintEditor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintGraphic\GraphicBlueprintEditor.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintGraphic</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintMenu\BlueprintNodeMenuEditor.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintMenu</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintNode\BlueprintNode.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintNode</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintNode\BlueprintPin.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintNode</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintNode\Node.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintNode</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintSAD\BlueprintDeserialization\BlueprintDeserialization.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintSAD\BlueprintDeserialization</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintSAD\BlueprintSADType.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintSAD</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintSAD\BlueprintSerialize\BlueprintSerialize.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintSAD\BlueprintSerialize</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintToolbarEidtor\BlueprintToolbarEditor.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintToolbarEidtor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\Core\BlueprintToolButton\BlueprintToolButtonEditor.cpp">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintToolButton</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Details\ObjectDetailsEditor.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Details</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Graphic\ObjectGraphicBlueprintEditor.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Graphic</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Menu\ObjectBlueprintNodeMenuEditor.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Menu</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode\EventBlueprintNode.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode\FunctionBlueprintNode.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode\ObjectBlueprintNode.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode\PureFunctionBlueprintNode.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin\BoolBlueprintPin.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin\FloatBlueprintPin.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin\IntBlueprintPin.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin\ObjectBlueprintPin.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin\StringBlueprintPin.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin\VectorBlueprintPin.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\ObjectBlueprintEditor.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Toolbar\ObjectBlueprintToolbarEditor.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Toolbar</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\ToolButton\ObjectBlueprintToolButtonEditor.cpp">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\ToolButton</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\BrowseEditor.cpp">
+            <Filter>EditorEngine\BrowseEditor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Core\AssetEditorCommon.cpp">
+            <Filter>EditorEngine\BrowseEditor\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Core\AssetFileDirectory.cpp">
+            <Filter>EditorEngine\BrowseEditor\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Editor\AssetEditor.cpp">
+            <Filter>EditorEngine\BrowseEditor\Editor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Editor\Element\BrowseAssetIcon.cpp">
+            <Filter>EditorEngine\BrowseEditor\Editor\Element</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Editor\FileEditor.cpp">
+            <Filter>EditorEngine\BrowseEditor\Editor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Editor\Menu\AssetMenuEditor.cpp">
+            <Filter>EditorEngine\BrowseEditor\Editor\Menu</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Editor\Menu\FolderMenuEditor.cpp">
+            <Filter>EditorEngine\BrowseEditor\Editor\Menu</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Editor\Menu\ObjectAssetMenuEditor.cpp">
+            <Filter>EditorEngine\BrowseEditor\Editor\Menu</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\Core\EditorCommon.cpp">
+            <Filter>EditorEngine\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Core\ClassDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Core\ConstructDetailsWidget.cpp">
+            <Filter>EditorEngine\DetailsEditor\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Core\DetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Core\PropertyDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Core\RegisterDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\DetailsEditor.cpp">
+            <Filter>EditorEngine\DetailsEditor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Mappings\ActorObjectDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Mappings\ArrayDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Mappings\BoolDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Mappings\ContainerDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Mappings\FloatDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Mappings\IntDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Mappings\MapDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Mappings\RotatorDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Mappings\StringDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Mappings\Vector3DDetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\Mappings\XMFLOAT3DetailsMapping.cpp">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\DetailsEditor\OutsideDetailsEditor.cpp">
+            <Filter>EditorEngine\DetailsEditor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\EditorEngine.cpp">
+            <Filter>EditorEngine</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\LogEditor\LogEditor.cpp">
+            <Filter>EditorEngine\LogEditor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\LogEditor\LogObject\LogSystem.cpp">
+            <Filter>EditorEngine\LogEditor\LogObject</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\OutLineEditor\OutLineEditor.cpp">
+            <Filter>EditorEngine\OutLineEditor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\SelectEditor\OperationHandle\Core\OperationHandleBase.cpp">
+            <Filter>EditorEngine\SelectEditor\OperationHandle\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\SelectEditor\OperationHandle\MoveArrow.cpp">
+            <Filter>EditorEngine\SelectEditor\OperationHandle</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\SelectEditor\OperationHandle\RotatorArrow.cpp">
+            <Filter>EditorEngine\SelectEditor\OperationHandle</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\SelectEditor\OperationHandle\ScalingArrow.cpp">
+            <Filter>EditorEngine\SelectEditor\OperationHandle</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\ToolbarEditor\ToolbarEditor.cpp">
+            <Filter>EditorEngine\ToolbarEditor</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Actor\Core\ActorObject.cpp">
+            <Filter>Engine\Actor\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Actor\Light\Core\Light.cpp">
+            <Filter>Engine\Actor\Light\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Actor\Light\Core\RangeLight.cpp">
+            <Filter>Engine\Actor\Light\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Actor\Light\ParallelLight.cpp">
+            <Filter>Engine\Actor\Light</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Actor\Light\PointLight.cpp">
+            <Filter>Engine\Actor\Light</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Actor\Light\SpotLight.cpp">
+            <Filter>Engine\Actor\Light</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Actor\Sky\Fog.cpp">
+            <Filter>Engine\Actor\Sky</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Actor\Sky\Sky.cpp">
+            <Filter>Engine\Actor\Sky</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Animation\Core\AnimationSequence.cpp">
+            <Filter>Engine\Animation\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Animation\Core\BoneAnimation.cpp">
+            <Filter>Engine\Animation\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Animation\Core\SkinnedAnimationData.cpp">
+            <Filter>Engine\Animation\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Animation\Skeleton\Bone.cpp">
+            <Filter>Engine\Animation\Skeleton</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Animation\Skeleton\Skeleton.cpp">
+            <Filter>Engine\Animation\Skeleton</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Animation\SkinnedAnimationInstance.cpp">
+            <Filter>Engine\Animation</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Collision\CollisionSceneQuery.cpp">
+            <Filter>Engine\Collision</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Input\Input.cpp">
+            <Filter>Engine\Component\Input</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Input\InputType.cpp">
+            <Filter>Engine\Component\Input</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\InputComponent.cpp">
+            <Filter>Engine\Component</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Light\Core\LightComponent.cpp">
+            <Filter>Engine\Component\Light\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Light\Core\LightConstantBuffer.cpp">
+            <Filter>Engine\Component\Light\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Light\Core\RangeLightComponent.cpp">
+            <Filter>Engine\Component\Light\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Light\ParallelLightComponent.cpp">
+            <Filter>Engine\Component\Light</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Light\PointLightComponent.cpp">
+            <Filter>Engine\Component\Light</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Light\SpotLightComponent.cpp">
+            <Filter>Engine\Component\Light</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\BoxMeshComponent.cpp">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\ConeMeshComponent.cpp">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\Core\MeshAssist.cpp">
+            <Filter>Engine\Component\Mesh\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\Core\MeshComponent.cpp">
+            <Filter>Engine\Component\Mesh\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\Core\ShellMeshComponent.cpp">
+            <Filter>Engine\Component\Mesh\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\CustomMeshComponent.cpp">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\CylinderMeshComponent.cpp">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\PipeMeshComponent.cpp">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\PlaneMeshComponent.cpp">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\PyramidMeshComponent.cpp">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\SkinnedMeshComponent.cpp">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\SphereMeshComponent.cpp">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Mesh\TorusMeshComponent.cpp">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Sky\FogComponent.cpp">
+            <Filter>Engine\Component\Sky</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Sky\SkyConstantBuffer.cpp">
+            <Filter>Engine\Component\Sky</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\TimelineComponent.cpp">
+            <Filter>Engine\Component</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\TransformationComponent.cpp">
+            <Filter>Engine\Component</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Config\EngineRenderConfig.cpp">
+            <Filter>Engine\Config</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Core\Camera.cpp">
+            <Filter>Engine\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Core\Construction\ActorMeshConstruction.cpp">
+            <Filter>Engine\Core\Construction</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Core\Engine.cpp">
+            <Filter>Engine\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Core\Viewport\ClientViewport.cpp">
+            <Filter>Engine\Core\Viewport</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Core\Viewport\Viewport.cpp">
+            <Filter>Engine\Core\Viewport</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Core\Viewport\ViewportInfo.cpp">
+            <Filter>Engine\Core\Viewport</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Core\Viewport\ViewportTransformation.cpp">
+            <Filter>Engine\Core\Viewport</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Core\WinMainCommandParameters.cpp">
+            <Filter>Engine\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Core\World.cpp">
+            <Filter>Engine\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\EngineFactory.cpp">
+            <Filter>Engine</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\EngineType.cpp">
+            <Filter>Engine</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Interface\DirectXDeviceInterfece.cpp">
+            <Filter>Engine\Interface</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Library\Core\BlueprinFunctiontLibrary.cpp">
+            <Filter>Engine\Library\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Library\EngineMisLibrary.cpp">
+            <Filter>Engine\Library</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Library\MathLibrary.cpp">
+            <Filter>Engine\Library</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Library\RaycastSystemLibrary.cpp">
+            <Filter>Engine\Library</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Manage\LightManage.cpp">
+            <Filter>Engine\Manage</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Manage\ViewportDataManage.cpp">
+            <Filter>Engine\Manage</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Math\EngineMath.cpp">
+            <Filter>Engine\Math</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\BoxMesh.cpp">
+            <Filter>Engine\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\ConeMesh.cpp">
+            <Filter>Engine\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\Core\Material\Material.cpp">
+            <Filter>Engine\Mesh\Core\Material</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\Core\Material\MaterialConstantBuffer.cpp">
+            <Filter>Engine\Mesh\Core\Material</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\Core\Mesh.cpp">
+            <Filter>Engine\Mesh\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\Core\MeshManage.cpp">
+            <Filter>Engine\Mesh\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\Core\MeshType.cpp">
+            <Filter>Engine\Mesh\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\Core\ObjectTransformation.cpp">
+            <Filter>Engine\Mesh\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\Core\SkinnedTransformation.cpp">
+            <Filter>Engine\Mesh\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\CustomMesh.cpp">
+            <Filter>Engine\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\CylinderMesh.cpp">
+            <Filter>Engine\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\PipeMesh.cpp">
+            <Filter>Engine\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\PlaneMesh.cpp">
+            <Filter>Engine\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\PyramidMesh.cpp">
+            <Filter>Engine\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\SkinnedMesh.cpp">
+            <Filter>Engine\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\SphereMesh.cpp">
+            <Filter>Engine\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Mesh\TorusMesh.cpp">
+            <Filter>Engine\Mesh</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Platform\Windows\WindowsEngine.cpp">
+            <Filter>Engine\Platform\Windows</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Platform\Windows\WindowsMessageProcessing.cpp">
+            <Filter>Engine\Platform\Windows</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\Buffer\ConstructBuffer.cpp">
+            <Filter>Engine\Rendering\Core\Buffer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\AmbientOcclusion\ScreenSpace\ScreenSpaceAmbientOcclusion.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\AmbientOcclusion\ScreenSpace</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\AmbientOcclusion\ScreenSpace\SSAOType.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\AmbientOcclusion\ScreenSpace</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\ConstantBuffer\ConstantBufferViews.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\ConstantBuffer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DescriptorHeap\DirectXDescriptorHeap.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\DescriptorHeap</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\Core\DynamicCubeMap.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\Core\DynamicMap.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\CubeMap\DynamicReflectionCubeMap.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\CubeMap</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\ShadowMap\DynamicShadowCubeMap.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\ShadowMap</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\ShadowMap\DynamicShadowMap.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\ShadowMap</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\Geometry\GeometryMap.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\Geometry</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\Geometry\RenderingData.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\Geometry</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\PipelineState\DirectXPipelineState.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\PipelineState</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\AmbientBuffer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\Core\RenderBuffer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\DepthBuffer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\NoiseBuffer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\NormalBuffer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\SampleVolumeBuffer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderingPipeline.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\BufferRenderLayer\NormalBufferRenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\BufferRenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\Core\RenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\AlphaTestRenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\BackgroundRenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\OpaqueReflectorRenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\OpaqueRenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\OpaqueShadowRenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\OpaqueSkinnedRenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\OperationHandleRenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\OperationHandleRotPlaneRenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\SelectRenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\SSAOBilateralRenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\SSAORenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\TransparentRenderLayer.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayerManage.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget\BufferRenderTarget.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget\Core\RenderTarget.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget\CubeMapRenderTarget.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget\ShadowMapRenderTarget.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature\Core\DirectXRootSignature.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature\DefaultDirectXRootSignature.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature\SSAODirectXRootSignature.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\StaticSampler\StaticSamplerObject.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\StaticSampler</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\DirectX\RenderingPipeline\UI\IMGUIPipeline.cpp">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\UI</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\Rendering.cpp">
+            <Filter>Engine\Rendering\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\RenderingResourcesUpdate.cpp">
+            <Filter>Engine\Rendering\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Core\RenderingTextureResourcesUpdate.cpp">
+            <Filter>Engine\Rendering\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\DirectX12\DDSTextureLoader.cpp">
+            <Filter>Engine\Rendering\DirectX12</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Enigne\Core\RenderingEngine.cpp">
+            <Filter>Engine\Rendering\Enigne\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Enigne\DirectX\Core\DirectXRenderingEngine.cpp">
+            <Filter>Engine\Rendering\Enigne\DirectX\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\GYEngine.cpp">
+            <Filter>Engine</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Shader\Core\Shader.cpp">
+            <Filter>Engine\Shader\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Shader\Core\ShaderType.cpp">
+            <Filter>Engine\Shader\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Timer.cpp">
+            <Filter>Engine</Filter>
+        </ClCompile>
+        <ClCompile Include="imgui\backends\imgui_impl_dx12.cpp">
+            <Filter>imgui\backends</Filter>
+        </ClCompile>
+        <ClCompile Include="imgui\backends\imgui_impl_win32.cpp">
+            <Filter>imgui\backends</Filter>
+        </ClCompile>
+        <ClCompile Include="imgui\imgui.cpp">
+            <Filter>imgui</Filter>
+        </ClCompile>
+        <ClCompile Include="imgui\imgui_draw.cpp">
+            <Filter>imgui</Filter>
+        </ClCompile>
+        <ClCompile Include="imgui\imgui_tables.cpp">
+            <Filter>imgui</Filter>
+        </ClCompile>
+        <ClCompile Include="imgui\imgui_widgets.cpp">
+            <Filter>imgui</Filter>
+        </ClCompile>
+        <ClCompile Include="$(GYReflectionDir)\LinkCodeReflection.build.cpp" />
+    </ItemGroup>
+    <ItemGroup>
+        <ClInclude Include="Common\EngineVariableTable.h">
+            <Filter>Common</Filter>
+        </ClInclude>
+        <ClInclude Include="Common\OperationHandleSelectManage.h">
+            <Filter>Common</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\BlueprintCompile\BlueprintCompiledStatement.h">
+            <Filter>EditorEngine\BlueprintEditor\BlueprintCompile</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\BlueprintCompile\BlueprintCompilerContext.h">
+            <Filter>EditorEngine\BlueprintEditor\BlueprintCompile</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\BlueprintCompile\BlueprintFunctionContext.h">
+            <Filter>EditorEngine\BlueprintEditor\BlueprintCompile</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\BlueprintCompile\CompilerBytecodeBackend.h">
+            <Filter>EditorEngine\BlueprintEditor\BlueprintCompile</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\BlueprintCompile\ScriptBuilder.h">
+            <Filter>EditorEngine\BlueprintEditor\BlueprintCompile</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\BlueprintCompile\Terminal.h">
+            <Filter>EditorEngine\BlueprintEditor\BlueprintCompile</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\BlueprintConfigInfo.h">
+            <Filter>EditorEngine\BlueprintEditor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\BlueprintFunctionLibrary.h">
+            <Filter>EditorEngine\BlueprintEditor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend\BlueprintBezierCubicConnection.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend\BlueprintBezierQuadraticConnection.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend\BlueprintLineConnection.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionExtend</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionManage.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintConnection</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintConnectionType.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintConnection</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\BlueprintDrawConnection.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintConnection</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintConnection\Interface\BlueprintConnection.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintConnection\Interface</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintEditor\BlueprintEditor.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintEditor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintEditorType.h">
+            <Filter>EditorEngine\BlueprintEditor\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintEditorUnrealEngineType.h">
+            <Filter>EditorEngine\BlueprintEditor\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintGraphic\GraphicBlueprintEditor.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintGraphic</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintMenu\BlueprintNodeMenuEditor.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintMenu</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintNode\BlueprintNode.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintNode</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintNode\BlueprintPin.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintNode</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintNode\Node.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintNode</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintSAD\BlueprintDeserialization\BlueprintDeserialization.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintSAD\BlueprintDeserialization</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintSAD\BlueprintSADType.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintSAD</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintSAD\BlueprintSerialize\BlueprintSerialize.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintSAD\BlueprintSerialize</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintToolbarEidtor\BlueprintToolbarEditor.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintToolbarEidtor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\Core\BlueprintToolButton\BlueprintToolButtonEditor.h">
+            <Filter>EditorEngine\BlueprintEditor\Core\BlueprintToolButton</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Details\ObjectDetailsEditor.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Details</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Graphic\ObjectGraphicBlueprintEditor.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Graphic</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Menu\ObjectBlueprintNodeMenuEditor.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Menu</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode\EventBlueprintNode.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode\FunctionBlueprintNode.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode\ObjectBlueprintNode.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode\PureFunctionBlueprintNode.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintNode</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin\BoolBlueprintPin.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin\FloatBlueprintPin.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin\IntBlueprintPin.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin\ObjectBlueprintPin.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin\StringBlueprintPin.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin\VectorBlueprintPin.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Node\BlueprintPin</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\ObjectBlueprintEditor.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Toolbar\ObjectBlueprintToolbarEditor.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Toolbar</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\ToolButton\ObjectBlueprintToolButtonEditor.h">
+            <Filter>EditorEngine\BlueprintEditor\ObjectBlueprintEditor\ToolButton</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\BrowseEditor.h">
+            <Filter>EditorEngine\BrowseEditor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Core\AssetEditorCommon.h">
+            <Filter>EditorEngine\BrowseEditor\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Core\AssetFileDirectory.h">
+            <Filter>EditorEngine\BrowseEditor\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Core\BrowseEditorType.h">
+            <Filter>EditorEngine\BrowseEditor\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Editor\AssetEditor.h">
+            <Filter>EditorEngine\BrowseEditor\Editor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Editor\Element\BrowseAssetIcon.h">
+            <Filter>EditorEngine\BrowseEditor\Editor\Element</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Editor\FileEditor.h">
+            <Filter>EditorEngine\BrowseEditor\Editor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Editor\Menu\AssetMenuEditor.h">
+            <Filter>EditorEngine\BrowseEditor\Editor\Menu</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Editor\Menu\FolderMenuEditor.h">
+            <Filter>EditorEngine\BrowseEditor\Editor\Menu</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Editor\Menu\ObjectAssetMenuEditor.h">
+            <Filter>EditorEngine\BrowseEditor\Editor\Menu</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\Core\EditorBase.h">
+            <Filter>EditorEngine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\Core\EditorCommon.h">
+            <Filter>EditorEngine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Core\ClassDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Core\ConstructDetailsMacro.h">
+            <Filter>EditorEngine\DetailsEditor\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Core\ConstructDetailsWidget.h">
+            <Filter>EditorEngine\DetailsEditor\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Core\DetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Core\PropertyDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Core\RegisterDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\DetailsEditor.h">
+            <Filter>EditorEngine\DetailsEditor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Mappings\ActorObjectDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Mappings\ArrayDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Mappings\BoolDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Mappings\ContainerDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Mappings\FloatDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Mappings\IntDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Mappings\MapDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Mappings\RotatorDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Mappings\StringDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Mappings\Vector3DDetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\Mappings\XMFLOAT3DetailsMapping.h">
+            <Filter>EditorEngine\DetailsEditor\Mappings</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\DetailsEditor\OutsideDetailsEditor.h">
+            <Filter>EditorEngine\DetailsEditor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\EditorEngine.h">
+            <Filter>EditorEngine</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\LogEditor\LogEditor.h">
+            <Filter>EditorEngine\LogEditor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\LogEditor\LogObject\LogSystem.h">
+            <Filter>EditorEngine\LogEditor\LogObject</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\OutLineEditor\OutLineEditor.h">
+            <Filter>EditorEngine\OutLineEditor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\SelectEditor\OperationHandle\Core\OperationHandleBase.h">
+            <Filter>EditorEngine\SelectEditor\OperationHandle\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\SelectEditor\OperationHandle\MoveArrow.h">
+            <Filter>EditorEngine\SelectEditor\OperationHandle</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\SelectEditor\OperationHandle\RotatorArrow.h">
+            <Filter>EditorEngine\SelectEditor\OperationHandle</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\SelectEditor\OperationHandle\ScalingArrow.h">
+            <Filter>EditorEngine\SelectEditor\OperationHandle</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\ToolbarEditor\ToolbarEditor.h">
+            <Filter>EditorEngine\ToolbarEditor</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Actor\Core\ActorObject.h">
+            <Filter>Engine\Actor\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Actor\Light\Core\Light.h">
+            <Filter>Engine\Actor\Light\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Actor\Light\Core\RangeLight.h">
+            <Filter>Engine\Actor\Light\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Actor\Light\ParallelLight.h">
+            <Filter>Engine\Actor\Light</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Actor\Light\PointLight.h">
+            <Filter>Engine\Actor\Light</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Actor\Light\SpotLight.h">
+            <Filter>Engine\Actor\Light</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Actor\Sky\Fog.h">
+            <Filter>Engine\Actor\Sky</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Actor\Sky\Sky.h">
+            <Filter>Engine\Actor\Sky</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Animation\Core\AnimationSequence.h">
+            <Filter>Engine\Animation\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Animation\Core\BoneAnimation.h">
+            <Filter>Engine\Animation\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Animation\Core\SkinnedAnimationData.h">
+            <Filter>Engine\Animation\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Animation\Skeleton\Bone.h">
+            <Filter>Engine\Animation\Skeleton</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Animation\Skeleton\Skeleton.h">
+            <Filter>Engine\Animation\Skeleton</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Animation\SkinnedAnimationInstance.h">
+            <Filter>Engine\Animation</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Collision\CollisionSceneQuery.h">
+            <Filter>Engine\Collision</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Input\Input.h">
+            <Filter>Engine\Component\Input</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Input\InputType.h">
+            <Filter>Engine\Component\Input</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\InputComponent.h">
+            <Filter>Engine\Component</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Light\Core\LightComponent.h">
+            <Filter>Engine\Component\Light\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Light\Core\LightConstantBuffer.h">
+            <Filter>Engine\Component\Light\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Light\Core\LightType.h">
+            <Filter>Engine\Component\Light\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Light\Core\RangeLightComponent.h">
+            <Filter>Engine\Component\Light\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Light\ParallelLightComponent.h">
+            <Filter>Engine\Component\Light</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Light\PointLightComponent.h">
+            <Filter>Engine\Component\Light</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Light\SpotLightComponent.h">
+            <Filter>Engine\Component\Light</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\BoxMeshComponent.h">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\ConeMeshComponent.h">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\Core\MeshAssist.h">
+            <Filter>Engine\Component\Mesh\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\Core\MeshComponent.h">
+            <Filter>Engine\Component\Mesh\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\Core\MeshComponentType.h">
+            <Filter>Engine\Component\Mesh\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\Core\ShellMeshComponent.h">
+            <Filter>Engine\Component\Mesh\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\CustomMeshComponent.h">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\CylinderMeshComponent.h">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\PipeMeshComponent.h">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\PlaneMeshComponent.h">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\PyramidMeshComponent.h">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\SkinnedMeshComponent.h">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\SphereMeshComponent.h">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Mesh\TorusMeshComponent.h">
+            <Filter>Engine\Component\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Sky\FogComponent.h">
+            <Filter>Engine\Component\Sky</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Sky\SkyConstantBuffer.h">
+            <Filter>Engine\Component\Sky</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\TimelineComponent.h">
+            <Filter>Engine\Component</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\TransformationComponent.h">
+            <Filter>Engine\Component</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Config\EngineRenderConfig.h">
+            <Filter>Engine\Config</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\Camera.h">
+            <Filter>Engine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\CameraType.h">
+            <Filter>Engine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\Construction\ActorMeshConstruction.h">
+            <Filter>Engine\Core\Construction</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\Construction\MacroConstruction.h">
+            <Filter>Engine\Core\Construction</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\Construction\MeshConstruction.h">
+            <Filter>Engine\Core\Construction</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\Engine.h">
+            <Filter>Engine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\Viewport\ClientViewport.h">
+            <Filter>Engine\Core\Viewport</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\Viewport\Viewport.h">
+            <Filter>Engine\Core\Viewport</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\Viewport\ViewportInfo.h">
+            <Filter>Engine\Core\Viewport</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\Viewport\ViewportTransformation.h">
+            <Filter>Engine\Core\Viewport</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\WinMainCommandParameters.h">
+            <Filter>Engine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\World.h">
+            <Filter>Engine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\EngineFactory.h">
+            <Filter>Engine</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\EngineMacro.h">
+            <Filter>Engine</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\EngineMinimal.h">
+            <Filter>Engine</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\EngineType.h">
+            <Filter>Engine</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Interface\DirectXDeviceInterfece.h">
+            <Filter>Engine\Interface</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Library\Core\BlueprinFunctiontLibrary.h">
+            <Filter>Engine\Library\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Library\EngineMisLibrary.h">
+            <Filter>Engine\Library</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Library\MathLibrary.h">
+            <Filter>Engine\Library</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Library\RaycastSystemLibrary.h">
+            <Filter>Engine\Library</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Manage\LightManage.h">
+            <Filter>Engine\Manage</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Manage\ViewportDataManage.h">
+            <Filter>Engine\Manage</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Math\EngineMath.h">
+            <Filter>Engine\Math</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\BoxMesh.h">
+            <Filter>Engine\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\ConeMesh.h">
+            <Filter>Engine\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\Core\Material\Material.h">
+            <Filter>Engine\Mesh\Core\Material</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\Core\Material\MaterialConstantBuffer.h">
+            <Filter>Engine\Mesh\Core\Material</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\Core\Material\MaterialType.h">
+            <Filter>Engine\Mesh\Core\Material</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\Core\Mesh.h">
+            <Filter>Engine\Mesh\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\Core\MeshManage.h">
+            <Filter>Engine\Mesh\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\Core\MeshType.h">
+            <Filter>Engine\Mesh\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\Core\ObjectTransformation.h">
+            <Filter>Engine\Mesh\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\Core\SkinnedTransformation.h">
+            <Filter>Engine\Mesh\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\CustomMesh.h">
+            <Filter>Engine\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\CylinderMesh.h">
+            <Filter>Engine\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\PipeMesh.h">
+            <Filter>Engine\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\PlaneMesh.h">
+            <Filter>Engine\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\PyramidMesh.h">
+            <Filter>Engine\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\SkinnedMesh.h">
+            <Filter>Engine\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\SphereMesh.h">
+            <Filter>Engine\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Mesh\TorusMesh.h">
+            <Filter>Engine\Mesh</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Platform\Windows\WindowsEngine.h">
+            <Filter>Engine\Platform\Windows</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Platform\Windows\WindowsMessageProcessing.h">
+            <Filter>Engine\Platform\Windows</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Platform\Windows\WindowsPlatform.h">
+            <Filter>Engine\Platform\Windows</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\Buffer\ConstructBuffer.h">
+            <Filter>Engine\Rendering\Core\Buffer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\AmbientOcclusion\ScreenSpace\ScreenSpaceAmbientOcclusion.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\AmbientOcclusion\ScreenSpace</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\AmbientOcclusion\ScreenSpace\SSAOType.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\AmbientOcclusion\ScreenSpace</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\ConstantBuffer\ConstantBufferViews.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\ConstantBuffer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DescriptorHeap\DirectXDescriptorHeap.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\DescriptorHeap</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\Core\DynamicCubeMap.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\Core\DynamicMap.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\CubeMap\DynamicReflectionCubeMap.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\CubeMap</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\ShadowMap\DynamicShadowCubeMap.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\ShadowMap</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\ShadowMap\DynamicShadowMap.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\DynamicMap\ShadowMap</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\Geometry\GeometryMap.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\Geometry</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\Geometry\RenderingData.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\Geometry</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\PipelineState\DirectXPipelineState.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\PipelineState</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\AmbientBuffer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\Core\RenderBuffer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\DepthBuffer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\NoiseBuffer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\NormalBuffer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer\SampleVolumeBuffer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderBuffer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderingPipeline.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderingPipelineType.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\BufferRenderLayer\NormalBufferRenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\BufferRenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\Core\RenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\AlphaTestRenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\BackgroundRenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\OpaqueReflectorRenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\OpaqueRenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\OpaqueShadowRenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\OpaqueSkinnedRenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\OperationHandleRenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\OperationHandleRotPlaneRenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\SelectRenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\SSAOBilateralRenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\SSAORenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer\TransparentRenderLayer.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer\RenderLayerManage.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderLayer</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget\BufferRenderTarget.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget\Core\RenderTarget.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget\CubeMapRenderTarget.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget\ShadowMapRenderTarget.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RenderTarget</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature\Core\DirectXRootSignature.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature\DefaultDirectXRootSignature.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature\DirectXRootSignatureType.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature\SSAODirectXRootSignature.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\RootSignature</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\StaticSampler\StaticSamplerObject.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\StaticSampler</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\DirectX\RenderingPipeline\UI\IMGUIPipeline.h">
+            <Filter>Engine\Rendering\Core\DirectX\RenderingPipeline\UI</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\Rendering.h">
+            <Filter>Engine\Rendering\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\RenderingResourcesUpdate.h">
+            <Filter>Engine\Rendering\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Core\RenderingTextureResourcesUpdate.h">
+            <Filter>Engine\Rendering\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\DirectX12\d3dx12.h">
+            <Filter>Engine\Rendering\DirectX12</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\DirectX12\DDSTextureLoader.h">
+            <Filter>Engine\Rendering\DirectX12</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Enigne\Core\RenderingEngine.h">
+            <Filter>Engine\Rendering\Enigne\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Enigne\DirectX\Core\DirectXRenderingEngine.h">
+            <Filter>Engine\Rendering\Enigne\DirectX\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Enigne\DirectX\DirectX12RenderingEngine.h">
+            <Filter>Engine\Rendering\Enigne\DirectX</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Shader\Core\Shader.h">
+            <Filter>Engine\Shader\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Shader\Core\ShaderType.h">
+            <Filter>Engine\Shader\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Timer.h">
+            <Filter>Engine</Filter>
+        </ClInclude>
+        <ClInclude Include="imgui\backends\imgui_impl_dx12.h">
+            <Filter>imgui\backends</Filter>
+        </ClInclude>
+        <ClInclude Include="imgui\backends\imgui_impl_win32.h">
+            <Filter>imgui\backends</Filter>
+        </ClInclude>
+        <ClInclude Include="imgui\imconfig.h">
+            <Filter>imgui</Filter>
+        </ClInclude>
+        <ClInclude Include="imgui\imgui.h">
+            <Filter>imgui</Filter>
+        </ClInclude>
+        <ClInclude Include="imgui\imgui_internal.h">
+            <Filter>imgui</Filter>
+        </ClInclude>
+        <ClInclude Include="imgui\imstb_rectpack.h">
+            <Filter>imgui</Filter>
+        </ClInclude>
+        <ClInclude Include="imgui\imstb_textedit.h">
+            <Filter>imgui</Filter>
+        </ClInclude>
+        <ClInclude Include="imgui\imstb_truetype.h">
+            <Filter>imgui</Filter>
+        </ClInclude>
+        <ClInclude Include="imgui\libs\glfw\include\GLFW\glfw3.h">
+            <Filter>imgui\libs\glfw\include\GLFW</Filter>
+        </ClInclude>
+        <ClInclude Include="imgui\libs\glfw\include\GLFW\glfw3native.h">
+            <Filter>imgui\libs\glfw\include\GLFW</Filter>
+        </ClInclude>
+    </ItemGroup>
+</Project>

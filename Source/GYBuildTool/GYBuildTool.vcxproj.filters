@@ -1,0 +1,38 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <ItemGroup>
+        <Filter Include="CodeReflection">
+            <UniqueIdentifier>{736B12C5-3121-486A-9E2E-FEC978B81528}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="CodeReflection\CollectClassInfoFun">
+            <UniqueIdentifier>{DD938C8F-678D-4411-9766-4DAC178DD485}</UniqueIdentifier>
+        </Filter>
+        <Filter Include="CodeReflection\IntermediateFile">
+            <UniqueIdentifier>{D038A5F7-6BA7-45AE-BFDE-344B5AB9417A}</UniqueIdentifier>
+        </Filter>
+    </ItemGroup>
+    <ItemGroup>
+        <ClCompile Include="CodeReflection\CollectClassInfoFun\CollectClassInfo.cpp">
+            <Filter>CodeReflection\CollectClassInfoFun</Filter>
+        </ClCompile>
+        <ClCompile Include="CodeReflection\CppSourceCodeType.cpp">
+            <Filter>CodeReflection</Filter>
+        </ClCompile>
+        <ClCompile Include="CodeReflection\IntermediateFile\SpawnIntermediateFile.cpp">
+            <Filter>CodeReflection\IntermediateFile</Filter>
+        </ClCompile>
+        <ClCompile Include="GYBuildToolMain.cpp" />
+    </ItemGroup>
+    <ItemGroup>
+        <ClInclude Include="CodeReflection\CollectClassInfoFun\CollectClassInfo.h">
+            <Filter>CodeReflection\CollectClassInfoFun</Filter>
+        </ClInclude>
+        <ClInclude Include="CodeReflection\CppSourceCodeType.h">
+            <Filter>CodeReflection</Filter>
+        </ClInclude>
+        <ClInclude Include="CodeReflection\IntermediateFile\SpawnIntermediateFile.h">
+            <Filter>CodeReflection\IntermediateFile</Filter>
+        </ClInclude>
+        <ClInclude Include="GYBuildTool.h" />
+    </ItemGroup>
+</Project>
