@@ -8,6 +8,17 @@
 #include "Core/EditorCommon.h"
 #include "DetailsEditor/OutsideDetailsEditor.h"
 
+#if EDITOR_ENGINE
+#include "../Engine/Core/World.h"
+#include "SelectEditor/OperationHandle/MoveArrow.h"
+#include "SelectEditor/OperationHandle/RotatorArrow.h"
+#include "SelectEditor/OperationHandle/ScalingArrow.h"
+
+extern GMoveArrow* MoveArrow;
+extern GScalingArrow* ScalingArrow;
+extern GRotatorArrow* RotatorArrow;
+#endif
+
 CEditorEngine::CEditorEngine()
 {
 	Editors.push_back(std::make_shared<FToolbarEditor>(WindowVisibility));
@@ -58,6 +69,32 @@ int CEditorEngine::PostShutdown()
 {
 	return 0;
 }
+
+#if EDITOR_ENGINE
+void CEditorEngine::InitializeOperationHandles(CWorld& World)
+{
+	if (GMoveArrow* InMoveArrow = World.CreateActorObject<GMoveArrow>())
+	{
+		InMoveArrow->CreateMesh();
+
+		MoveArrow = InMoveArrow;
+	}
+
+	if (GScalingArrow* InScalingArrow = World.CreateActorObject<GScalingArrow>())
+	{
+		InScalingArrow->CreateMesh();
+
+		ScalingArrow = InScalingArrow;
+	}
+
+	if (GRotatorArrow* InRotatorArrow = World.CreateActorObject<GRotatorArrow>())
+	{
+		InRotatorArrow->CreateMesh();
+
+		RotatorArrow = InRotatorArrow;
+	}
+}
+#endif
 
 void CEditorEngine::InitializeEditor()
 {

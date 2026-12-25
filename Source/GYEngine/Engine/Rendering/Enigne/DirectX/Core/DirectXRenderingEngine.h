@@ -44,6 +44,7 @@ public:
 	CMeshManage* GetMeshManage() const{ return MeshManage; }
 	CLightManage* GetLightManage() const { return LightManage; }
 protected:
+	bool BeginSceneUpload();
 	bool CheckRenderResult(HRESULT Result, const char* Operation);
 	bool WaitForGPUCommands();
 	bool InitializeDirect3D();

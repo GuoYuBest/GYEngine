@@ -146,6 +146,7 @@
         <ClCompile Include="Engine\Core\Viewport\ViewportInfo.cpp" />
         <ClCompile Include="Engine\Core\Viewport\ViewportTransformation.cpp" />
         <ClCompile Include="Engine\Core\WinMainCommandParameters.cpp" />
+        <ClCompile Include="Engine\Core\DefaultScene.cpp" />
         <ClCompile Include="Engine\Core\World.cpp" />
         <ClCompile Include="Engine\EngineFactory.cpp" />
         <ClCompile Include="Engine\EngineType.cpp" />
@@ -380,6 +381,7 @@
         <ClInclude Include="Engine\Core\Viewport\ViewportInfo.h" />
         <ClInclude Include="Engine\Core\Viewport\ViewportTransformation.h" />
         <ClInclude Include="Engine\Core\WinMainCommandParameters.h" />
+        <ClInclude Include="Engine\Core\DefaultScene.h" />
         <ClInclude Include="Engine\Core\World.h" />
         <ClInclude Include="Engine\EngineFactory.h" />
         <ClInclude Include="Engine\EngineMacro.h" />

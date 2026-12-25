@@ -2,6 +2,8 @@
 #include "../Engine/Core/Engine.h"
 #include "Core/EditorBase.h"
 
+class CWorld;
+
 struct FEditorWindowVisibility
 {
 	bool bOutLine = true;
@@ -36,6 +38,9 @@ public:
 	virtual int PostShutdown();
 
 public:
+#if EDITOR_ENGINE
+	void InitializeOperationHandles(CWorld& World);
+#endif
 	virtual void InitializeEditor();
 	virtual void DrawEditor(float DeltaTime);
 	virtual void ShutdownEditor();

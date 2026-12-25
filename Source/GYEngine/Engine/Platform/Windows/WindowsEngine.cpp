@@ -5,12 +5,7 @@
 #include "../../Debug/EngineDebug.h"
 #include "../../Config/EngineRenderConfig.h"
 #include "../../Rendering/Core/Rendering.h"
-#include "../../Mesh/BoxMesh.h"
-#include "../../Mesh/SphereMesh.h"
-#include "../../Mesh/CylinderMesh.h"
-#include "../../Mesh/ConeMesh.h"
-#include "../../Mesh/PlaneMesh.h"
-#include "../../Mesh/CustomMesh.h"
+#include "../../Core/DefaultScene.h"
 #include "../../Core/World.h"
 #include "../../Core/Camera.h"
 #include "../../Mesh/Core/MeshManage.h"
@@ -92,12 +87,25 @@ int CWindowsEngine::Initialize(FWinMainCommandParameters InParameters)
 
 int CWindowsEngine::PostInitialize()
 {
+	// Actor creation can record uploads on the initialization command list.
+	if (!RenderingEngine->BeginSceneUpload())
+	{
+		return 1;
+	}
+
+#if EDITOR_ENGINE
+	EditorEngine->InitializeOperationHandles(*World);
+#endif
+	PopulateDefaultScene(*World);
+
 	const int Result = RenderingEngine->PostInitialize();
 	if (Result != 0)
 	{
 		return Result;
 	}
 
+	Engine_Log("Default scene ready: %u actors (including environment and editor helpers).",
+		static_cast<unsigned int>(World->GetActors().size()));
 
 	for (auto& Tmp : GObjects)
 	{

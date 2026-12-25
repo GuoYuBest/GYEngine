@@ -759,6 +759,9 @@
         <ClCompile Include="Engine\Core\WinMainCommandParameters.cpp">
             <Filter>Engine\Core</Filter>
         </ClCompile>
+        <ClCompile Include="Engine\Core\DefaultScene.cpp">
+            <Filter>Engine\Core</Filter>
+        </ClCompile>
         <ClCompile Include="Engine\Core\World.cpp">
             <Filter>Engine\Core</Filter>
         </ClCompile>
@@ -1453,6 +1456,9 @@
             <Filter>Engine\Core\Viewport</Filter>
         </ClInclude>
         <ClInclude Include="Engine\Core\WinMainCommandParameters.h">
+            <Filter>Engine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\DefaultScene.h">
             <Filter>Engine\Core</Filter>
         </ClInclude>
         <ClInclude Include="Engine\Core\World.h">
