@@ -1,0 +1,103 @@
+# GYEngine
+
+GYEngine 是运行在 Windows 上的 C++ 3D 引擎和场景编辑器。启动编辑器后会进入内置演示场景，可以浏览和编辑场景对象，观察材质、灯光和阴影，并查看骨骼角色的循环动画。
+
+## 基本情况
+
+| 项目 | 当前情况 |
+| --- | --- |
+| 平台和语言 | Windows x64，C++17，Win32 窗口与输入 |
+| 渲染 | Direct3D 12 和 HLSL，场景颜色以线性 FP16 渲染，经过色调映射与边缘抗锯齿后输出 |
+| 编辑器 | Dear ImGui 停靠布局，提供视口、大纲、详情、资源浏览、日志和蓝图编辑器 |
+| 构建 | Visual Studio / MSBuild，当前验证配置为 `Debug \| x64` |
+| 默认场景 | 静态几何体、材质演示、天空和雾，以及循环播放挥手动画的 `Waving Robot` |
+| 工程入口 | [GYEngine.sln](GYEngine.sln)，构建产物为 `Binaries/Win64/GYEngine.exe` |
+
+## 构建与运行
+
+1. 安装 Visual Studio 或 Visual Studio Build Tools，启用「使用 C++ 的桌面开发」，并安装 MSVC x64 工具集和 Windows 10 或 11 SDK。`Debug | x64` 使用当前环境的默认 MSVC 工具集，Visual Studio 2022 对应 v143。
+2. 首次检出时使用 Git LFS 下载工程所需的 FBX SDK 库。在仓库根目录执行 `git lfs pull`。
+3. 在 Visual Studio 打开 [GYEngine.sln](GYEngine.sln)，选择 **Debug** 和 **x64**，生成解决方案。也可以在 Developer PowerShell 中运行以下命令。
+
+   ```powershell
+   msbuild .\GYEngine.sln -m -p:Configuration=Debug -p:Platform=x64
+   ```
+
+4. 构建成功后，在 Visual Studio 启动 `GYEngine` 项目，或从仓库根目录运行以下命令。
+
+   ```powershell
+   .\Binaries\Win64\GYEngine.exe
+   ```
+
+构建会先编译 `GYBuildTool`，再把反射声明和注册代码生成到 `Intermediate/x64/Debug/CodeReflection/`。FBX 运行库由构建复制到输出目录。运行时从可执行文件所在目录向上查找 `Content/` 和 `Shaders/`。日志和编辑器布局分别写入 `Saved/Logs/` 和 `Saved/imgui.ini`。
+
+## 当前功能
+
+### 场景编辑
+
+- 在场景视口用左键选择对象。重叠的可拾取物体按命中距离选择，选中后同步更新大纲、详情、高亮和操纵器。点击空白处可以取消选择。
+- 通过操纵器移动、旋转和缩放对象，在详情面板查看组件并编辑已注册的属性。
+- 从 `Windows` 菜单管理 `OutLine`、`DetailsEditor`、`Browse Editor` 和 `Log` 面板。窗口支持停靠和布局保存。
+
+| 操作 | 按键 |
+| --- | --- |
+| 转动视角 | 在视口按住鼠标右键并移动鼠标 |
+| 移动视口相机 | 按住右键时使用 `W`、`A`、`S`、`D`，斜向与直线等速 |
+| 聚焦选中对象 | `F` |
+| 切换移动、旋转或缩放操纵器 | 分别按 `W`、`E`、`R` |
+
+### 渲染与光照
+
+- 绘制静态网格、蒙皮网格、天空盒和透明材质。内置 PBR、Lambert、Half-Lambert 等着色模式，支持法线贴图、天空环境光、反射和折射。
+- 支持平行光、点光源和聚光灯，主光照最多处理 16 盏灯。平行光与聚光灯使用二维阴影图，点光源使用立方体阴影图。蒙皮模型可以投射随动画更新的阴影。
+- 场景在 `R16G16B16A16_FLOAT` 缓冲区内完成线性光照与混合。输出阶段执行曝光、色调映射和屏幕空间边缘抗锯齿，再绘制编辑器 UI。
+- 渲染管线包含屏幕空间环境光遮蔽（SSAO），当前默认关闭。相关开关位于 [EngineRenderConfig.cpp](Source/GYEngine/Engine/Config/EngineRenderConfig.cpp)。
+
+### 网格、动画与资源
+
+- 内置平面、立方体、球体、圆柱、圆环和金字塔等程序化网格。支持读取 FBX 静态和骨骼网格、基础 OBJ 网格以及 DDS 纹理。
+- 骨骼动画支持关键帧插值、骨骼层级姿态计算和 GPU 蒙皮。内置 [LoopCharacter.fbx](Content/Animation/LoopCharacter.fbx) 在默认场景中按帧时间循环播放，当前每个骨架最多使用 64 根骨骼。
+- 资源浏览器支持目录浏览与管理、资产名称筛选，以及创建、打开和删除 `.rz` 蓝图资产。默认场景和模型放置由 [DefaultScene.cpp](Source/GYEngine/Engine/Core/DefaultScene.cpp) 驱动。
+
+### 对象反射与蓝图
+
+- 引擎以 `CWorld` 组织场景，使用 Actor、组件和变换描述对象。构建工具生成类、属性与函数的反射信息，供详情面板和蓝图使用。
+- 蓝图编辑器支持创建事件与函数节点、连接引脚、保存图以及编译可达节点。工具栏的 `Simulation Play` 会模拟执行 `Begin` 和一次 `Tick` 事件。
+
+## 引擎架构
+
+`WinMain` 负责消息循环。Windows 层处理窗口、输入和尺寸变化，`CWindowsEngine` 统一初始化场景和编辑器，并在每帧更新对象。渲染层读取相机、网格、材质和动画姿态，更新 GPU 资源并执行绘制。
+
+```mermaid
+flowchart LR
+    Loop["WinMain 与 Windows 消息"] --> Tick["CWindowsEngine 帧更新"]
+    Tick --> World["CWorld、Actor 和组件"]
+    World --> Draw["D3D12 场景渲染"]
+    Draw --> Compose["线性 HDR 合成、色调映射与抗锯齿"]
+    Compose --> Editor["Dear ImGui 编辑器绘制"]
+    Editor --> Present["DXGI 交换链呈现"]
+```
+
+### 解决方案工程
+
+| 工程 | 职责 |
+| --- | --- |
+| [GYEngine](Source/GYEngine/) | Windows 入口、场景与动画运行时、D3D12 渲染管线及编辑器 |
+| [GYEngineCore](Source/GYEngineCore/) | 引擎根目录、资源路径、日志路径等基础设施 |
+| [GYCoreObject](Source/GYCoreObject/) | 对象与组件构造、归档、反射描述和脚本指令执行 |
+| [GYBuildTool](Source/GYBuildTool/) | 扫描反射标记并生成构建所需的 C++ 代码 |
+| [GYAssetHandle](Source/GYAssetHandle/) | `.rz` 资产包的创建、读取、保存和管理 |
+| [GYMeshImportExportTool](Source/GYMeshImportExportTool/) | 通过随工程提供的 Autodesk FBX SDK 读取网格、骨骼和动画数据 |
+| [SimpleBaseLibrary](Source/SimpleBaseLibrary/) | 数学、日志、文件和委托等基础工具 |
+
+### 源码和资源入口
+
+| 想查看的内容 | 入口 |
+| --- | --- |
+| 程序入口和窗口生命周期 | [GYEngine.cpp](Source/GYEngine/Engine/GYEngine.cpp)、[WindowsEngine.cpp](Source/GYEngine/Engine/Platform/Windows/WindowsEngine.cpp) |
+| 默认场景和对象组织 | [DefaultScene.cpp](Source/GYEngine/Engine/Core/DefaultScene.cpp)、[World.h](Source/GYEngine/Engine/Core/World.h) |
+| 视口导航和屏幕拾取 | [Camera.cpp](Source/GYEngine/Engine/Core/Camera.cpp)、[CollisionSceneQuery.cpp](Source/GYEngine/Engine/Collision/CollisionSceneQuery.cpp) |
+| 动画更新 | [Animation/](Source/GYEngine/Engine/Animation/) |
+| 渲染阶段和着色器 | [RenderingPipeline.cpp](Source/GYEngine/Engine/Rendering/Core/DirectX/RenderingPipeline/RenderingPipeline.cpp)、[Shaders/](Shaders/) |
+| 编辑器工具 | [EditorEngine/](Source/GYEngine/EditorEngine/) |
+| 示例资源和开发约定 | [Content/](Content/)、[AGENTS.md](AGENTS.md) |

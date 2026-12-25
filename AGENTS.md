@@ -8,7 +8,7 @@
 
 ## 文件组织与模块依赖
 
-- 按职责放入现有模块。引擎运行时代码放在 `Source/GYEngine/Engine`，编辑器界面和工具放在 `Source/GYEngine/EditorEngine`，着色器放在 `Shaders`。对象和反射、资产包、网格导入导出各自沿用 `ReadMe.txt` 中的模块职责。
+- 按职责放入现有模块。引擎运行时代码放在 `Source/GYEngine/Engine`，编辑器界面和工具放在 `Source/GYEngine/EditorEngine`，着色器放在 `Shaders`。对象和反射、资产包、网格导入导出各自沿用 `README.md` 中的模块职责。
 - Windows 入口负责窗口、消息和启动编排，场景与动画模块负责生成场景和姿态数据，D3D12 渲染负责 GPU 资源和绘制。新增依赖由上层指向运行时或公共模块。编辑器专用行为由编辑器组织，运行时和渲染通过明确的接口或数据接收所需输入。已有反向依赖只随相关任务逐步收敛。
 - 优先在职责最近的现有文件中实现。新增文件应有独立职责或服务多个调用方，新增目录或工程应有清晰的模块边界。新增或移动源码时，同步所属 `.vcxproj` 和适用的 `.vcxproj.filters`。
 - 反射代码通过 `GYBuildTool` 生成到 `Intermediate`。相关修改落在反射声明或生成器。
@@ -20,7 +20,7 @@
 
 ## 构建与验收
 
-- 以 `GYEngine.sln` 的 `Debug | x64` 为当前编辑器构建基线，按 `ReadMe.txt` 使用 MSBuild。按改动影响范围执行适用的构建、测试和审查。
+- 以 `GYEngine.sln` 的 `Debug | x64` 为当前编辑器构建基线，按 `README.md` 使用 MSBuild。按改动影响范围执行适用的构建、测试和审查。
 
 ## 功能完成后自动提交
 
