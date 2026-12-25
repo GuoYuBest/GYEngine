@@ -371,7 +371,6 @@
         <ClInclude Include="Engine\Component\TransformationComponent.h" />
         <ClInclude Include="Engine\Config\EngineRenderConfig.h" />
         <ClInclude Include="Engine\Core\Camera.h" />
-        <ClInclude Include="Engine\Core\CameraType.h" />
         <ClInclude Include="Engine\Core\Construction\ActorMeshConstruction.h" />
         <ClInclude Include="Engine\Core\Construction\MacroConstruction.h" />
         <ClInclude Include="Engine\Core\Construction\MeshConstruction.h" />

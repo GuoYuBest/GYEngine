@@ -12,51 +12,14 @@ void CInputComponent::OnInitialize()
 	MouseMoveDelegate.AddFunction(this, &CInputComponent::OnMouseMove);
 
 	MousesWheelsDelegate.AddFunction(this, &CInputComponent::OnMouseWheel);
+	ViewportShortcutDelegate.AddFunction(this, &CInputComponent::OnViewportShortcut);
 }
 
-void CInputComponent::Tick(float DeltaTime)
+void CInputComponent::OnViewportShortcut(const FInputKey& InKey)
 {
 	if (CaptureKeyboardInforDelegate.IsBound())
 	{
-		FInputKey InputKey;
-		if (GetAsyncKeyState('W') & KF_UP)
-		{
-			InputKey.KeyName = "W";
-		}
-		else if (GetAsyncKeyState('S') & KF_UP)
-		{
-			InputKey.KeyName = "S";
-		}
-		else if (GetAsyncKeyState('A') & KF_UP)
-		{
-			InputKey.KeyName = "A";
-		}
-		else if (GetAsyncKeyState('D') & KF_UP)
-		{
-			InputKey.KeyName = "D";
-		}
-		else if (GetAsyncKeyState('Q') & KF_UP)
-		{
-			InputKey.KeyName = "Q";
-		}
-		else if (GetAsyncKeyState('E') & KF_UP)
-		{
-			InputKey.KeyName = "E";
-		}
-		else if (GetAsyncKeyState('R') & KF_UP)
-		{
-			InputKey.KeyName = "R";
-		}
-		else if (GetAsyncKeyState('F') & KF_UP)
-		{
-			InputKey.KeyName = "F";
-		}
-		else if (GetAsyncKeyState(VK_MENU) & KF_UP)//alt
-		{
-			InputKey.KeyName = "alt";
-		}
-
-		CaptureKeyboardInforDelegate.Execute(InputKey);
+		CaptureKeyboardInforDelegate.Execute(InKey);
 	}
 }
 

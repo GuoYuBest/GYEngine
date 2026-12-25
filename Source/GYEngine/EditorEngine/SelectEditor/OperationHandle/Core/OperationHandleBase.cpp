@@ -224,7 +224,8 @@ fvector_3d GOperationHandleBase::GetSelectedObjectDirection(
 
 void GOperationHandleBase::OnMouseMove(int X, int Y)
 {
-	if (FOperationHandleSelectManage::Get()->CanHandleViewportMouseInput())
+	// guoyu:右键由相机接管时暂停手柄悬停检测。
+	if (!bPressRightMouse)
 	{
 		if (IsSelectedOperationHandle())
 		{
@@ -274,6 +275,12 @@ void GOperationHandleBase::OnLeftMouseButtonUp(int X, int Y)
 void GOperationHandleBase::OnRightMouseButtonDown(int X, int Y)
 {
 	bPressRightMouse = true;
+	// guoyu:相机开始转向时清除原视角下的手柄命中和高亮。
+	SelectAxisComponent = nullptr;
+	if (IsSelectedOperationHandle())
+	{
+		ResetColor();
+	}
 }
 
 void GOperationHandleBase::OnRightMouseButtonUp(int X, int Y)

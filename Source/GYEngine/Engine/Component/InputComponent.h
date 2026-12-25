@@ -36,7 +36,6 @@ public:
 
 public:
 	virtual void OnInitialize();
-	virtual void Tick(float DeltaTime);
 
 	virtual void OnLeftMouseButtonDown(int X, int Y);
 	virtual void OnLeftMouseButtonUp(int X, int Y);
@@ -44,5 +43,8 @@ public:
 	virtual void OnMouseButtonUp(int X, int Y);
 	virtual void OnMouseMove(int X, int Y);
 	virtual void OnMouseWheel(int X, int Y,float InDelta);
+
+private:
+	void OnViewportShortcut(const FInputKey& InKey);
 };
 

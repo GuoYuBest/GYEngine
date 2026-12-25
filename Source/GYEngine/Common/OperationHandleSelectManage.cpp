@@ -38,12 +38,6 @@ void FOperationHandleSelectManage::Destroy()
 	}
 }
 
-bool FOperationHandleSelectManage::CanHandleViewportMouseInput()
-{
-	ImGuiIO& IO = ImGui::GetIO();
-	return !IO.WantCaptureMouseUnlessPopupClose;
-}
-
 void FOperationHandleSelectManage::SetSelectedOperationHandle(GActorObject* InNewSelectedObject)
 {
 	SelectedOperationHandle = InNewSelectedObject;

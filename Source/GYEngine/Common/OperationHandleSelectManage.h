@@ -13,7 +13,6 @@ public:
 	static FOperationHandleSelectManage* Get();
 	static void Destroy();
 
-	bool CanHandleViewportMouseInput();
 public:
 	void HideAllOperationHandles();
 

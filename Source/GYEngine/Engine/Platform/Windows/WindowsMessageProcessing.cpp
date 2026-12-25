@@ -1,19 +1,220 @@
 #include "WindowsMessageProcessing.h"
 #include "../../Component/Input/Input.h"
+#include "../../../imgui/imgui_internal.h"
+#include <array>
 #include <WindowsX.h>
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+namespace
+{
+	enum class EViewportPointerOwner
+	{
+		None,
+		Selection,
+		Navigation
+	};
+
+	HWND FocusedViewportWindow = nullptr;
+	EViewportPointerOwner PointerOwner = EViewportPointerOwner::None;
+	POINT LastPointerPosition = {};
+	std::array<bool, 256> KeysDown = {};
+	int LastEditorClickFrame = -1;
+	constexpr WPARAM MouseButtonMask = MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2;
+
+	LRESULT ForwardImGuiMessage(HWND Window, UINT Message, WPARAM WParam, LPARAM LParam)
+	{
+		return ImGui::GetCurrentContext() && ImGui::GetIO().BackendPlatformUserData
+			? ImGui_ImplWin32_WndProcHandler(Window, Message, WParam, LParam)
+			: 0;
+	}
+
+	bool IsEditorPopupOpen()
+	{
+		return ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+	}
+
+	bool EditorOwnsKeyboard()
+	{
+		if (!ImGui::GetCurrentContext())
+		{
+			return false;
+		}
+
+		const ImGuiIO& IO = ImGui::GetIO();
+		return IO.WantCaptureKeyboard || IO.WantTextInput || ImGui::IsAnyItemActive() ||
+			IsEditorPopupOpen() || (PointerOwner != EViewportPointerOwner::Navigation && LastEditorClickFrame == ImGui::GetFrameCount());
+	}
+
+	bool EditorOwnsPointerAt(POINT Position)
+	{
+		const ImGuiContext* Context = ImGui::GetCurrentContext();
+		if (!Context)
+		{
+			return false;
+		}
+
+		const ImGuiIO& IO = Context->IO;
+		if (IO.WantTextInput || ImGui::IsAnyItemActive() || IsEditorPopupOpen() ||
+			(IO.WantCaptureMouse && !Context->HoveredWindow))
+		{
+			return true;
+		}
+
+		// guoyu:窗口消息可能在同一帧内连续到达。按本次坐标命中面板，并保留停靠区的场景穿透区域。
+		const ImVec2 MousePosition(static_cast<float>(Position.x), static_cast<float>(Position.y));
+		for (const ImGuiWindow* EditorWindow : Context->Windows)
+		{
+			if (!EditorWindow->Active || EditorWindow->Hidden ||
+				(EditorWindow->Flags & ImGuiWindowFlags_NoMouseInputs) || EditorWindow->Viewport != ImGui::GetMainViewport())
+			{
+				continue;
+			}
+
+			ImRect Bounds = EditorWindow->OuterRectClipped;
+			const bool bResizable = IO.ConfigWindowsResizeFromEdges &&
+				!(EditorWindow->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize));
+			Bounds.Expand(bResizable ? Context->WindowsHoverPadding : Context->Style.TouchExtraPadding);
+			const ImVec2 HoleMin(EditorWindow->Pos.x + EditorWindow->HitTestHoleOffset.x,
+				EditorWindow->Pos.y + EditorWindow->HitTestHoleOffset.y);
+			const ImRect Hole(HoleMin, ImVec2(HoleMin.x + EditorWindow->HitTestHoleSize.x,
+				HoleMin.y + EditorWindow->HitTestHoleSize.y));
+			if (Bounds.Contains(MousePosition) && !Hole.Contains(MousePosition))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool IsFocusedClientPoint(HWND Window, POINT Position)
+	{
+		RECT ClientBounds = {};
+		return Window == FocusedViewportWindow && GetClientRect(Window, &ClientBounds) &&
+			PtInRect(&ClientBounds, Position);
+	}
+
+	void EndPointerSession(POINT Position)
+	{
+		const EViewportPointerOwner PreviousOwner = PointerOwner;
+		PointerOwner = EViewportPointerOwner::None;
+		if (PreviousOwner == EViewportPointerOwner::Selection)
+		{
+			LMouseUpDelegate.Broadcast(Position.x, Position.y);
+		}
+		else if (PreviousOwner == EViewportPointerOwner::Navigation)
+		{
+			MouseUpDelegate.Broadcast(Position.x, Position.y);
+		}
+	}
+
+	void CancelPointerSession(HWND Window)
+	{
+		if (PointerOwner == EViewportPointerOwner::None)
+		{
+			return;
+		}
+
+		const UINT ReleasedButton = PointerOwner == EViewportPointerOwner::Selection ? WM_LBUTTONUP : WM_RBUTTONUP;
+		KeysDown.fill(false);
+		EndPointerSession(LastPointerPosition);
+		// guoyu:失去捕获后可能收不到物理松键，通知 ImGui 同步释放它记录的按钮。
+		ForwardImGuiMessage(Window, ReleasedButton, 0, MAKELPARAM(LastPointerPosition.x, LastPointerPosition.y));
+		if (GetCapture() == Window)
+		{
+			ReleaseCapture();
+		}
+	}
+
+	void BeginPointerSession(HWND Window, EViewportPointerOwner Owner, WPARAM Buttons, POINT Position)
+	{
+		const WPARAM OwnerButton = Owner == EViewportPointerOwner::Selection ? MK_LBUTTON : MK_RBUTTON;
+		if (PointerOwner != EViewportPointerOwner::None || (Buttons & (MouseButtonMask & ~OwnerButton)) ||
+			!IsFocusedClientPoint(Window, Position))
+		{
+			return;
+		}
+
+		if (EditorOwnsPointerAt(Position))
+		{
+			LastEditorClickFrame = ImGui::GetFrameCount();
+			return;
+		}
+
+		if (GetCapture() == nullptr)
+		{
+			SetCapture(Window);
+		}
+		if (GetCapture() != Window)
+		{
+			return;
+		}
+
+		PointerOwner = Owner;
+		LastPointerPosition = Position;
+		if (PointerOwner == EViewportPointerOwner::Selection)
+		{
+			// guoyu:先按左键实际位置刷新手柄悬停，再通知物体选择和拖拽。
+			MouseMoveDelegate.Broadcast(Position.x, Position.y);
+			LMouseDownDelegate.Broadcast(Position.x, Position.y);
+		}
+		else
+		{
+			MouseDownDelegate.Broadcast(Position.x, Position.y);
+		}
+	}
+
+	void OnViewportKeyDown(HWND Window, WPARAM Key, LPARAM KeyFlags, bool bSystemKey)
+	{
+		// guoyu:仅首次按下建立按键状态，避免已用于导航或面板的按键在自动重复时触发快捷键。
+		if (Window != FocusedViewportWindow || Key >= KeysDown.size() || KeysDown[Key] ||
+			(HIWORD(KeyFlags) & KF_REPEAT) || EditorOwnsKeyboard())
+		{
+			return;
+		}
+
+		if (bSystemKey && (PointerOwner != EViewportPointerOwner::Navigation ||
+			(Key != 'W' && Key != 'A' && Key != 'S' && Key != 'D')))
+		{
+			return;
+		}
+
+		KeysDown[Key] = true;
+		if (!bSystemKey && ViewportInput::CanUseKeyboardShortcuts() && (Key == 'W' || Key == 'E' || Key == 'R' || Key == 'F'))
+		{
+			FInputKey InputKey;
+			InputKey.KeyName = static_cast<char>(Key);
+			ViewportShortcutDelegate.Broadcast(InputKey);
+		}
+	}
+}
+
+bool ViewportInput::IsKeyDown(UINT InKey)
+{
+	return FocusedViewportWindow && InKey < KeysDown.size() && KeysDown[InKey] && !EditorOwnsKeyboard();
+}
+
+bool ViewportInput::CanUseKeyboardShortcuts()
+{
+	return FocusedViewportWindow && PointerOwner == EViewportPointerOwner::None && !EditorOwnsKeyboard();
+}
+
 LRESULT CALLBACK EngineWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
-	if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, lParam))
+	const POINT MousePosition = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+	const bool bOwnerReleased = (msg == WM_LBUTTONUP && PointerOwner == EViewportPointerOwner::Selection) ||
+		(msg == WM_RBUTTONUP && PointerOwner == EViewportPointerOwner::Navigation);
+	if (bOwnerReleased)
 	{
-		return true;
+		// guoyu:ImGui 松键时可能同步触发 WM_CAPTURECHANGED，先结束本次交互以免重复通知。
+		EndPointerSession(MousePosition);
 	}
-	
+	const LRESULT ImGuiResult = ForwardImGuiMessage(hwnd, msg, wParam, lParam);
+
 	switch (msg)
 	{
 	case WM_CLOSE:
+		CancelPointerSession(hwnd);
 		if (ImGui::GetCurrentContext() && ImGui::GetFrameCount() > 0 && ImGui::GetIO().IniFilename)
 		{
 			ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
@@ -21,23 +222,73 @@ LRESULT CALLBACK EngineWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
 		PostQuitMessage(0);
 		return 0;
 	case WM_LBUTTONDOWN:
-		LMouseDownDelegate.Broadcast(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
-		return 0;
-	case WM_LBUTTONUP:
-		LMouseUpDelegate.Broadcast(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+	case WM_LBUTTONDBLCLK:
+		BeginPointerSession(hwnd, EViewportPointerOwner::Selection, wParam, MousePosition);
 		return 0;
 	case WM_RBUTTONDOWN:
-		MouseDownDelegate.Broadcast(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+	case WM_RBUTTONDBLCLK:
+		BeginPointerSession(hwnd, EViewportPointerOwner::Navigation, wParam, MousePosition);
 		return 0;
+	case WM_LBUTTONUP:
 	case WM_RBUTTONUP:
-		MouseUpDelegate.Broadcast(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+		if (bOwnerReleased && !(wParam & MouseButtonMask) && GetCapture() == hwnd)
+		{
+			ReleaseCapture();
+		}
 		return 0;
 	case WM_MOUSEMOVE:
-		MouseMoveDelegate.Broadcast(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+		LastPointerPosition = MousePosition;
+		if ((PointerOwner == EViewportPointerOwner::Selection && !(wParam & MK_LBUTTON)) ||
+			(PointerOwner == EViewportPointerOwner::Navigation && !(wParam & MK_RBUTTON)))
+		{
+			CancelPointerSession(hwnd);
+		}
+		else if (PointerOwner != EViewportPointerOwner::None ||
+			(IsFocusedClientPoint(hwnd, MousePosition) && !EditorOwnsPointerAt(MousePosition)))
+		{
+			MouseMoveDelegate.Broadcast(MousePosition.x, MousePosition.y);
+		}
 		return 0;
 	case WM_MOUSEWHEEL:
-		MousesWheelsDelegate.Broadcast(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam),(short)HIWORD(wParam));
+	{
+		POINT ClientPosition = MousePosition;
+		if (PointerOwner == EViewportPointerOwner::None && ScreenToClient(hwnd, &ClientPosition) &&
+			IsFocusedClientPoint(hwnd, ClientPosition) && !EditorOwnsPointerAt(ClientPosition))
+		{
+			MousesWheelsDelegate.Broadcast(MousePosition.x, MousePosition.y, GET_WHEEL_DELTA_WPARAM(wParam));
+		}
 		return 0;
+	}
+	case WM_KEYDOWN:
+	case WM_SYSKEYDOWN:
+		OnViewportKeyDown(hwnd, wParam, lParam, msg == WM_SYSKEYDOWN);
+		break;
+	case WM_KEYUP:
+	case WM_SYSKEYUP:
+		if (wParam < KeysDown.size())
+		{
+			KeysDown[wParam] = false;
+		}
+		break;
+	case WM_SETFOCUS:
+		FocusedViewportWindow = hwnd;
+		break;
+	case WM_ACTIVATEAPP:
+		if (wParam)
+		{
+			break;
+		}
+		[[fallthrough]];
+	case WM_KILLFOCUS:
+		FocusedViewportWindow = nullptr;
+		[[fallthrough]];
+	case WM_CANCELMODE:
+		KeysDown.fill(false);
+		CancelPointerSession(hwnd);
+		break;
+	case WM_CAPTURECHANGED:
+		CancelPointerSession(hwnd);
+		break;
 	case WM_DPICHANGED:
 	{
 		const RECT& Bounds = *reinterpret_cast<const RECT*>(lParam);
@@ -62,6 +313,5 @@ LRESULT CALLBACK EngineWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
 	}
 	}
 
-	//交给windows自己处理完成
-	return DefWindowProc(hwnd, msg, wParam, lParam);
+	return ImGuiResult ? ImGuiResult : DefWindowProc(hwnd, msg, wParam, lParam);
 }

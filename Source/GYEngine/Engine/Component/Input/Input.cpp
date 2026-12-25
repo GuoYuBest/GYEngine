@@ -7,3 +7,4 @@ FCaptureOnMousesDelegate MouseDownDelegate;
 FCaptureOnMousesDelegate MouseUpDelegate;
 FCaptureOnMousesDelegate MouseMoveDelegate;
 FCaptureOnMousesDelegate OnResetSizeDelegate;
+FViewportShortcutDelegate ViewportShortcutDelegate;
