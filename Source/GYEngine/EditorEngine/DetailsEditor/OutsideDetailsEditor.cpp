@@ -1,12 +1,9 @@
 #include "OutsideDetailsEditor.h"
-#include "../../Engine/Actor/Core/ActorObject.h"
-
-extern GActorObject* SelectedObject;
+#include "../../Common/OperationHandleSelectManage.h"
 
 FOutsideDetailsEditor::FOutsideDetailsEditor(bool& InOpen)
 	: bOpen(InOpen)
 {
-	LastSelectedObject = nullptr;
 }
 
 void FOutsideDetailsEditor::InitializeEditor()
@@ -20,15 +17,12 @@ void FOutsideDetailsEditor::DrawEditor(float DeltaTime)
 	{
 		ImGui::SetNextWindowSize(ImVec2(500, 400), ImGuiCond_FirstUseEver);
 
-		if (ImGui::Begin("DetailsEditor", &bOpen) && bOpen &&
-			SelectedObject && SelectedObject == LastSelectedObject)
+		if (ImGui::Begin("DetailsEditor", &bOpen) && bOpen)
 		{
-			UpdateActorDetailsEditor(SelectedObject);
+			UpdateActorDetailsEditor(FOperationHandleSelectManage::Get()->GetSelectedActor());
 		}
 		ImGui::End();
 	}
-
-	LastSelectedObject = SelectedObject;
 }
 
 void FOutsideDetailsEditor::ShutdownEditor()

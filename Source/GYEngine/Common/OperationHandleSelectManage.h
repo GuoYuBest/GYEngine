@@ -3,9 +3,11 @@
 #include "CoreMacro.h"
 
 #if EDITOR_ENGINE
+#include "../Engine/Interface/DirectXDeviceInterfece.h"
+
 class GActorObject;
 
-class FOperationHandleSelectManage
+class FOperationHandleSelectManage : private IDirectXDeviceInterfece
 {
 public:
 	FOperationHandleSelectManage();
@@ -26,6 +28,7 @@ public:
 	void SetSelectedOperationHandle(GActorObject* InNewSelectedObject);
 	//设置选择对象
 	void SetSelectedActor(GActorObject* InNewSelectedObject);
+	GActorObject* GetSelectedActor() const;
 
 public:
 	GActorObject* GetSelectedOperationHandle();

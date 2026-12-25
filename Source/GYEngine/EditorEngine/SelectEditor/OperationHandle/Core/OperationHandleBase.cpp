@@ -224,41 +224,21 @@ fvector_3d GOperationHandleBase::GetSelectedObjectDirection(
 
 void GOperationHandleBase::OnMouseMove(int X, int Y)
 {
-	// guoyu:右键由相机接管时暂停手柄悬停检测。
-	if (!bPressRightMouse)
+	// guoyu: 只拾取当前选中物体的操纵器，空选时隐藏的旧操纵器不能截走左键。
+	if (bPressRightMouse || !SelectedObject || !IsSelectedOperationHandle() || bOperationHandleSelect)
 	{
-		if (IsSelectedOperationHandle())
-		{
-			if (!bOperationHandleSelect)
-			{
-				FCollisionResult CollisionResult;
-				FRaycastSystemLibrary::RaycastObjectsFromScreen(
-					GetWorld(),
-					this,
-					IgnoreComponents,
-					X, Y,
-					CollisionResult);
+		return;
+	}
 
-				ResetColor();
-
-				if (CollisionResult.bHit)
-				{
-					CCustomMeshComponent* SelectCustomMeshComponent = dynamic_cast<CCustomMeshComponent*>(CollisionResult.Component);
-
-					SelectAxisComponent = SelectCustomMeshComponent;
-					ResetColor(SelectCustomMeshComponent, fvector_4d(1.f, 1.f, 0.f, 1.f));
-				}
-				else
-				{
-					SelectAxisComponent = nullptr;
-
-					if (!SelectedObject)
-					{
-						SetVisible(false);
-					}
-				}
-			}
-		}
+	FCollisionResult Hit;
+	FRaycastSystemLibrary::RaycastObjectsFromScreen(GetWorld(), this, IgnoreComponents, X, Y, Hit);
+	ResetColor();
+	SelectAxisComponent = nullptr;
+	auto* HoveredAxis = Hit.bHit ? dynamic_cast<CCustomMeshComponent*>(Hit.Component) : nullptr;
+	if (HoveredAxis && HoveredAxis->IsVisible())
+	{
+		SelectAxisComponent = HoveredAxis;
+		ResetColor(HoveredAxis, fvector_4d(1.f, 1.f, 0.f, 1.f));
 	}
 }
 

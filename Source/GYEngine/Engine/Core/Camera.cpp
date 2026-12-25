@@ -3,8 +3,6 @@
 #include "../Component/InputComponent.h"
 #include "../Config/EngineRenderConfig.h"
 #include "../Library/RaycastSystemLibrary.h"
-#include "../Rendering/Core/DirectX/RenderingPipeline/RenderLayer/RenderLayerManage.h"
-#include "../Component/Mesh/Core/MeshComponentType.h"
 #include "../Math/EngineMath.h"
 #include "../Core/Construction/MacroConstruction.h"
 #include "CoreMacro.h"
@@ -135,32 +133,18 @@ void GCamera::UpdateMovement(float DeltaTime)
 void GCamera::OnClickedScreen(int X, int Y)
 {
 #if EDITOR_ENGINE
-	if (!SelectAxisComponent)
+	if (SelectedObject && SelectAxisComponent)
 	{
-		FCollisionResult CollisionResult;
-		FRaycastSystemLibrary::RaycastFromScreen(GetWorld(), X, Y, CollisionResult);
+		return;
+	}
 
-		if (CollisionResult.bHit)
-		{
-			Engine_Log("Clicked successfully.[time]=%f", CollisionResult.Time);
-			if (FRenderLayerManage* InLayer = GetRenderLayerManage())
-			{
-				InLayer->HighlightDisplayObject(CollisionResult.RenderingData);
-			}
-
-			FOperationHandleSelectManage::Get()->SetSelectedActor(CollisionResult.Actor);
-			FOperationHandleSelectManage::Get()->ShowSelectedOperationHandle();
-		}
-		else
-		{
-			if (FRenderLayerManage* InLayer = GetRenderLayerManage())
-			{
-				InLayer->Clear(EMeshRenderLayerType::RENDERLAYER_SELECT);
-			}
-
-			FOperationHandleSelectManage::Get()->SetSelectedActor(nullptr);
-			FOperationHandleSelectManage::Get()->HideSelectedOperationHandle();
-		}
+	FCollisionResult Hit;
+	FRaycastSystemLibrary::RaycastFromScreen(GetWorld(), X, Y, Hit);
+	GActorObject* Actor = Hit.bHit ? Hit.Actor : nullptr;
+	FOperationHandleSelectManage::Get()->SetSelectedActor(Actor);
+	if (Actor)
+	{
+		Engine_Log("Selected scene actor: %s", Actor->GetName().c_str());
 	}
 #endif
 }

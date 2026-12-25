@@ -5,11 +5,13 @@
 #include "../EditorEngine/SelectEditor/OperationHandle/MoveArrow.h"
 #include "../EditorEngine/SelectEditor/OperationHandle/RotatorArrow.h"
 #include "../EditorEngine/SelectEditor/OperationHandle/ScalingArrow.h"
+#include "../Engine/Rendering/Core/DirectX/RenderingPipeline/RenderLayer/RenderLayerManage.h"
 
 extern class GMoveArrow* MoveArrow;
 extern class GScalingArrow* ScalingArrow;
 extern class GRotatorArrow* RotatorArrow;
 extern class GActorObject* SelectedObject;
+extern class CMeshComponent* SelectAxisComponent;
 
 FOperationHandleSelectManage* FOperationHandleSelectManage::InManage = nullptr;
 
@@ -45,7 +47,34 @@ void FOperationHandleSelectManage::SetSelectedOperationHandle(GActorObject* InNe
 
 void FOperationHandleSelectManage::SetSelectedActor(GActorObject* InNewSelectedObject)
 {
+	// guoyu: 场景和大纲共用选中对象，同时更新描边和操纵器。
+	if (SelectAxisComponent)
+	{
+		if (auto* Handle = dynamic_cast<GOperationHandleBase*>(SelectedOperationHandle))
+		{
+			Handle->ResetColor();
+		}
+		SelectAxisComponent = nullptr;
+	}
 	SelectedObject = InNewSelectedObject;
+
+	if (FRenderLayerManage* RenderLayers = GetRenderLayerManage())
+	{
+		RenderLayers->HighlightDisplayObject(SelectedObject);
+	}
+	if (SelectedObject)
+	{
+		ShowSelectedOperationHandle();
+	}
+	else
+	{
+		HideSelectedOperationHandle();
+	}
+}
+
+GActorObject* FOperationHandleSelectManage::GetSelectedActor() const
+{
+	return SelectedObject;
 }
 
 GActorObject* FOperationHandleSelectManage::GetSelectedOperationHandle()
