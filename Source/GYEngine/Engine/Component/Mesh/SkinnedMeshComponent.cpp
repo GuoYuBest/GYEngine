@@ -8,7 +8,7 @@ CSkinnedMeshComponent::CSkinnedMeshComponent()
 	Param.Outer = this;
 	Param.ParentComponent = this;
 
-	SkinnedAnimationInstance = CreateObject<CSkinnedAnimationInstance>(Param, new CSkinnedAnimationInstance());//NewObject;
+	SkinnedAnimationInstance = CreateObject<CSkinnedAnimationInstance>(Param, new CSkinnedAnimationInstance());
 
 	MeshRenderLayerType = EMeshRenderLayerType::RENDERLAYER_SKINNED_OPAQUE;
 }

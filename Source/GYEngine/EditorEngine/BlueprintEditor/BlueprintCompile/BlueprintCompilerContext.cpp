@@ -61,7 +61,7 @@ void FBlueprintCompilerContext::CompileFunction(FBlueprintFunctionContext& Conte
 			{
 				Context.ListStatement[InNode] = std::make_shared<vector<EBlueprintStatementType>>();
 			}
-			//编译语句
+			// guoyu:执行列表的首节点生成入口调用，其后按列表顺序编码嵌套调用。
 			if (i == 0)
 			{
 				Context.ListStatement[InNode]->push_back(EBlueprintStatementType::BS_CallFunc);
@@ -71,7 +71,7 @@ void FBlueprintCompilerContext::CompileFunction(FBlueprintFunctionContext& Conte
 
 			EndNode = InNode;
 
-			//收集端子
+			// guoyu:按节点标识保存引脚信息，供字节码生成时匹配该节点的形参。
 			std::shared_ptr<vector<FFunctionTerminal>> TerminalArray = std::make_shared<vector<FFunctionTerminal>>();
 			for (auto& Tmp : InNode->Pins)
 			{
@@ -97,6 +97,5 @@ void FBlueprintCompilerContext::CompileFunction(FBlueprintFunctionContext& Conte
 
 	FCompilerBytecodeBackend CompilerBytecodeBackend(Context);
 
-	//生成字节码
 	CompilerBytecodeBackend.GenerateBytecode();
 }

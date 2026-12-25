@@ -156,13 +156,12 @@ bool FMeshAssist::LoadFBXSkinnedMeshData(CMeshComponent* InMeshComponent, const 
 					{
 						if (FSkinnedAnimationData* InSkinnedAnimationData = AnimInstance->GetAnimationData())
 						{
-							//提出骨骼和蒙皮信息
 							for (int i = 0 ;i < Tmp.Skeleton.Bones.size();i++)
 							{
 								if (!InSkinnedAnimationData->Skeleton)
 								{
 									BUILD_OBJECT_PARAMETERS_BY_NO_COMPONENT(,AnimInstance);
-									InSkinnedAnimationData->Skeleton = CreateObject<CSkeleton>(Param, new CSkeleton());//NewObject;
+									InSkinnedAnimationData->Skeleton = CreateObject<CSkeleton>(Param, new CSkeleton());
 								}
 
 								//添加骨骼
@@ -171,7 +170,7 @@ bool FMeshAssist::LoadFBXSkinnedMeshData(CMeshComponent* InMeshComponent, const 
 								//骨骼层次结构
 								InSkinnedAnimationData->Skeleton->BoneHierarchy = Tmp.Skeleton.BoneInherits;
 
-								//权重
+								// guoyu:FBX 权重按控制点索引提供，同一控制点拆成多个顶点时都要赋权。
 								for (auto& WidgetBone : Tmp.Skeleton.Bones[i].Widgets)
 								{
 									for (int k = 0; k < Tmp.MeshData[0].FBXDefaultIndexData.size(); k++)
@@ -185,8 +184,7 @@ bool FMeshAssist::LoadFBXSkinnedMeshData(CMeshComponent* InMeshComponent, const 
 											{
 												if (VertexTmp.BoneIndices[j] == 0)
 												{
-													//BoneIndices
-													VertexTmp.BoneIndices[j] = WidgetBone.LinkBoneIndex + 1;//默认 0为空
+													VertexTmp.BoneIndices[j] = WidgetBone.LinkBoneIndex + 1; // guoyu:索引从 1 开始，0 表示该权重槽未绑定骨骼。
 
 													//权重
 													if (j < 3)

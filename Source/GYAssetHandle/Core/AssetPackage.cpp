@@ -168,7 +168,7 @@ bool CAssetPackage::Load()
 	}
 
 	// guoyu:先用存档中的类名和默认对象名重建资产类，让后续字节码读取能找到已注册的函数。
-	// Class registration uses 1024-byte buffers to split the serialized class name.
+	// guoyu:类名登记使用 1024 字节缓冲区拆分名称，长度须为终止符留出空间。
 	if (DefaultObjectName.empty() || ClassObjectName.empty() || ClassObjectName.size() >= 1024)
 	{
 		return false;

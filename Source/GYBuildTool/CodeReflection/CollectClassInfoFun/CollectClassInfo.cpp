@@ -12,61 +12,41 @@ namespace CollectClassInfo
 	const char EqualSign[] = "=";
 	const char Colon[] = "\"";
 
-	//CVARIABLE(CodeType = Resources,aaaa="asdasdas",www=dasdasd,xxxxx,wwww,ddd)
 	void ProcessingReflexParameters(
 		const string& InRowStrong,
 		FBuildElement* InBuildElement)
 	{
-		//InRowStrong = "CVARIABLE(CodeType = Resources,aaaa="asdasdas",www=dasdasd,xxxxx,wwww,ddd)"
 		char* Ptr = const_cast<char*>(InRowStrong.c_str());
 
 		char R[1024] = { 0 };
 		char L[1024] = { 0 };
 
-		//L = CVARIABLE
-		//  CodeType = Resources,aaaa="asdasdas",www=dasdasd,xxxxx,wwww,ddd)  
 		split(Ptr, LeftParenthesisString, L, R, false);
 
-		//修剪空格
-		//CodeType = Resources,aaaa="asdasdas",www=dasdasd,xxxxx,wwww,ddd)
 		trim_start_and_end_inline(R);
 
-		//CodeType = Resources,aaaa="asdasdas",www=dasdasd,xxxxx,wwww,ddd
 		remove_char_end(R, ')');
 
-		//用逗号把它们切开
+		// guoyu:先按逗号拆分标记参数，带等号的条目写入元数据，其余作为独立标记。
 		vector<string> ElementStr;
 		simple_cpp_string_algorithm::parse_into_vector_array(R, ElementStr, CommaString);
 
-		/*
-		CodeType = Resources
-		aaaa="asdasdas"
-		www=dasdasd
-		xxxxx  
-		wwww
-		ddd
-		*/
 		for (auto& Tmp : ElementStr)
 		{
 			char* RowPtr = const_cast<char*>(Tmp.c_str());
-			//判断是否为元数据
 			if (simple_cpp_string_algorithm::string_contain(Tmp, EqualSign))
 			{
-				//CodeType = Resources
 				char EqualR[1024] = { 0 };
 				char EqualL[1024] = { 0 };
 
 				split(RowPtr, EqualSign, EqualL, EqualR, false);
 
-				//EqualL = CodeType
-				//EqualR = Resources
 				trim_start_and_end_inline(EqualL);
 
 				if (simple_cpp_string_algorithm::string_contain(EqualR, Colon))
 				{
 					remove_all_char_end(EqualR,'\"');
 				}
-				// Resources
 				trim_start_and_end_inline(EqualR);
 				InBuildElement->Metas[EqualL] = EqualR;
 			}
@@ -86,9 +66,6 @@ namespace CollectClassInfo
 
 		char R[1024] = { 0 };
 		char L[1024] = { 0 };
-		//UFUNCTION(Meta = (CodeType = "Describe", Group = "SimpleCodeLibrary"))
-		//L =  "Describe", Group = "SimpleCodeLibrary"))
-		//R = UFUNCTION(Meta = (
 
 		split(Ptr, CodeType, R, L, false);
 
@@ -123,7 +100,6 @@ namespace CollectClassInfo
 	{
 		char* Ptr = const_cast<char*>(Variable.c_str());
 
-		//int & 
 		FParamElement ParamElement;
 		ParamElement.Name = "ReturnValue";
 
@@ -139,7 +115,6 @@ namespace CollectClassInfo
 			ParamElement.bReference = true;
 		}
 
-		//int  
 		if (simple_cpp_string_algorithm::string_contain(Variable, "const"))
 		{
 			trim_start_and_end_inline(Ptr);
@@ -160,7 +135,6 @@ namespace CollectClassInfo
 		const string& RowStrong,
 		FVariableAnalysis* VariableAnalysis)
 	{
-		//RowStrong = UPROPERTY(Meta = (CodeType = "Resources", Group = "SimpleCodeLibrary"))
 	
 		char R[1024] = { 0 };
 		char L[1024] = { 0 };
@@ -168,14 +142,9 @@ namespace CollectClassInfo
 		char* Ptr = const_cast<char*>(RowStrong.c_str());
 		split(Ptr, CodeType, R, L, false);
 
-		//R =  UPROPERTY(Meta = (
-		//L =  = "Resources", Group = "SimpleCodeLibrary"))
-
 		vector<string> ElementStr;
 		simple_cpp_string_algorithm::parse_into_vector_array(L, ElementStr, CommaString);
 	
-		// "Resources" 0 
-		// Group = "SimpleCodeLibrary")) 1
 		if (simple_cpp_string_algorithm::string_contain(ElementStr[0], "Resources"))
 		{
 			VariableAnalysis->CodeType = "Resources";
@@ -185,18 +154,11 @@ namespace CollectClassInfo
 		return false;
 	}
 
-	//Vector123124<float,int,float,int> float,int,float,int xx,xx,xx,xx
-	//void XXXX(xx,xx,xx,xx)?
 	void AnalyticParameters(char* LStr, std::vector<FParamElement>& OutParam)
 	{
 		//解析参数和参数名
 		vector<string> ElementStr;
 		simple_cpp_string_algorithm::parse_into_vector_array(LStr, ElementStr, CommaString);
-
-		//UObject *Context
-		//int32 &A
-		//float b
-		//bool C
 
 		//收集变量
 		for (std::string& Ele : ElementStr)
@@ -208,7 +170,6 @@ namespace CollectClassInfo
 				continue;
 			}
 
-			//int32 &A
 			//移除前后空格
 			trim_start_and_end_inline(ElePtr);
 
@@ -220,10 +181,7 @@ namespace CollectClassInfo
 			if (simple_cpp_string_algorithm::string_contain(Ele, StarString))
 			{
 				ParamElement.bPointer = true;
-				//GObject *Context
 				split(ElePtr, StarString, R, L, false);
-				//R = GObject
-				//L = Context
 			}
 			else if (simple_cpp_string_algorithm::string_contain(Ele, FetchAddressString))
 			{
@@ -232,7 +190,6 @@ namespace CollectClassInfo
 			}
 			else
 			{
-				//  int a
 				split(ElePtr, SpaceString, R, L, false);
 				if (R[0] == '\0')
 				{
@@ -242,7 +199,6 @@ namespace CollectClassInfo
 
 			if (c_str_contain(R, "const"))
 			{
-				//const GObject *Context
 				ParamElement.bConst = true;
 
 				remove_string_start(R, "const");
@@ -303,15 +259,11 @@ namespace CollectClassInfo
 				Contain(":") &&
 				(Contain("protected") || Contain("private") || Contain("public")))
 			{
-				//class FRenderingPipeline :public IDirectXDeviceInterfece
-				//FRenderingPipeline :public IDirectXDeviceInterfece
 				remove_string_start(RowPtr, "class ");
 				remove_string_start(RowPtr, "\tclass ");
 
 				if (Contain("_API"))
 				{
-					//XXX_API FRenderingPipeline :public IDirectXDeviceInterfece
-					//L ="XXX_API" R = " FRenderingPipeline :public IDirectXDeviceInterfece"
 					trim_start_inline(RowPtr);
 
 					char R[1024] = { 0 };
@@ -339,13 +291,11 @@ namespace CollectClassInfo
 
 					trim_start_and_end_inline(ClearClassNamePtr);
 
-					// 移除头部C开头或者G开头
 					remove_char_start(ClearClassNamePtr, 'C');
 					remove_char_start(ClearClassNamePtr, 'G');
 				}
 
 				//考虑到多继承问题
-				//public GObject ,public Interxx
 				if (ElementStr.size() >= 2)
 				{
 					vector<std::string> InheritElement;
@@ -369,7 +319,7 @@ namespace CollectClassInfo
 				}
 			}
 		
-			//获取标记的成员函数
+			// guoyu:反射扫描按行识别标记，带标记的函数声明必须紧跟在标记下一行。
 			if (Contain("CDIAPER"))
 			{
 				FFunctionAnalysis FunctionAnalysis;
@@ -441,7 +391,7 @@ namespace CollectClassInfo
 				}
 			}	
 
-			////获取标记的成员变量
+			// guoyu:变量标记下一行提供类型和名称，标记行本身只提供反射元数据。
 			if (Contain("CVARIABLE"))
 			{
 				if (Contain("CodeType"))
@@ -457,11 +407,9 @@ namespace CollectClassInfo
 						Row = StringArray[i + 1];
 						RowPtr = const_cast<char*>(Row.c_str());
 
-						//Row = \tTSubclassOf<UStaticMesh> Mesh;
 						remove_char_start(RowPtr, '\t');
 						remove_char_end(RowPtr, ';');
 
-						//Row = TSubclassOf<UStaticMesh> Mesh
 						if (Contain(StarString))
 						{
 							VariableAnalysis.bPointer = true;
@@ -491,16 +439,13 @@ namespace CollectClassInfo
 						//是不是模板
 						if (c_str_contain(R, "<") && c_str_contain(R, ">"))
 						{
-							//V<a,b,c,d,e,f,g,....>
 							char TempR[1024] = { 0 };
 							char TempL[1024] = { 0 };
 							split(R, "<", TempR, TempL, false);
 
 							VariableAnalysis.Type = TempR;
 
-							//a,b,c,d,e,f,g,....>
 							remove_char_end(TempL, '>');
-							//a,b,c,d,e,f,g,....
 
 							AnalyticParameters(TempL, VariableAnalysis.InternalType);
 						}

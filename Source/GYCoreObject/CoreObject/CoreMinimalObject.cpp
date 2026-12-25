@@ -104,8 +104,7 @@ void CCoreMinimalObject::CallFunction(FFrame& Stack, void const* Data, CFunction
 
 				IndexPos += PropertyPtr->GetElementSize();
 
-				//还要加偏移 比如超过8个字节的大小 统统按照8个字节对齐
-				//...
+				// guoyu:按反射字段所占字节数推进事件参数偏移，读取时不会额外跳过结构体填充。
 			}	
 		}
 

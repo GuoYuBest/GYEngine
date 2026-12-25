@@ -20,7 +20,7 @@ void CSkinnedAnimationInstance::TickAnimation(float InDeltaTime, FSkinnedTransfo
 	{
 		AnimationData.AnimationTime = 0.f;
 
-		//Reset
+		// guoyu:片段到尾时将计时归零，并在本次更新中恢复骨骼初始矩阵。
 		ResetSkinnedTransformation(OutSkinnedTransformation);
 	}
 	else

@@ -11,18 +11,16 @@ FSkinnedAnimationData::FSkinnedAnimationData()
 
 void FSkinnedAnimationData::TickAnimation(float InDeltaTime, FSkinnedTransformation& OutSkinnedTransformation)
 {
-	//先整合 未夫处理的动画
 	int BoneNumber = Skeleton->Bones.size();
 	std::vector<XMFLOAT4X4> UnhandledBoneTransforms(BoneNumber);
 
-	//处理动画 主要是动画混合 
+	// guoyu:先采样当前片段的骨骼局部姿态，再沿父子层级累积变换。
 	if (ProcessAnimation(CurrentAnimationSequence, AnimationTime, Skeleton, UnhandledBoneTransforms))
 	{
-		//处理完毕后 相对Transforms
 		std::vector<XMFLOAT4X4> BoneTransforms(BoneNumber);
 		ProcessBoneTransforms(UnhandledBoneTransforms,BoneTransforms);
 
-		//和骨骼Transform相乘 转为基于我们骨骼的Transform
+		// guoyu:结合骨骼的绑定变换，得到蒙皮着色器使用的矩阵。
 		ProcessBoneTransforms(BoneTransforms, OutSkinnedTransformation);
 	}
 }
@@ -46,7 +44,7 @@ bool FSkinnedAnimationData::ProcessAnimation(
 
 void FSkinnedAnimationData::ProcessBoneTransforms(const std::vector<XMFLOAT4X4>& UnhandledBoneTransforms, std::vector<XMFLOAT4X4>& OutBoneTransforms)
 {
-	//Root不参与乘法
+	// guoyu:根骨骼没有父骨骼，后续骨骼按父索引读取已计算的姿态。
 	OutBoneTransforms[0] = UnhandledBoneTransforms[0];
 
 	for (int i = 1; i < Skeleton->Bones.size(); i++)

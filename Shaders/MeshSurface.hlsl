@@ -35,6 +35,7 @@ MeshVertexOut VertexShaderMain(MeshVertexIn MV)
 	MeshVertexOut Out;
 
 #ifdef SKINNED
+	// guoyu:顶点只存前三项权重，第四项由总权重 1 减去前三项得到。
 	float Weights[4] = { 0.f,0.f,0.f,0.f };
 	Weights[0] = MV.BoneWeights.x;
 	Weights[1] = MV.BoneWeights.y;
@@ -47,6 +48,7 @@ MeshVertexOut VertexShaderMain(MeshVertexIn MV)
 
 	for (int i = 0; i < 4; i++)
 	{
+		// guoyu:导入端把骨骼索引加 1，以便用 0 标记空权重槽。
 		int BoneIndices = MV.BoneIndices[i]-1;
 		if (BoneIndices >= 0)
 		{
@@ -172,17 +174,15 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 			//blinn-phong 
 			else if (MatConstBuffer.MaterialType == 3)
 			{
-				//当前的公式已经对blinn-phong 模型做了很大的变形
 				float3 ViewDirection = normalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz);
 				float3 HalfDirection = normalize(ViewDirection + NormalizeLightDirection);
 
-				//先半兰博特化 再减去0.2f曝光的，再平方，变得更柔和
+				// guoyu:在半兰伯特漫反射上减去固定阈值，再平方压低暗部。
 				DotValue = pow(max(0.0,(dot(ModelNormal, NormalizeLightDirection) * 0.5f + 0.5f) - 0.2f),2);
 
 				float MaterialShininess = 1.f - saturate(MatConstBuffer.MaterialRoughness);
 				float M = MaterialShininess * 100.f;
 
-				//c=(m+2.f/PI) 归一化系数 后面会详细讲解推导
 				Specular *= saturate((M + 2.0f) * pow(max(dot(HalfDirection, ModelNormal), 0.f), M) / 3.1415926);
 			}
 			else if (MatConstBuffer.MaterialType == 4)//Wrap 早期模拟皮肤的效果
@@ -292,7 +292,6 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 			}
 			else if (MatConstBuffer.MaterialType == 10)// kajiya-kay模型
 			{
-				//各项异性 - 讲解纹理的时候再补充
 
 			}
 			else if (MatConstBuffer.MaterialType == 11)//OrenNayar
@@ -321,8 +320,6 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 			}
 			else if (MatConstBuffer.MaterialType == 15)//透明物体
 			{
-				////当前的公式已经对blinn-phong 模型做了很大的变形
-				////先半兰博特化 再减去0.2f曝光的，再平方，变得更柔和
 			}
 			else if (MatConstBuffer.MaterialType == 20)//PBR
 			{

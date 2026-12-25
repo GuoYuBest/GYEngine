@@ -155,16 +155,15 @@ void FRenderingPipeline::BuildPipeline()
 
 void FRenderingPipeline::PreDraw(float DeltaTime)
 {
-	//需要一个PSO
 	DirectXPipelineState.PreDraw(DeltaTime);
 
 	GeometryMap.PreDraw(DeltaTime);
 	RootSignature.PreDraw(DeltaTime);
 
-	//渲染灯光材质贴图等(必须要放在 这个位置 否则天崩地裂)
+	// guoyu:根签名绑定后再设置灯光、材质和纹理等资源，供后续绘制使用。
 	GeometryMap.Draw(DeltaTime);
 
-	//渲染SSAO
+	// guoyu:SSAO 使用自己的绘制状态，返回主根签名后重新绑定场景资源。
 	SSAO.Draw(DeltaTime);
 	RootSignature.PreDraw(DeltaTime);
 	GeometryMap.Draw(DeltaTime);
@@ -175,7 +174,7 @@ void FRenderingPipeline::PreDraw(float DeltaTime)
 	//主视口清除画布
 	ClearMainSwapChainCanvas();
 
-	//渲染
+	// guoyu:先更新阴影和动态反射，再由主视口的场景绘制采样这些纹理。
 	GeometryMap.DynamicShadowCubeMap.PreDraw(DeltaTime);
 
 	//渲染阴影
@@ -195,7 +194,7 @@ void FRenderingPipeline::Draw(float DeltaTime)
 	//主视口
 	GeometryMap.DrawViewport(DeltaTime);
 
-	//CubeMap 覆盖原先被修改的CubeMap
+	// guoyu:离屏立方体贴图渲染结束后，恢复主场景的立方体贴图绑定。
 	GeometryMap.DrawCubeMapTexture(DeltaTime);
 
 	//各类层级

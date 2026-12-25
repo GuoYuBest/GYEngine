@@ -5,14 +5,13 @@
 
 void RZ_UpdateClass(CClassObject* InClass, CCoreMinimalObject* InObject)
 {
-	//比如制作了新的蓝图
+	// guoyu:通过反射归档把类默认对象的脚本数据复制到新实例。
 	if (InClass)
 	{
 		vector<unsigned char> Buffer;
 		FArchive Archive(Buffer);
 		InClass->GetDefaultObject()->GetNativeClass().Serialize(Archive);
 
-		//将数据序列化到新的结构
 		InObject->GetNativeClass().Deserialize(Archive);
 	}
 }

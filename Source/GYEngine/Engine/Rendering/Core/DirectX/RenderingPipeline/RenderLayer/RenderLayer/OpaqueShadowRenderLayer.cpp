@@ -68,9 +68,7 @@ void FOpaqueShadowRenderLayer::BuildPSO()
 {
 	Super::BuildPSO();
 
-	//偏移补偿 为了解决阴影粉刺现象
-	//d = 1 / pow(2,24); //2 ^ 24
-	//b(偏移量) =  DepthBias * d + SlopeScaledDepthBias * MaxDepthSlope
+	// guoyu:阴影深度同时使用常量偏移和斜率偏移，减轻由深度精度引起的自阴影伪影。
 	D3D12_GRAPHICS_PIPELINE_STATE_DESC& GPSDesc = DirectXPipelineState->GetGPSDesc();
 	GPSDesc.RasterizerState.DepthBias = 100000;//固定偏移量
 	GPSDesc.RasterizerState.DepthBiasClamp = 0.0f;

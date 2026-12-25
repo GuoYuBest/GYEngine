@@ -17,7 +17,6 @@ void FObjectDetailsEditor::DrawEditor(float DeltaTime)
 {
 	ImGui::BeginChild("ObjectDetailsEditor", ImVec2(0, 0), true);
 	{
-		//暂时先这么写
 		if (SelectedObject)
 		{
 			UpdateActorDetailsEditor(SelectedObject);

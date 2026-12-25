@@ -87,7 +87,7 @@ int CWindowsEngine::Initialize(FWinMainCommandParameters InParameters)
 
 int CWindowsEngine::PostInitialize()
 {
-	// Actor creation can record uploads on the initialization command list.
+	// guoyu:场景和操纵器创建时可能录入资源上传命令，先打开初始化命令列表。
 	if (!RenderingEngine->BeginSceneUpload())
 	{
 		return 1;

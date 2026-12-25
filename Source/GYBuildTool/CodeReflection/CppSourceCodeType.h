@@ -18,10 +18,10 @@ struct FParamElement :public FBuildElement
 	bool bConst;//是否是const
 	bool bPointer;//是否是指针*
 	bool bReference;//是否是引用&
-	string Type;//float int ...
+	string Type;
 
 	//有可能是内部类型 类型可能是模板
-	vector<FParamElement> InternalType;//类似模板 vector<float> or vector123<float,int,float>...
+	vector<FParamElement> InternalType; // guoyu:保存模板实参，以生成对应的容器反射信息。
 
 	FParamElement()
 		: bPointer(false)

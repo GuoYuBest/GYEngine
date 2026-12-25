@@ -57,7 +57,6 @@ void FBoneAnimation::ProcessBoneAnimation(float InAnimationTime, XMFLOAT4X4& Out
         {
             float LerpPercent = (InAnimationTime - KeyAnim[i].KeyTime) / (KeyAnim[i + 1].KeyTime - KeyAnim[i].KeyTime);
        
-            //获取
             XMFLOAT3 Scale = EngineMath::ToFloat3(KeyAnim[i].Scale);
             XMFLOAT3 ScaleNest = EngineMath::ToFloat3(KeyAnim[i + 1].Scale);
 
@@ -67,7 +66,6 @@ void FBoneAnimation::ProcessBoneAnimation(float InAnimationTime, XMFLOAT4X4& Out
             XMFLOAT4 Quat = EngineMath::ToFloat4(KeyAnim[i].Rotation);
             XMFLOAT4 QuatNest = EngineMath::ToFloat4(KeyAnim[i+1].Rotation);
 
-            //转换
             XMVECTOR ScaleVector = XMLoadFloat3(&Scale);
             XMVECTOR ScaleVectorNest = XMLoadFloat3(&ScaleNest);
 
@@ -77,12 +75,11 @@ void FBoneAnimation::ProcessBoneAnimation(float InAnimationTime, XMFLOAT4X4& Out
             XMVECTOR QuatVector = XMLoadFloat4(&Quat);
             XMVECTOR QuatVectorNest = XMLoadFloat4(&QuatNest);
 
-            //插值
+            // guoyu:缩放和平移做线性插值，旋转四元数做球面插值。
             XMVECTOR LerpScale = XMVectorLerp(ScaleVector, ScaleVectorNest, LerpPercent);
             XMVECTOR LerpTranslation = XMVectorLerp(TranslationVector, TranslationVectorNest, LerpPercent);
             XMVECTOR LerpQuat = XMQuaternionSlerp(QuatVector, QuatVectorNest, LerpPercent);
 
-            //合成
             XMVECTOR ZeroVector = XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f);
 
             XMStoreFloat4x4(&OutUnhandledBoneTransforms,

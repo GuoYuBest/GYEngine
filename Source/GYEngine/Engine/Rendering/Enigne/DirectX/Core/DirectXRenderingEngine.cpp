@@ -119,6 +119,7 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 	ID3D12CommandList* CommandList[] = { GraphicsCommandList.Get() };
 	CommandQueue->ExecuteCommandLists(_countof(CommandList), CommandList);
 
+	// guoyu:当前复用同一个命令分配器，本帧提交后等待 GPU 完成，再进入下一帧。
 	if (CheckRenderResult(SwapChain->Present(0, 0), "SwapChain::Present"))
 	{
 		WaitForGPUCommands();
@@ -412,44 +413,22 @@ bool CDirectXRenderingEngine::WaitForGPUCommands()
 
 bool CDirectXRenderingEngine::InitializeDirect3D()
 {
-	//Debug
+	// guoyu:调试层可用时先启用，使其能检查之后创建的 D3D12 设备。
 	ComPtr<ID3D12Debug> D3D12Debug;
 	if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&D3D12Debug))))
 	{
 		D3D12Debug->EnableDebugLayer();
 	}
 
-	////////////////////////////////////////////////////////////////////////////////////////
-		//HRESULT
-		//S_OK				0x00000000
-		//E_UNEXPECTED		0x8000FFFF 意外的失败
-		//E_NOTIMPL			0x80004001 未实现
-		//E_OUTOFMEMORY		0x8007000E 未能分配所需的内存
-		//E_INVALIDARG		0x80070057 一个或多个参数无效 
-		//E_NOINTERFACE		0x80004002 不支持此接口
-		//E_POINTER			0x80004003 无效指针
-		//E_HANDLE			0x80070006 无效句柄
-		//E_ABORT			0x80004004 操作终止
-		//E_FAIL			0x80004005 错误
-		//E_ACCESSDENIED	0x80070005 一般的访问被拒绝错误
 	if (!CheckRenderResult(CreateDXGIFactory1(IID_PPV_ARGS(&DXGIFactory)), "CreateDXGIFactory1"))
 	{
 		return false;
 	}
 
-	/*
-	D3D_FEATURE_LEVEL_9_1  目标功能级别支持Direct3D 9.1包含 shader model 2.
-	D3D_FEATURE_LEVEL_9_2  目标功能级别支持Direct3D 9.2包含 shader model 2.
-	D3D_FEATURE_LEVEL_9_3  目标功能级别支持Direct3D 9.3包含 shader model 3.
-	D3D_FEATURE_LEVEL_10_0 目标功能级别支持Direct3D 10.0包含 shader model 4.
-	D3D_FEATURE_LEVEL_10_1 目标功能级别支持Direct3D 10.1包含 shader model 4.
-	D3D_FEATURE_LEVEL_11_0 目标功能级别支持Direct3D 11.0包含 shader model 5.
-	*/
-
 	HRESULT D3dDeviceResult = D3D12CreateDevice(NULL, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&D3dDevice));
 	if (FAILED(D3dDeviceResult))
 	{
-		//warp
+		// guoyu:硬件设备创建失败时改用 WARP 软件适配器，沿用相同的功能级别。
 		ComPtr<IDXGIAdapter> WARPAdapter;
 		Engine_Log_Warning("Hardware D3D12 device creation failed (HRESULT 0x%08X). Trying WARP.",
 			static_cast<unsigned int>(D3dDeviceResult));
@@ -461,29 +440,13 @@ bool CDirectXRenderingEngine::InitializeDirect3D()
 		}
 	}
 
-	//创建Fence对象 为了CPU和GPU同步作准备
-	//D3D12_FENCE_FLAG_NONE 
-	//D3D11_FENCE_FLAG_SHARED
-	//D3D11_FENCE_FLAG_SHARED_CROSS_ADAPTER
-	/*
-	Fence->SetEventOnCompletion
-	执行命令
-	提交呈现
-	Queue->Signal
-	wait
-	*/
+	// guoyu:命令队列推进 Fence，CPU 据此等待已经提交的 GPU 工作。
 	if (!CheckRenderResult(D3dDevice->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&Fence)), "Device::CreateFence"))
 	{
 		return false;
 	}
 
-	//初始化命令对象
-////////////////////////////////////////////////////////////////////////////////////////
-	//INT Priority 
-	//D3D12_COMMAND_QUEUE_PRIORITY
-	//D3D12_COMMAND_QUEUE_PRIORITY_NORMAL
-	//D3D12_COMMAND_QUEUE_PRIORITY_HIGH
-	//NodeMask 指示该命令队列应在哪个GPU节点上执行
+	// guoyu:命令列表创建后先关闭，后续上传或绘制时再打开并记录命令。
 	D3D12_COMMAND_QUEUE_DESC QueueDesc = {};
 	QueueDesc.Type = D3D12_COMMAND_LIST_TYPE::D3D12_COMMAND_LIST_TYPE_DIRECT;//直接
 	QueueDesc.Flags = D3D12_COMMAND_QUEUE_FLAGS::D3D12_COMMAND_QUEUE_FLAG_NONE;
@@ -525,11 +488,6 @@ bool CDirectXRenderingEngine::InitializeDirect3D()
 	SwapChainDesc.BufferDesc.ScanlineOrdering = DXGI_MODE_SCANLINE_ORDER::DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED;
 	SwapChainDesc.BufferDesc.Scaling = DXGI_MODE_SCALING_UNSPECIFIED;
 	SwapChainDesc.BufferCount = FEngineRenderConfig::GetRenderConfig()->SwapChainCount;
-	//DXGI_USAGE_BACK_BUFFER //
-	//DXGI_USAGE_READ_ONLY 
-	//DXGI_USAGE_SHADER_INPUT
-	//DXGI_USAGE_SHARED
-	//DXGI_USAGE_UNORDERED_ACCESS
 	SwapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;//使用表面或资源作为输出渲染目标。
 	SwapChainDesc.OutputWindow = MainWindowHandle;//指定windows句柄
 	SwapChainDesc.Windowed = true;//以窗口运行
@@ -549,13 +507,7 @@ bool CDirectXRenderingEngine::InitializeDirect3D()
 		return false;
 	}
 
-	//资源描述符
-	////////////////////////////////////////////////////////////////////
-	//D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV	//CBV常量缓冲区视图 SRV着色器资源视图 UAV无序访问视图
-	//D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER		//采样器视图
-	//D3D12_DESCRIPTOR_HEAP_TYPE_RTV			//渲染目标的视图资源
-	//D3D12_DESCRIPTOR_HEAP_TYPE_DSV			//深度/模板的视图资源
-	//RTV
+	// guoyu:主交换链、动态立方体贴图和屏幕空间效果共用 RTV 描述符堆。
 	D3D12_DESCRIPTOR_HEAP_DESC RTVDescriptorHeapDesc;
 	RTVDescriptorHeapDesc.NumDescriptors = 
 		FEngineRenderConfig::GetRenderConfig()->SwapChainCount + //交换链

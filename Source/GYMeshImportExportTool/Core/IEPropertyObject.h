@@ -10,7 +10,6 @@ struct FIEPropertyObject
 	std::string TextureName;
 	std::string TextureFilename;
 };
-//
 
 DEFINE_PROPERTY_IE(int, 4);
 DEFINE_PROPERTY_IE(int, 3);

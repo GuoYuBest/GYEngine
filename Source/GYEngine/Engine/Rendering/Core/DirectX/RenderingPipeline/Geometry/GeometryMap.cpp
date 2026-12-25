@@ -354,6 +354,7 @@ void FGeometryMap::UpdateSkinned(float DeltaTime, CComponent* InSkinComponent)
 		FSkinnedTransformation SkinnedTransformation;
 		InSkinnedMeshComponent->TickAnimation(DeltaTime, SkinnedTransformation);
 
+		// guoyu:当前骨骼矩阵缓冲只分配一个槽，各次蒙皮绘制都写入槽 0。
 		SkinnedConstantBufferViews.Update(0,&SkinnedTransformation);
 	}
 }

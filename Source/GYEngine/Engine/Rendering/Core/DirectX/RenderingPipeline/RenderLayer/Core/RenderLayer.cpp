@@ -197,7 +197,7 @@ void FRenderLayer::BuildPSO()
 
 void FRenderLayer::UpdateCalculations(float DeltaTime, const FViewportInfo& ViewportInfo)
 {
-	for (auto& InWeakRenderingData : RenderDatas)//暂时先这么写
+	for (auto& InWeakRenderingData : RenderDatas)
 	{	
 		if (!InWeakRenderingData.expired())
 		{

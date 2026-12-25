@@ -67,12 +67,6 @@ namespace IEAssist
 	}
 }
 
-/// <summary>
-/// 具体实现
-/// </summary>
-/// <param name="InManager"></param>
-/// <param name="InScene"></param>
-/// 
 void InitializeSdkObjects(FbxManager*& InManager, FbxScene*& InScene)
 {
 	InManager = FbxManager::Create();
@@ -114,17 +108,14 @@ bool LoadScene(FbxManager* InManager, FbxDocument* InScene, const char* InFilena
 
 	if (FBXImporterPtr->IsFBX())
 	{
-		//打印数据
 	}
 
 	bReturn = FBXImporterPtr->Import(InScene);
 	if (bReturn &&
 		FBXImporterPtr->GetStatus().GetCode() == FbxStatus::ePasswordError)
 	{
-		//密码
 	}
 
-	//删除
 	FBXImporterPtr->Destroy();
 
 	return true;
@@ -159,9 +150,6 @@ void GetPolygons(FbxMesh* InMesh, FIEMesh& OutData, const FIEParam& InParam)
 				CoordinateZSymbol = -1;
 			}
 
-			//Coordinates
-			//拿到位置
-			//获取位置
 			{
 				//考虑缩放
 				FbxDouble3 Scaling = InMesh->GetNode()->LclScaling;
@@ -362,7 +350,6 @@ void GetMesh(FbxNode* InNode, FIEModel& InModel, const FIEParam& InParam)
 
 void RecursiveLoadMesh(FbxNode* InNode, FIERenderData& OutData, const FIEParam& InParam)
 {
-	//XML
 	if (InNode->GetNodeAttribute() == NULL)
 	{
 		//NULL Node
@@ -603,6 +590,7 @@ void StackChannels(FbxAnimLayer* InAnimLayer, FbxNode* InNode, FIEBoneAnimation&
 {
 	if (!bSwitcher)
 	{
+		// guoyu:导入按关键帧下标合并通道，同一骨骼的各通道须有相同数量且时间一致的关键帧。
 		auto GetAnimCurveKey =[&](FbxAnimCurve* AnimCurve,std::function<void(const FIEKeyValue&,int)> Fun)
 		{
 			if (AnimCurve)
@@ -623,7 +611,6 @@ void StackChannels(FbxAnimLayer* InAnimLayer, FbxNode* InNode, FIEBoneAnimation&
 			}
 		};
 		
-		//Translation.x
 		GetAnimCurveKey(
 		InNode->LclTranslation.GetCurve(InAnimLayer, FBXSDK_CURVENODE_COMPONENT_X),
 		[&](const FIEKeyValue &InKeyValue,int Index)
@@ -632,7 +619,6 @@ void StackChannels(FbxAnimLayer* InAnimLayer, FbxNode* InNode, FIEBoneAnimation&
 			OutAnimationSequence.KeyAnim[Index].Translation.x = InKeyValue.Value;
 		});
 
-		//Translation.y
 		GetAnimCurveKey(
 		InNode->LclTranslation.GetCurve(InAnimLayer, FBXSDK_CURVENODE_COMPONENT_Y),
 		[&](const FIEKeyValue& InKeyValue, int Index)
@@ -641,7 +627,6 @@ void StackChannels(FbxAnimLayer* InAnimLayer, FbxNode* InNode, FIEBoneAnimation&
 			OutAnimationSequence.KeyAnim[Index].Translation.y = InKeyValue.Value;
 		});
 
-		//Translation.Z
 		GetAnimCurveKey(
 		InNode->LclTranslation.GetCurve(InAnimLayer, FBXSDK_CURVENODE_COMPONENT_Z),
 		[&](const FIEKeyValue& InKeyValue, int Index)
@@ -650,7 +635,6 @@ void StackChannels(FbxAnimLayer* InAnimLayer, FbxNode* InNode, FIEBoneAnimation&
 			OutAnimationSequence.KeyAnim[Index].Translation.z = InKeyValue.Value;
 		});
 
-		//Rotator.x
 		GetAnimCurveKey(
 		InNode->LclRotation.GetCurve(InAnimLayer, FBXSDK_CURVENODE_COMPONENT_X),
 		[&](const FIEKeyValue& InKeyValue, int Index)
@@ -659,7 +643,6 @@ void StackChannels(FbxAnimLayer* InAnimLayer, FbxNode* InNode, FIEBoneAnimation&
 			OutAnimationSequence.KeyAnim[Index].Rotation.x = InKeyValue.Value;
 		});
 
-		//Rotator.y
 		GetAnimCurveKey(
 		InNode->LclRotation.GetCurve(InAnimLayer, FBXSDK_CURVENODE_COMPONENT_Y),
 		[&](const FIEKeyValue& InKeyValue, int Index)
@@ -668,7 +651,6 @@ void StackChannels(FbxAnimLayer* InAnimLayer, FbxNode* InNode, FIEBoneAnimation&
 			OutAnimationSequence.KeyAnim[Index].Rotation.y = InKeyValue.Value;
 		});
 
-		//Rotator.z
 		GetAnimCurveKey(
 		InNode->LclRotation.GetCurve(InAnimLayer, FBXSDK_CURVENODE_COMPONENT_Z),
 		[&](const FIEKeyValue& InKeyValue, int Index)
@@ -677,7 +659,6 @@ void StackChannels(FbxAnimLayer* InAnimLayer, FbxNode* InNode, FIEBoneAnimation&
 			OutAnimationSequence.KeyAnim[Index].Rotation.z = InKeyValue.Value;
 		});
 
-		//Scale.x
 		GetAnimCurveKey(
 		InNode->LclScaling.GetCurve(InAnimLayer, FBXSDK_CURVENODE_COMPONENT_X),
 		[&](const FIEKeyValue& InKeyValue, int Index)
@@ -686,7 +667,6 @@ void StackChannels(FbxAnimLayer* InAnimLayer, FbxNode* InNode, FIEBoneAnimation&
 			OutAnimationSequence.KeyAnim[Index].Scale.x = InKeyValue.Value;
 		});
 
-		//Scale.y
 		GetAnimCurveKey(
 		InNode->LclScaling.GetCurve(InAnimLayer, FBXSDK_CURVENODE_COMPONENT_Y),
 		[&](const FIEKeyValue& InKeyValue, int Index)
@@ -695,7 +675,6 @@ void StackChannels(FbxAnimLayer* InAnimLayer, FbxNode* InNode, FIEBoneAnimation&
 			OutAnimationSequence.KeyAnim[Index].Scale.y = InKeyValue.Value;
 		});
 
-		//Scale.z
 		GetAnimCurveKey(
 		InNode->LclScaling.GetCurve(InAnimLayer, FBXSDK_CURVENODE_COMPONENT_Z),
 		[&](const FIEKeyValue& InKeyValue, int Index)
@@ -830,7 +809,7 @@ void BoneHierarchy(FbxNode* InNode, const string& InParent, int InDepth, FIESkel
 
 		if (InType == FbxNodeAttribute::EType::eSkeleton)
 		{
-			//获取上层级的Index
+			// guoyu:用骨骼名称在蒙皮骨骼表中定位索引，层级数组记录对应的父骨骼索引。
 			int ParentIndex = GetBoneIndexByNme(Skeleton->Bones, InParent);
 
 			FbxString MyFBXNme = InNode->GetName();
@@ -907,10 +886,8 @@ void LinkMaterialTexture(FbxGeometry* InGeometry,std::map<int, FIEMaterial>& Out
 					{
 						for (int j = 0; j < TextureCount; j++)
 						{
-							//分层纹理
 							if (FbxLayeredTexture* LayeredTexture = Property.GetSrcObject<FbxLayeredTexture>(j))
 							{
-								//分层纹理
 							}
 							else
 							{
@@ -958,7 +935,7 @@ namespace FBXAssetImport
 		bool bResult = LoadScene(SdkManager, Scene, FBXPath.Buffer());
 
 
-		//XML 解析我们的FBX
+		// guoyu:先遍历节点构建模型和骨骼列表，再用姿势、层级与动画曲线填充模型数据。
 		if (FbxNode* Node = Scene->GetRootNode())
 		{
 			for (int i = 0; i < Node->GetChildCount(); i++)
@@ -978,10 +955,6 @@ namespace FBXAssetImport
 		//把欧拉角转为四元数
 		EulerToQuaternion(OutData);
 
-		//干掉
 		DestroySdkObjects(SdkManager);
 	}
 }
-
-
-//

@@ -83,7 +83,7 @@ void FAssetPackageManage::Initialize()
 		}
 		catch (const fs::filesystem_error&)
 		{
-			// Filenames that cannot round trip through the current narrow path encoding are skipped.
+			// guoyu:窄字符路径须能往返转换，无法表示的文件名跳过登记。
 		}
 	}
 }

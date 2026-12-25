@@ -74,7 +74,7 @@ namespace BlueprintDeserialization
 		vector<string> Strings;
 		simple_cpp_string_algorithm::parse_into_vector_array(string_content, Strings, parse_string);
 
-		string TmpString;//为了组装xxx=(1,2,3,4,5) 
+		string TmpString;
 		for (auto& Tmp : Strings)
 		{
 			if (!TmpString.empty())

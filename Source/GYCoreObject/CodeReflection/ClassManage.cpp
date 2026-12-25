@@ -6,7 +6,6 @@
 map<string, CClassObject*> FAssetClassManage::AssetClass;
 int FClassManage::Count = 0;
 
-//补充代码(课程中未讲解)
 bool NameEqual(const char* InStringA, const char* InStringB)
 {
 	int len1 = strlen(InStringA);
@@ -45,8 +44,6 @@ CClassObject* FClassManage::GetClass(const std::string& InClassName)
 	{
 		FClassID* CurrClassID = (FClassID*)&Ptr[i * GetTypeSize()];
 		if(NameEqual(CurrClassID->ClassName, InClassName.c_str()))
-		//报错 静态不准访问
-		//字符串是相等 但是判定确实错误
 		{
 			return CurrClassID->ClassObject;
 		}
@@ -94,7 +91,6 @@ void FAssetClassManage::DiscardUnpublishedClass(CClassObject* InClass)
 	}
 }
 
-//Class_01
 std::pair<string, CClassObject*> FAssetClassManage::SetClass(const string& InKey, const string& InName)
 {
 	std::pair<string, CClassObject*> InPair;
@@ -110,7 +106,7 @@ std::pair<string, CClassObject*> FAssetClassManage::SetClass(const string& InKey
 
 		auto Tmp = AssetClass.insert(InPair);
 
-		//计数
+		// guoyu:恢复存档类名的编号后缀，后续新建蓝图类从更高的编号开始尝试。
 		{
 			char R[1024] = { 0 };
 			char L[1024] = { 0 };

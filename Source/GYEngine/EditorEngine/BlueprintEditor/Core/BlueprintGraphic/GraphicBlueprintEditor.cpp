@@ -459,7 +459,6 @@ std::shared_ptr<FBlueprintDrawConnection> FGraphicBlueprintEditor::MakePinConnec
 
 void FGraphicBlueprintEditor::ComputationalSelection(float DeltaTime)
 {	
-	//里面的选区代码逻辑复杂，建议结合课程讲解学习...
 	//0 左
 	//1 右
 	//2 中

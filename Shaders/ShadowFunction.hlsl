@@ -251,7 +251,7 @@ int GetCubeMapFaceIndex(float3 InPointPosition)
     CubeMapAxialRangeRight.PositiveX = float4(45.f, 135.f, 45.f, -45.f);//fai 属于 0-45  0--45
     CubeMapAxialRangeRight.NegativeX = float4(45.f, 135.f, 135.f, -135.f);//fail 属于 135-180 -135--180 //确保它已经转为CubeMapViewport下的坐标
     CubeMapAxialRangeRight.PositiveY = float4(0.f, 45.f, 360.f, -360.f);//theta 属于 0-45 //转为球面坐标
-    CubeMapAxialRangeRight.NegativeY = float4(135.f, 180.f, 360.f, -360.f);//theta 属于 135-180 float3 Point = GetPointSphericalCoordinates(InPointPosition);
+    CubeMapAxialRangeRight.NegativeY = float4(135.f, 180.f, 360.f, -360.f);//theta 属于 135-180
     CubeMapAxialRangeRight.PositiveZ = float4(45.f, 135.f, 45.f, 135.f);
     CubeMapAxialRangeRight.NegativeZ = float4(45.f, 135.f, -45.f, -135.f); //球面坐标值
 

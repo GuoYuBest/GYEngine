@@ -274,8 +274,6 @@ void FNativeClass::Serialize(FArchive& OutArchive)
 		}
 	}
 
-	//如果以后有自定义变量或者其他结构 按照需求序列化
-	//...
 }
 
 void FNativeClass::Deserialize(FArchive& InArchive)
@@ -362,11 +360,10 @@ string FNativeClass::ResolvePackageName(const string& InClassName)
 {
 	string ClassName = InClassName;
 
-	//获取ClassName
+	// guoyu:带引号的存档类名先提取括在引号中的部分，再用于函数查找。
 	if (simple_cpp_string_algorithm::string_contain(InClassName, "'") ||
 		simple_cpp_string_algorithm::string_contain(InClassName, "\""))
 	{
-		///Script/Engine.Actor"xxxx"
 		char R[1024] = { 0 };
 		char L[1024] = { 0 };
 		split(ClassName.c_str(), "\"", L, R, false);

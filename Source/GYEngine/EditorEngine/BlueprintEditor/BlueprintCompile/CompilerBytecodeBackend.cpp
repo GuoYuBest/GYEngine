@@ -14,7 +14,7 @@ FCompilerBytecodeBackend::FCompilerBytecodeBackend(FBlueprintFunctionContext& In
 
 void FCompilerBytecodeBackend::GenerateBytecode()
 {
-	//将字节码存储到事件里面
+	// guoyu:入口函数保存整段字节码，后续调用按线性执行列表依次写入。
 	FScriptBuilder Builder(Context.LinearExecutionList[0]->GetFunction()->Script);
 
 	for (auto& Key : Context.LinearExecutionList)
@@ -39,7 +39,6 @@ void FCompilerBytecodeBackend::GenerateBytecode()
 					{
 						if (Node->GetType() != EBlueprintNodeType::Event_BlueprintNode)//排除Event Node
 						{
-							//序列化参数
 							CPropertyObject* StartProperty = Node->GetFunction()->GetNativeClass().Property;
 							// guoyu:实参按反射属性链顺序写入，返回值属性不参与实参编码。
 							while (StartProperty)
@@ -57,8 +56,8 @@ void FCompilerBytecodeBackend::GenerateBytecode()
 							}
 						}
 
-						//移动到下一个链接的函数 
-						int Index = 0;//作为下一个基础 首先找到当前的蓝图函数位于线性列表的哪个位置
+						// guoyu:按当前节点在线性列表中的位置寻找下一次调用。
+						int Index = 0;
 						for (int i = 0; i < Context.LinearExecutionList.size(); i++)
 						{
 							if (Node == Context.LinearExecutionList[i])

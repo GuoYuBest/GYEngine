@@ -199,7 +199,6 @@ InParam->DefaultValue.c_str()));
 			std::string ParamString;
 			for (auto& Param : Function.ParamArray)
 			{
-				//int   c, float   b
 				std::string NewParam =
 					simple_cpp_string_algorithm::printf(
 						"%s %s%s %s",
@@ -208,10 +207,8 @@ InParam->DefaultValue.c_str()));
 						string((Param.bPointer ? ("* ") : (Param.bReference ? ("& ") : (" ")))).c_str(),
 						Param.Name.c_str());
 
-				//int32 A,
 				ParamString += NewParam + (",");
 
-				//int32 A,int32 B.int32 c
 				ParamArray.push_back(NewParam);
 			}
 
@@ -238,7 +235,6 @@ InParam->DefaultValue.c_str()));
 			simple_cpp_string_algorithm::printf(
 		" Z_BT_%s", ClassAnalysis.ClassName.c_str());
 
-		//#define  Z_BT_GActorObject
 		AnalysisRaw.push_back(
 			simple_cpp_string_algorithm::printf("#define %s \\", 
 				MClassName.c_str()));
@@ -276,9 +272,8 @@ InParam->DefaultValue.c_str()));
 				
 					AnalysisRaw.push_back("{ \\");
 					{
-						//a,b,c,d
 						std::string VariableAdd;
-						//先拼接函数的参数
+						// guoyu:按形参声明顺序从脚本栈取值，再把生成的临时变量传给原生函数。
 						for (const FParamElement& Variable : Function.ParamArray)
 						{
 							std::string StackString = " Stack.GetParmAddr(); \\";
@@ -288,7 +283,6 @@ InParam->DefaultValue.c_str()));
 									" Z_%s_Name",
 									Variable.Name.c_str());
 
-							//float Z_a = *(float*)Stack.GetParmAddr();
 							AnalysisRaw.push_back(
 								simple_cpp_string_algorithm::printf(
 									"\t%s%s %s = %s(%s*)%s",
@@ -299,7 +293,6 @@ InParam->DefaultValue.c_str()));
 									Variable.Type.c_str(),
 									StackString.c_str()));
 
-							//,Z_Context_Name, Z_A_Name, Z_b_Name, Z_C_Name
 							VariableAdd += (","+ VariableName);
 						}
 						//移除最前面的字符串
@@ -374,13 +367,11 @@ InParam->DefaultValue.c_str()));
 		AnalysisRaw.push_back((""));
 
 		//合并内部的函数
-		//GActorObject_10_Internal_Fun
 		std::string InternalFunMacro = simple_cpp_string_algorithm::printf(
 			"%s_%i_Internal_Fun",
 			ClassAnalysis.ClassName.c_str(),
 			ClassAnalysis.CodeLine);
 
-		//#define GActorObject_10_Internal_Fun 
 		AnalysisRaw.push_back(
 			simple_cpp_string_algorithm::printf(
 				"#define %s \\",
@@ -410,14 +401,12 @@ InParam->DefaultValue.c_str()));
 
 		AnalysisRaw.push_back("");
 
-		//#define GActorObject_10_GENERATED_BODY_BT 
 		AnalysisRaw.push_back(
 			simple_cpp_string_algorithm::printf(
 				"#define %s_%i_GENERATED_BODY_BT \\",
 				ClassAnalysis.ClassName.c_str(),
 				ClassAnalysis.CodeLine));
 
-		// Z_BT_GActorObject
 		AnalysisRaw.push_back(simple_cpp_string_algorithm::printf(
 			"%s \\", MClassName.c_str()));
 		AnalysisRaw.push_back(simple_cpp_string_algorithm::printf(
@@ -438,14 +427,12 @@ InParam->DefaultValue.c_str()));
 
 		AnalysisRaw.push_back("");
 
-		//#define CURRENT_FILE_ID_BT  GActorObject
 		AnalysisRaw.push_back(
 			simple_cpp_string_algorithm::printf(
 				"#define %s %s",
 				std::string("CURRENT_FILE_ID_BT ").c_str(),
 				ClassAnalysis.ClassName.c_str()));
 
-		//#define NewLine 10
 		AnalysisRaw.push_back(
 			simple_cpp_string_algorithm::printf(
 				"#define %s %i",
@@ -606,7 +593,6 @@ InParam->DefaultValue.c_str()));
 
 								AnalysisRaw.push_back(("\t\t{"));
 								{
-									//	TTTT.clear();
 									AnalysisRaw.push_back(
 										simple_cpp_string_algorithm::printf(
 											"\t\t\t%s.clear();",
@@ -778,7 +764,6 @@ InParam->DefaultValue.c_str()));
 
 			AnalysisRaw.push_back((""));
 
-			//void GActorObject::InitializeReflectionContent()
 			AnalysisRaw.push_back(
 				simple_cpp_string_algorithm::printf(
 				"void %s::InitializeReflectionContent()",
@@ -789,7 +774,6 @@ InParam->DefaultValue.c_str()));
 
 				AnalysisRaw.push_back("");
 
-				//Rename("ActorObject");
 				AnalysisRaw.push_back(
 					simple_cpp_string_algorithm::printf(
 						"\tRename(\"%s\");",
@@ -800,7 +784,6 @@ InParam->DefaultValue.c_str()));
 					AnalysisRaw.push_back("");
 
 					//添加变量
-					//AddProperty
 					for (auto& Tmp : ClassAnalysis.Variable)
 					{
 						ParsingVariables(AnalysisRaw, &Tmp);
@@ -809,7 +792,6 @@ InParam->DefaultValue.c_str()));
 					AnalysisRaw.push_back("");
 
 					//处理元数据
-					//NativeClass.AddMetas
 					AnalysisRaw.push_back("#if EDITOR_ENGINE");
 					for (auto& Tmp : ClassAnalysis.Variable)
 					{
@@ -931,13 +913,9 @@ InParam->DefaultValue.c_str()));
 
 			AnalysisRaw.push_back((""));
 
-			AnalysisRaw.push_back(("/* 1xxxx xxxx "));
-			AnalysisRaw.push_back((" 2xxxx xxxx */"));
-			//Register_ActorObject
 			std::string Register_Func =
 				simple_cpp_string_algorithm::printf("Register_%s()",
 					ClassAnalysis.ClassName.c_str());
-			//int Register_ActorObject()
 			AnalysisRaw.push_back(
 				simple_cpp_string_algorithm::printf("int %s", Register_Func.c_str()));
 			AnalysisRaw.push_back(("{"));
@@ -961,7 +939,6 @@ InParam->DefaultValue.c_str()));
 			}
 			AnalysisRaw.push_back(("}"));
 
-			//static int ActorObject_Index = Register_ActorObject();
 			AnalysisRaw.push_back(
 				simple_cpp_string_algorithm::printf(
 					"static int %s_Index = %s;",
