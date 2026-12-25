@@ -274,7 +274,11 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 	CD3DX12_ROOT_PARAMETER Parameters[2];
 	Parameters[0].InitAsDescriptorTable(1, &SceneColorRange, D3D12_SHADER_VISIBILITY_PIXEL);
 	Parameters[1].InitAsConstants(1, 0, 0, D3D12_SHADER_VISIBILITY_PIXEL);
-	const CD3DX12_ROOT_SIGNATURE_DESC RootDesc(2, Parameters);
+	// guoyu:钳制画面边缘的抗锯齿采样，避免读到屏幕另一侧的颜色。
+	CD3DX12_STATIC_SAMPLER_DESC SceneSampler(0, D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT,
+		D3D12_TEXTURE_ADDRESS_MODE_CLAMP, D3D12_TEXTURE_ADDRESS_MODE_CLAMP, D3D12_TEXTURE_ADDRESS_MODE_CLAMP);
+	SceneSampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	const CD3DX12_ROOT_SIGNATURE_DESC RootDesc(_countof(Parameters), Parameters, 1, &SceneSampler);
 	ComPtr<ID3DBlob> SerializedRoot;
 	if (!CheckRenderResult(D3D12SerializeRootSignature(&RootDesc, D3D_ROOT_SIGNATURE_VERSION_1,
 		&SerializedRoot, nullptr), "D3D12SerializeRootSignature (tone map)") ||
@@ -290,7 +294,7 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 	FShader PixelShader;
 	if (!CheckRenderResult(VertexShader.CompileShaders(ShaderPath, "VertexShaderMain", "vs_5_1"),
 		"Compile tone map vertex shader") ||
-		!CheckRenderResult(PixelShader.CompileShaders(ShaderPath, "PixelShaderMain", "ps_5_1"),
+		!CheckRenderResult(PixelShader.CompileShaders(ShaderPath, "PixelShaderAntiAlias", "ps_5_1"),
 			"Compile tone map pixel shader"))
 	{
 		return false;

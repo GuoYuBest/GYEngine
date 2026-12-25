@@ -1,4 +1,5 @@
 Texture2D<float4> SceneColor : register(t0);
+SamplerState SceneSampler : register(s0);
 
 cbuffer ToneMapSettings : register(b0)
 {
@@ -14,17 +15,80 @@ float4 VertexShaderMain(uint VertexIndex : SV_VertexID) : SV_POSITION
 float3 LinearToSRGB(float3 Color)
 {
     const float3 Low = Color * 12.92f;
-    const float3 High = 1.055f * pow(Color, 1.f / 2.4f) - 0.055f;
+    const float3 High = 1.055f * pow(max(Color, 0.f), 1.f / 2.4f) - 0.055f;
     return lerp(Low, High, step(0.0031308f, Color));
 }
 
+float3 MapSceneColor(float3 LinearColor, float Exposure)
+{
+    const float3 Exposed = clamp(LinearColor, 0.f, 65504.f) * Exposure;
+    // guoyu:先把曝光后的高光压进显示范围，再编码到非 sRGB 格式的交换链。
+    return saturate((Exposed * (2.51f * Exposed + 0.03f))
+        / (Exposed * (2.43f * Exposed + 0.59f) + 0.14f));
+}
+
+float DisplayLuminance(float3 MappedColor)
+{
+    return sqrt(dot(MappedColor, float3(0.2126f, 0.7152f, 0.0722f)));
+}
+
+float3 FilterSceneEdges(float2 PixelPosition, float3 Center, float Exposure)
+{
+    uint Width;
+    uint Height;
+    SceneColor.GetDimensions(Width, Height);
+    const float2 TexelSize = rcp(float2(Width, Height));
+    const float2 UV = PixelPosition * TexelSize;
+
+    const float LumaCenter = DisplayLuminance(Center);
+    const float LumaTopLeft = DisplayLuminance(MapSceneColor(
+        SceneColor.SampleLevel(SceneSampler, UV, 0.f, int2(-1, -1)).rgb, Exposure));
+    const float LumaTopRight = DisplayLuminance(MapSceneColor(
+        SceneColor.SampleLevel(SceneSampler, UV, 0.f, int2(1, -1)).rgb, Exposure));
+    const float LumaBottomLeft = DisplayLuminance(MapSceneColor(
+        SceneColor.SampleLevel(SceneSampler, UV, 0.f, int2(-1, 1)).rgb, Exposure));
+    const float LumaBottomRight = DisplayLuminance(MapSceneColor(
+        SceneColor.SampleLevel(SceneSampler, UV, 0.f, int2(1, 1)).rgb, Exposure));
+
+    const float LumaMin = min(LumaCenter, min(min(LumaTopLeft, LumaTopRight), min(LumaBottomLeft, LumaBottomRight)));
+    const float LumaMax = max(LumaCenter, max(max(LumaTopLeft, LumaTopRight), max(LumaBottomLeft, LumaBottomRight)));
+
+    float3 FilteredColor = Center;
+    // guoyu:用色调映射后的亮度识别边缘，低对比度区域直接保留原色。
+    [branch]
+    if (LumaMax - LumaMin >= max(0.03125f, LumaMax * 0.125f))
+    {
+        const float Top = LumaTopLeft + LumaTopRight;
+        const float Bottom = LumaBottomLeft + LumaBottomRight;
+        const float2 Direction = float2(Bottom - Top, LumaTopLeft + LumaBottomLeft - LumaTopRight - LumaBottomRight);
+        const float DirectionBias = max((Top + Bottom) * 0.03125f, 0.0078125f);
+        const float2 Offset = clamp(Direction / (min(abs(Direction.x), abs(Direction.y)) + DirectionBias), -6.f, 6.f)
+            * TexelSize;
+
+        // guoyu:沿边缘方向做对称采样，较远采样只有在局部亮度范围内才参与混合。
+        const float3 Near = 0.5f * (
+            MapSceneColor(SceneColor.SampleLevel(SceneSampler, UV - Offset / 6.f, 0.f).rgb, Exposure) +
+            MapSceneColor(SceneColor.SampleLevel(SceneSampler, UV + Offset / 6.f, 0.f).rgb, Exposure));
+        const float3 Far = 0.5f * Near + 0.25f * (
+            MapSceneColor(SceneColor.SampleLevel(SceneSampler, UV - Offset * 0.5f, 0.f).rgb, Exposure) +
+            MapSceneColor(SceneColor.SampleLevel(SceneSampler, UV + Offset * 0.5f, 0.f).rgb, Exposure));
+        const float FarLuma = DisplayLuminance(Far);
+        FilteredColor = FarLuma < LumaMin || FarLuma > LumaMax ? Near : Far;
+    }
+    return FilteredColor;
+}
+
+// guoyu:保留无需静态采样器的入口，供仍使用旧根签名的可执行文件加载。
 float4 PixelShaderMain(float4 Position : SV_POSITION) : SV_TARGET
 {
-    const float3 LinearColor = clamp(SceneColor.Load(int3(Position.xy, 0)).rgb, 0.f, 65504.f);
-    const float3 Exposed = LinearColor * exp2(ExposureEV);
+    const float3 Mapped = MapSceneColor(SceneColor.Load(int3(Position.xy, 0)).rgb, exp2(ExposureEV));
+    return float4(LinearToSRGB(Mapped), 1.f);
+}
 
-    // guoyu:先把曝光后的高光压进显示范围，再编码到非 sRGB 格式的交换链。
-    const float3 Mapped = saturate((Exposed * (2.51f * Exposed + 0.03f))
-        / (Exposed * (2.43f * Exposed + 0.59f) + 0.14f));
+float4 PixelShaderAntiAlias(float4 Position : SV_POSITION) : SV_TARGET
+{
+    const float Exposure = exp2(ExposureEV);
+    const float3 Center = MapSceneColor(SceneColor.Load(int3(Position.xy, 0)).rgb, Exposure);
+    const float3 Mapped = FilterSceneEdges(Position.xy, Center, Exposure);
     return float4(LinearToSRGB(Mapped), 1.f);
 }
