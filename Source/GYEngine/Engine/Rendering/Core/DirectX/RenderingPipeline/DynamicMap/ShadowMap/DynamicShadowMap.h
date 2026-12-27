@@ -13,7 +13,7 @@ public:
 	FDynamicShadowMap();
 
 	void BeginFrame() { LightCount = 0; }
-	void RegisterLight(float DeltaTime, FLight& Light);
+	void RegisterLight(float DeltaTime, FLight& Light, const FViewportInfo& ViewportInfo);
 	void Draw(float DeltaTime) override;
 	void BuildRenderTargetDescriptor();
 

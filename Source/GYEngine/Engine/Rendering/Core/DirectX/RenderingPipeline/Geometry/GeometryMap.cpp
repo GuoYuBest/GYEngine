@@ -287,7 +287,7 @@ void FGeometryMap::UpdateLight(float DeltaTime, const FViewportInfo& ViewportInf
 			}
 			else if (Light.LightType == ELightType::DirectionalLight || Light.LightType == ELightType::SpotLight)
 			{
-				DynamicShadowMap.RegisterLight(DeltaTime, Light);
+				DynamicShadowMap.RegisterLight(DeltaTime, Light, ViewportInfo);
 			}
 		}
 	}
