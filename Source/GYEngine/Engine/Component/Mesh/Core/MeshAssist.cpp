@@ -7,9 +7,12 @@
 #include "../../../Math/EngineMath.h"
 #include "../../../Animation/Core/AnimationSequence.h"
 #include "../../../Mesh/Core/SkinnedTransformation.h"
+#include "Core/AssetPackage.h"
+#include "Core/ImportedAsset.h"
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include <type_traits>
 
 #if THIRD_PARTY_LIBRARY
@@ -17,6 +20,102 @@
 
 #pragma comment(lib, "GYMeshImportExportTool.lib")
 
+namespace
+{
+	bool IsPackagedFbx(const std::filesystem::path& Path)
+	{
+		return _wcsicmp(Path.extension().c_str(), CAssetPackage::FileExtension) == 0;
+	}
+
+	template<class T>
+	bool BuildFbxGeometry(FIERenderData& RenderData, FRenderContent<T>& OutMesh,
+		std::vector<FIEMaterial*>& Materials)
+	{
+		constexpr size_t MaxVertices = static_cast<size_t>((std::numeric_limits<uint16_t>::max)()) + 1;
+		FRenderContent<T> Mesh;
+		std::vector<std::vector<uint16_t>> SectionIndices;
+		for (auto& Model : RenderData.ModelData)
+		{
+			std::map<int, size_t> Sections;
+			for (const auto& SourceMesh : Model.MeshData)
+			{
+				const size_t MeshBase = Mesh.Data.VertexData.size();
+				if (SourceMesh.VertexData.size() > (MaxVertices - MeshBase) / 3 ||
+					SourceMesh.IndexData.size() != SourceMesh.VertexData.size() * 3)
+				{
+					return false;
+				}
+				for (size_t TriangleIndex = 0; TriangleIndex < SourceMesh.VertexData.size(); ++TriangleIndex)
+				{
+					const auto& Triangle = SourceMesh.VertexData[TriangleIndex];
+					auto Section = Sections.emplace(Triangle.MaterialID, SectionIndices.size());
+					if (Section.second)
+					{
+						const auto Material = Model.MaterialMap.find(Triangle.MaterialID);
+						Materials.push_back(Material == Model.MaterialMap.end() ? nullptr : &Material->second);
+						SectionIndices.emplace_back();
+					}
+
+					auto& Indices = SectionIndices[Section.first->second];
+					for (size_t Corner = 0; Corner < 3; ++Corner)
+					{
+						const auto& Vertex = Triangle.Vertexs[Corner];
+						auto& Dest = Mesh.Data.VertexData.emplace_back();
+						Dest.Position = XMFLOAT3(Vertex.Position.x, Vertex.Position.y, Vertex.Position.z);
+						Dest.Normal = XMFLOAT3(Vertex.Normal.x, Vertex.Normal.y, Vertex.Normal.z);
+						Dest.UTangent = XMFLOAT3(Vertex.Tangent.x, Vertex.Tangent.y, Vertex.Tangent.z);
+						Dest.TexCoord = XMFLOAT2(Vertex.UV.x, Vertex.UV.y);
+						Dest.Color = XMFLOAT4(Colors::White);
+						const auto LocalIndex = SourceMesh.IndexData[TriangleIndex * 3 + Corner];
+						if (LocalIndex >= SourceMesh.VertexData.size() * 3)
+						{
+							return false;
+						}
+						Indices.push_back(static_cast<uint16_t>(MeshBase + LocalIndex));
+					}
+				}
+			}
+		}
+		for (const auto& Indices : SectionIndices)
+		{
+			auto& Section = Mesh.SectionDescribe.emplace_back();
+			Section.MatrealIndex = static_cast<int>(Mesh.SectionDescribe.size() - 1);
+			Section.IndexSize = Section.VertexSize = static_cast<UINT>(Indices.size());
+			Mesh.Data.IndexData.insert(Mesh.Data.IndexData.end(), Indices.begin(), Indices.end());
+		}
+		if (!Mesh.Data.IsVaild())
+		{
+			return false;
+		}
+		OutMesh = std::move(Mesh);
+		return true;
+	}
+
+	std::string ResolveDiffuseTexture(const std::string& SourceName, const std::filesystem::path& MeshPath)
+	{
+		namespace fs = std::filesystem;
+		if (IsPackagedFbx(MeshPath))
+		{
+			try
+			{
+				const fs::path Sibling = MeshPath.parent_path() /
+					fs::u8path(SourceName).filename().replace_extension(CAssetPackage::FileExtension);
+				const fs::path ContentRoot(FEnginePathHelper::GetEngineContentPath());
+				const fs::path Relative = Sibling.lexically_relative(ContentRoot);
+				if (!Relative.empty() && *Relative.begin() != L".." &&
+					ImportedAsset::GetType(Sibling) == ImportedAsset::EType::Dds)
+				{
+					return Relative.generic_string();
+				}
+			}
+			catch (const fs::filesystem_error&)
+			{
+				// Unrepresentable texture paths retain the original reference.
+			}
+		}
+		return SourceName;
+	}
+}
 #endif // THIRD_PARTY_LIBRARY
 
 template<class T>
@@ -33,122 +132,56 @@ inline bool FMeshAssist::LoadFBXMeshDataInternal(
 	}
 
 #if THIRD_PARTY_LIBRARY
+	const std::filesystem::path Path(InPath);
 	FIERenderData RenderData;
-	AssetImport::LoadMeshData(InPath.c_str(), EIEMeshType::IE_FBX, RenderData, InParam);
-	if (RenderData.ModelData.empty())
+	if (IsPackagedFbx(Path))
+	{
+		std::vector<uint8_t> Payload;
+		if (!ImportedAsset::Read(Path, ImportedAsset::EType::Fbx, Payload) ||
+			!AssetImport::LoadFbxMemory(Payload.data(), Payload.size(), RenderData, InParam))
+		{
+			return false;
+		}
+	}
+	else
+	{
+		AssetImport::LoadMeshData(InPath.c_str(), EIEMeshType::IE_FBX, RenderData, InParam);
+	}
+
+	std::vector<FIEMaterial*> Materials;
+	if (!BuildFbxGeometry(RenderData, MeshData, Materials) || !ExtendFunction(RenderData))
 	{
 		return false;
 	}
 
-	for (auto& TmpModel : RenderData.ModelData)
+	BUILD_OBJECT_PARAMETERS_BY_COMPONENT(, InMeshComponent);
+	for (FIEMaterial* Material : Materials)
 	{
-		auto FindSection = [&](int InMatrealIndex)->FMeshSection*
+		auto* Dest = CreateObject<CMaterial>(Param, new CMaterial());
+		InMeshComponent->GetMaterials()->push_back(Dest);
+		if (!Material)
 		{
-			for (auto& Tmp : MeshData.SectionDescribe)
-			{
-				if (Tmp.MatrealIndex == InMatrealIndex)
-				{
-					return &Tmp;
-				}
-			}
-
-			MeshData.SectionDescribe.push_back(FMeshSection());
-			FMeshSection& Section = MeshData.SectionDescribe[MeshData.SectionDescribe.size() - 1];
-
-			Section.MatrealIndex = InMatrealIndex;
-
-			return &Section;
-		};
-
-		//模型处理
-		for (auto& MeshTmp : TmpModel.MeshData)
-		{
-			for (auto& VertexTmp : MeshTmp.VertexData)
-			{
-				//三角形赋值
-				for (int i = 0; i < 3; i++)
-				{
-					MeshData.Data.VertexData.push_back(T());
-					T& InVertex = MeshData.Data.VertexData[MeshData.Data.VertexData.size() - 1];
-
-					InVertex.Position.x = VertexTmp.Vertexs[i].Position.x;
-					InVertex.Position.y = VertexTmp.Vertexs[i].Position.y;
-					InVertex.Position.z = VertexTmp.Vertexs[i].Position.z;
-
-					InVertex.Normal.x = VertexTmp.Vertexs[i].Normal.x;
-					InVertex.Normal.y = VertexTmp.Vertexs[i].Normal.y;
-					InVertex.Normal.z = VertexTmp.Vertexs[i].Normal.z;
-
-					InVertex.UTangent.x = VertexTmp.Vertexs[i].Tangent.x;
-					InVertex.UTangent.y = VertexTmp.Vertexs[i].Tangent.y;
-					InVertex.UTangent.z = VertexTmp.Vertexs[i].Tangent.z;
-
-					InVertex.TexCoord.x = VertexTmp.Vertexs[i].UV.x;
-					InVertex.TexCoord.y = VertexTmp.Vertexs[i].UV.y;
-				}
-
-				//Section
-				if (FMeshSection* Section = FindSection(VertexTmp.MaterialID))
-				{
-					Section->IndexSize += 3;
-					Section->VertexSize += 3;
-				}
-			}
-
-			//拷贝
-			MeshData.Data.IndexData.insert(
-				MeshData.Data.IndexData.end(),
-				MeshTmp.IndexData.begin(),
-				MeshTmp.IndexData.end());
+			continue;
 		}
 
-	}
-
-	if (!MeshData.Data.IsVaild() || !ExtendFunction(RenderData))
-	{
-		return false;
-	}
-
-	for (auto& TmpModel : RenderData.ModelData)
-	{
-		//多材质
-		BUILD_OBJECT_PARAMETERS_BY_COMPONENT(,InMeshComponent);
-		if (vector<CMaterial*>* InMaterials = InMeshComponent->GetMaterials())
+		Dest->Rename(Material->Name);
+		auto& Diffuse = Material->DiffuseColor;
+		Dest->SetBaseColor(fvector_4d(Diffuse.Buffer()[0], Diffuse.Buffer()[1], Diffuse.Buffer()[2], 1.f));
+		auto& Specular = Material->Specular;
+		Dest->SetSpecular(fvector_3d(static_cast<float>(Specular.Buffer()[0]),
+			static_cast<float>(Specular.Buffer()[1]), static_cast<float>(Specular.Buffer()[2])));
+		Dest->SetRefractiveValue(static_cast<float>(Material->Reflectivity.Buffer()[0]));
+		if (Material->ShadingModel == "Lambert")
 		{
-			for (auto& MaterialTmp : TmpModel.MaterialMap)
-			{
-				InMaterials->push_back(CreateObject<CMaterial>(Param, new CMaterial()));
-				if (CMaterial* InMaterial = (*InMaterials)[InMaterials->size() - 1])
-				{
-					InMaterial->Rename(MaterialTmp.second.Name);
-
-					auto& Diffuse = MaterialTmp.second.DiffuseColor;
-					InMaterial->SetBaseColor(fvector_4d(Diffuse.Buffer()[0], Diffuse.Buffer()[1], Diffuse.Buffer()[2], 1.f));
-
-					auto& Specular = MaterialTmp.second.Specular;
-					InMaterial->SetSpecular(fvector_3d((float)Specular.Buffer()[0], (float)Specular.Buffer()[1], (float)Specular.Buffer()[2]));
-
-					auto& Reflectivity = MaterialTmp.second.Reflectivity;
-					InMaterial->SetRefractiveValue(*(float*)Reflectivity.Buffer());
-
-					//shader设置
-					if (MaterialTmp.second.ShadingModel == "Lambert")
-					{
-						InMaterial->SetMaterialType(EMaterialType::Lambert);
-					}
-					else if (MaterialTmp.second.ShadingModel == "Phong")
-					{
-						InMaterial->SetMaterialType(EMaterialType::Phong);
-					}
-
-					if (!MaterialTmp.second.DiffuseColor.TextureFilename.empty())
-					{
-
-
-						InMaterial->SetBaseColor(MaterialTmp.second.DiffuseColor.TextureFilename);
-					}
-				}
-			}
+			Dest->SetMaterialType(EMaterialType::Lambert);
+		}
+		else if (Material->ShadingModel == "Phong")
+		{
+			Dest->SetMaterialType(EMaterialType::Phong);
+		}
+		if (!Diffuse.TextureFilename.empty())
+		{
+			Dest->SetBaseColor(ResolveDiffuseTexture(Diffuse.TextureFilename, Path));
 		}
 	}
 
@@ -317,6 +350,75 @@ namespace
 		}
 		return true;
 	}
+}
+
+bool FMeshAssist::ValidateFbxPayload(const std::vector<uint8_t>& Payload)
+{
+#if THIRD_PARTY_LIBRARY
+	FIERenderData RenderData;
+	FSkinnedMeshRenderingData Mesh;
+	std::vector<FIEMaterial*> Materials;
+	if (!AssetImport::LoadFbxMemory(Payload.data(), Payload.size(), RenderData, FIEParam()) ||
+		!BuildFbxGeometry(RenderData, Mesh, Materials))
+	{
+		return false;
+	}
+	if (std::none_of(RenderData.ModelData.begin(), RenderData.ModelData.end(), [](const FIEModel& Model)
+		{ return !Model.Skeleton.Bones.empty(); }))
+	{
+		return true;
+	}
+
+	const auto& Model = RenderData.ModelData.front();
+	std::vector<size_t> BoneOrder;
+	std::vector<XMFLOAT4X4> InverseBind;
+	return RenderData.ModelData.size() == 1 && Model.MeshData.size() == 1 &&
+		Mesh.SectionDescribe.size() == 1 && Model.MaterialMap.size() <= 1 &&
+		PrepareSkeleton(Model.Skeleton, BoneOrder, InverseBind) && InstallWeights(Model, Mesh) &&
+		std::any_of(Model.AnimationData.AnimationSequences.begin(), Model.AnimationData.AnimationSequences.end(),
+			[&Model](const auto& Sequence) { return IsValidClip(Sequence.second, Model.Skeleton); });
+#else
+	return false;
+#endif
+}
+
+bool FMeshAssist::ReadFbxPreviewData(const std::vector<uint8_t>& Payload, FFbxPreviewData& OutData)
+{
+#if THIRD_PARTY_LIBRARY
+	FIERenderData RenderData;
+	FFbxPreviewData Parsed;
+	std::vector<FIEMaterial*> Materials;
+	if (!AssetImport::LoadFbxMemory(Payload.data(), Payload.size(), RenderData, FIEParam()) ||
+		!BuildFbxGeometry(RenderData, Parsed.Mesh, Materials))
+	{
+		return false;
+	}
+	const bool bSkinned = std::any_of(RenderData.ModelData.begin(), RenderData.ModelData.end(),
+		[](const FIEModel& Model) { return !Model.Skeleton.Bones.empty(); });
+	if (bSkinned)
+	{
+		auto& Model = RenderData.ModelData.front();
+		if (RenderData.ModelData.size() != 1 || Model.MeshData.size() != 1 ||
+			Parsed.Mesh.SectionDescribe.size() != 1 || Model.MaterialMap.size() > 1 ||
+			!PrepareSkeleton(Model.Skeleton, Parsed.BoneEvaluationOrder, Parsed.InverseBindTransforms) ||
+			!InstallWeights(Model, Parsed.Mesh))
+		{
+			return false;
+		}
+		for (auto& Sequence : Model.AnimationData.AnimationSequences)
+		{
+			if (IsValidClip(Sequence.second, Model.Skeleton))
+			{
+				Parsed.Animation.AnimationSequences.emplace(Sequence.first, std::move(Sequence.second));
+			}
+		}
+		Parsed.Skeleton = std::move(Model.Skeleton);
+	}
+	OutData = std::move(Parsed);
+	return true;
+#else
+	return false;
+#endif
 }
 
 bool FMeshAssist::LoadFBXSkinnedMeshData(CMeshComponent* InMeshComponent, const string& InPath, FSkinnedMeshRenderingData& MeshData, const FIEParam& InParam)

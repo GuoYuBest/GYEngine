@@ -1,6 +1,7 @@
 #include "AssetAssistLibrary.h"
 #include "AssetPackage.h"
 #include "AssetPackageManage.h"
+#include "ImportedAsset.h"
 #include "CodeReflection/ClassManage.h"
 #include "CoreObject/ClassObject.h"
 
@@ -53,8 +54,10 @@ namespace
 				Entry.disable_recursion_pending();
 				continue;
 			}
-			if (!(Attributes & FILE_ATTRIBUTE_DIRECTORY) && _wcsicmp(Path.extension().c_str(), L".rz") == 0 &&
-				_wcsicmp(Path.stem().c_str(), Name.c_str()) == 0)
+			if (!(Attributes & FILE_ATTRIBUTE_DIRECTORY) &&
+				_wcsicmp(Path.extension().c_str(), CAssetPackage::FileExtension) == 0 &&
+				_wcsicmp(Path.stem().c_str(), Name.c_str()) == 0 &&
+				ImportedAsset::GetType(Path) == ImportedAsset::EType::NotImported)
 			{
 				return true;
 			}
@@ -66,9 +69,9 @@ namespace
 	bool ResolveExistingBlueprintPath(const std::string& InAssetPath, fs::path& OutPath, std::string& OutError)
 	{
 		const fs::path RequestedPath(InAssetPath);
-		if (_wcsicmp(RequestedPath.extension().c_str(), L".rz") != 0)
+		if (_wcsicmp(RequestedPath.extension().c_str(), CAssetPackage::FileExtension) != 0)
 		{
-			OutError = "Select a blueprint file with a .rz extension.";
+			OutError = "Select a blueprint file with a " + fs::path(CAssetPackage::FileExtension).string() + " extension.";
 			return false;
 		}
 
@@ -98,6 +101,12 @@ namespace
 		if (RelativePath.empty() || RelativePath.is_absolute() || *RelativePath.begin() == L"..")
 		{
 			OutError = "Blueprint files must be inside Content.";
+			return false;
+		}
+
+		if (ImportedAsset::GetType(OutPath) != ImportedAsset::EType::NotImported)
+		{
+			OutError = "The selected file is not a blueprint package.";
 			return false;
 		}
 
@@ -196,7 +205,7 @@ namespace AssetAssistLibrary
 			return nullptr;
 		}
 
-		const fs::path AssetPath = TargetDirectory / (InAssetName + ".rz");
+		const fs::path AssetPath = TargetDirectory / (fs::path(InAssetName).native() + CAssetPackage::FileExtension);
 		std::unique_ptr<CAssetPackage> NewPackage(CreateAssetPackage());
 		NewPackage->SetAssetName(InAssetName);
 		NewPackage->SetAssetRelativePath(RelativeDirectoryName(RelativeDirectory));

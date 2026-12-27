@@ -60,6 +60,10 @@
         <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Toolbar\ObjectBlueprintToolbarEditor.cpp" />
         <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\ToolButton\ObjectBlueprintToolButtonEditor.cpp" />
         <ClCompile Include="EditorEngine\BrowseEditor\BrowseEditor.cpp" />
+        <ClCompile Include="EditorEngine\BrowseEditor\Preview\AssetPreviewEditor.cpp" />
+        <ClCompile Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewData.cpp" />
+        <ClCompile Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewRenderer.cpp" />
+        <ClCompile Include="EditorEngine\BrowseEditor\Preview\TextureAssetPreview.cpp" />
         <ClCompile Include="EditorEngine\BrowseEditor\Core\AssetEditorCommon.cpp" />
         <ClCompile Include="EditorEngine\BrowseEditor\Core\AssetFileDirectory.cpp" />
         <ClCompile Include="EditorEngine\BrowseEditor\Editor\AssetEditor.cpp" />
@@ -287,6 +291,10 @@
         <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\Toolbar\ObjectBlueprintToolbarEditor.h" />
         <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\ToolButton\ObjectBlueprintToolButtonEditor.h" />
         <ClInclude Include="EditorEngine\BrowseEditor\BrowseEditor.h" />
+        <ClInclude Include="EditorEngine\BrowseEditor\Preview\AssetPreviewEditor.h" />
+        <ClInclude Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewData.h" />
+        <ClInclude Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewRenderer.h" />
+        <ClInclude Include="EditorEngine\BrowseEditor\Preview\TextureAssetPreview.h" />
         <ClInclude Include="EditorEngine\BrowseEditor\Core\AssetEditorCommon.h" />
         <ClInclude Include="EditorEngine\BrowseEditor\Core\AssetFileDirectory.h" />
         <ClInclude Include="EditorEngine\BrowseEditor\Core\BrowseEditorType.h" />

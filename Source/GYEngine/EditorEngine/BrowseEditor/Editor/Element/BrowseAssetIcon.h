@@ -1,5 +1,6 @@
 #pragma once
 #include "../../../../Engine/EngineMinimal.h"
+#include "Core/ImportedAsset.h"
 
 class FObjectAssetMenuEditor;
 class FBrowseAssetIcon
@@ -8,7 +9,8 @@ public:
 	FBrowseAssetIcon();
 
 public:
-	virtual void Draw(const char* AssetName, const char* AssetFileName, FObjectAssetMenuEditor& AssetMenu);
+	virtual void Draw(const char* AssetName, const char* AssetFileName, ImportedAsset::EType AssetType,
+		FObjectAssetMenuEditor& AssetMenu);
 
 public:
 	void SetIconPosition(const fvector_2d& InNewPosition) { IconPosition = InNewPosition; }

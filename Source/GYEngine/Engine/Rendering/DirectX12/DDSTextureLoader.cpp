@@ -20,6 +20,8 @@
 
 #include <assert.h>
 #include <algorithm>
+#include <array>
+#include <cstring>
 #include <memory>
 #include <wrl.h>
 
@@ -940,6 +942,10 @@ static HRESULT FillInitData12(_In_ size_t width,
 				&RowBytes,
 				nullptr
 				);
+			if (!d || !NumBytes || NumBytes > static_cast<size_t>(pEndBits - pSrcBits) / d)
+			{
+				return HRESULT_FROM_WIN32(ERROR_HANDLE_EOF);
+			}
 
 			if ((mipCount <= 1) || !maxsize || (w <= maxsize && h <= maxsize && d <= maxsize))
 			{
@@ -953,19 +959,14 @@ static HRESULT FillInitData12(_In_ size_t width,
 				assert(index < mipCount * arraySize);
 				_Analysis_assume_(index < mipCount * arraySize);
 				initData[index]./*pSysMem*/pData = (const void*)pSrcBits;
-				initData[index]./*SysMemPitch*/RowPitch = static_cast<UINT>(RowBytes);
-				initData[index]./*SysMemSlicePitch*/SlicePitch = static_cast<UINT>(NumBytes);
+				initData[index].RowPitch = static_cast<LONG_PTR>(RowBytes);
+				initData[index].SlicePitch = static_cast<LONG_PTR>(NumBytes);
 				++index;
 			}
 			else if (!j)
 			{
 				// Count number of skipped mipmaps (first item only)
 				++skipMip;
-			}
-
-			if (pSrcBits + (NumBytes*d) > pEndBits)
-			{
-				return HRESULT_FROM_WIN32(ERROR_HANDLE_EOF);
 			}
 
 			pSrcBits += NumBytes * d;
@@ -1674,19 +1675,20 @@ static HRESULT CreateTextureFromDDS( _In_ ID3D11Device* d3dDevice,
     return hr;
 }
 
-static HRESULT CreateTextureFromDDS12(
-	_In_ ID3D12Device* device,
-	_In_opt_ ID3D12GraphicsCommandList* cmdList,
-	_In_ const DDS_HEADER* header,
-	_In_reads_bytes_(bitSize) const uint8_t* bitData,
-	_In_ size_t bitSize,
-	_In_ size_t maxsize,
-	_In_ bool forceSRGB,
-	ComPtr<ID3D12Resource>& texture,
-	ComPtr<ID3D12Resource>& textureUploadHeap)
+struct FDDSTextureMetadata12
 {
-	HRESULT hr = S_OK;
+	UINT Width;
+	UINT Height;
+	UINT Depth;
+	uint32_t Dimension;
+	UINT ArraySize;
+	DXGI_FORMAT Format;
+	size_t MipCount;
+	bool bIsCube;
+};
 
+static HRESULT ReadDDSMetadata12(const DDS_HEADER* header, FDDSTextureMetadata12& metadata)
+{
 	UINT width = header->width;
 	UINT height = header->height;
 	UINT depth = header->depth;
@@ -1733,6 +1735,8 @@ static HRESULT CreateTextureFromDDS12(
 		case D3D11_RESOURCE_DIMENSION_TEXTURE2D:
 			if (d3d10ext->miscFlag & D3D11_RESOURCE_MISC_TEXTURECUBE)
 			{
+				if (arraySize > D3D12_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION / 6)
+					return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
 				arraySize *= 6;
 				isCubeMap = true;
 			}
@@ -1792,9 +1796,18 @@ static HRESULT CreateTextureFromDDS12(
 	}
 
 	// Bound sizes (for security purposes we don't trust DDS file metadata larger than the D3D 11.x hardware requirements)
-	if (mipCount > D3D12_REQ_MIP_LEVELS)
+	if (!width || !height || !depth || mipCount > D3D12_REQ_MIP_LEVELS)
 	{
 		return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+	}
+	size_t fullMipCount = 1;
+	for (UINT size = (std::max)(width, (std::max)(height, depth)); size > 1; size >>= 1)
+	{
+		++fullMipCount;
+	}
+	if (mipCount > fullMipCount)
+	{
+		return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
 	}
 
 	switch (resDim)
@@ -1811,7 +1824,7 @@ static HRESULT CreateTextureFromDDS12(
 		if (isCubeMap)
 		{
 			// This is the right bound because we set arraySize to (NumCubes*6) above
-			if ((arraySize > D3D12_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION) ||
+			if ((width != height) || (arraySize > D3D12_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION) ||
 				(width > D3D12_REQ_TEXTURECUBE_DIMENSION) ||
 				(height > D3D12_REQ_TEXTURECUBE_DIMENSION))
 			{
@@ -1840,9 +1853,30 @@ static HRESULT CreateTextureFromDDS12(
 		return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
 	}
 
+	metadata = { width, height, depth, resDim, arraySize, format, mipCount, isCubeMap };
+	return S_OK;
+}
+
+static HRESULT CreateTextureFromDDS12(
+	_In_ ID3D12Device* device,
+	_In_ ID3D12GraphicsCommandList* cmdList,
+	_In_ const DDS_HEADER* header,
+	_In_reads_bytes_(bitSize) const uint8_t* bitData,
+	_In_ size_t bitSize,
+	_In_ size_t maxsize,
+	ComPtr<ID3D12Resource>& texture,
+	ComPtr<ID3D12Resource>& textureUploadHeap)
+{
+	FDDSTextureMetadata12 metadata{};
+	HRESULT hr = ReadDDSMetadata12(header, metadata);
+	if (FAILED(hr))
+	{
+		return hr;
+	}
+
 	// Create the texture
 	std::unique_ptr<D3D12_SUBRESOURCE_DATA[]> initData(
-		new (std::nothrow) D3D12_SUBRESOURCE_DATA[mipCount * arraySize]
+		new (std::nothrow) D3D12_SUBRESOURCE_DATA[metadata.MipCount * metadata.ArraySize]
 		);
 
 	if (!initData)
@@ -1856,7 +1890,8 @@ static HRESULT CreateTextureFromDDS12(
 	size_t tdepth = 0;
 
 	hr = FillInitData12(
-		width, height, depth, mipCount, arraySize, format, maxsize, bitSize, bitData,
+		metadata.Width, metadata.Height, metadata.Depth, metadata.MipCount, metadata.ArraySize,
+		metadata.Format, maxsize, bitSize, bitData,
 		twidth, theight, tdepth, skipMip, initData.get()
 		);
 
@@ -1864,12 +1899,12 @@ static HRESULT CreateTextureFromDDS12(
 	{
 		hr = CreateD3DResources12(
 			device, cmdList,
-			resDim, twidth, theight, tdepth,
-			mipCount - skipMip,
-			arraySize,
-			format,
+			metadata.Dimension, twidth, theight, tdepth,
+			metadata.MipCount - skipMip,
+			metadata.ArraySize,
+			metadata.Format,
 			false, // forceSRGB
-			isCubeMap,
+			metadata.bIsCube,
 			initData.get(),
 			texture, 
 			textureUploadHeap);
@@ -1922,6 +1957,112 @@ HRESULT DirectX::CreateDDSTextureFromMemory( ID3D11Device* d3dDevice,
                                          texture, textureView, alphaMode );
 }
 
+static const DDS_HEADER* ReadDDSHeaderFromMemory12(const uint8_t* data, size_t size, size_t& bitOffset)
+{
+	if (!data || size < sizeof(uint32_t) + sizeof(DDS_HEADER))
+	{
+		return nullptr;
+	}
+
+	uint32_t magic;
+	std::memcpy(&magic, data, sizeof(magic));
+	if (magic != DDS_MAGIC)
+	{
+		return nullptr;
+	}
+
+	const auto* header = reinterpret_cast<const DDS_HEADER*>(data + sizeof(uint32_t));
+	if (header->size != sizeof(DDS_HEADER) ||
+		header->ddspf.size != sizeof(DDS_PIXELFORMAT))
+	{
+		return nullptr;
+	}
+	const bool hasDX10Header = (header->ddspf.flags & DDS_FOURCC) &&
+		header->ddspf.fourCC == MAKEFOURCC('D', 'X', '1', '0');
+	bitOffset = sizeof(uint32_t) + sizeof(DDS_HEADER) + (hasDX10Header ? sizeof(DDS_HEADER_DXT10) : 0);
+	return size > bitOffset ? header : nullptr;
+}
+
+static bool IsImportedDDSSamplingFormat(DXGI_FORMAT format)
+{
+	// Imported DDS assets use the existing float-sampled, single-plane material SRVs.
+	switch (format)
+	{
+	case DXGI_FORMAT_R32G32B32A32_FLOAT:
+	case DXGI_FORMAT_R32G32B32_FLOAT:
+	case DXGI_FORMAT_R32G32_FLOAT:
+	case DXGI_FORMAT_R32_FLOAT:
+	case DXGI_FORMAT_R16G16B16A16_FLOAT:
+	case DXGI_FORMAT_R16G16B16A16_UNORM:
+	case DXGI_FORMAT_R16G16B16A16_SNORM:
+	case DXGI_FORMAT_R16G16_FLOAT:
+	case DXGI_FORMAT_R16G16_UNORM:
+	case DXGI_FORMAT_R16G16_SNORM:
+	case DXGI_FORMAT_R16_FLOAT:
+	case DXGI_FORMAT_R16_UNORM:
+	case DXGI_FORMAT_R16_SNORM:
+	case DXGI_FORMAT_R10G10B10A2_UNORM:
+	case DXGI_FORMAT_R11G11B10_FLOAT:
+	case DXGI_FORMAT_R9G9B9E5_SHAREDEXP:
+	case DXGI_FORMAT_R8G8B8A8_UNORM:
+	case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+	case DXGI_FORMAT_R8G8B8A8_SNORM:
+	case DXGI_FORMAT_R8G8_UNORM:
+	case DXGI_FORMAT_R8G8_SNORM:
+	case DXGI_FORMAT_R8_UNORM:
+	case DXGI_FORMAT_R8_SNORM:
+	case DXGI_FORMAT_A8_UNORM:
+	case DXGI_FORMAT_B8G8R8A8_UNORM:
+	case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+	case DXGI_FORMAT_B8G8R8X8_UNORM:
+	case DXGI_FORMAT_B8G8R8X8_UNORM_SRGB:
+	case DXGI_FORMAT_B5G6R5_UNORM:
+	case DXGI_FORMAT_B5G5R5A1_UNORM:
+	case DXGI_FORMAT_B4G4R4A4_UNORM:
+	case DXGI_FORMAT_BC1_UNORM:
+	case DXGI_FORMAT_BC1_UNORM_SRGB:
+	case DXGI_FORMAT_BC2_UNORM:
+	case DXGI_FORMAT_BC2_UNORM_SRGB:
+	case DXGI_FORMAT_BC3_UNORM:
+	case DXGI_FORMAT_BC3_UNORM_SRGB:
+	case DXGI_FORMAT_BC4_UNORM:
+	case DXGI_FORMAT_BC4_SNORM:
+	case DXGI_FORMAT_BC5_UNORM:
+	case DXGI_FORMAT_BC5_SNORM:
+	case DXGI_FORMAT_BC6H_UF16:
+	case DXGI_FORMAT_BC6H_SF16:
+	case DXGI_FORMAT_BC7_UNORM:
+	case DXGI_FORMAT_BC7_UNORM_SRGB:
+		return true;
+	default:
+		return false;
+	}
+}
+
+bool DirectX::ValidateDDSTextureData(const uint8_t* data, size_t size, bool& bIsCube)
+{
+	bIsCube = false;
+	size_t bitOffset = 0;
+	const auto* header = ReadDDSHeaderFromMemory12(data, size, bitOffset);
+	FDDSTextureMetadata12 metadata{};
+	if (!header || FAILED(ReadDDSMetadata12(header, metadata)) ||
+		metadata.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
+		metadata.ArraySize != (metadata.bIsCube ? 6 : 1) || !IsImportedDDSSamplingFormat(metadata.Format))
+	{
+		return false;
+	}
+	std::array<D3D12_SUBRESOURCE_DATA, D3D12_REQ_MIP_LEVELS * 6> subresources{};
+	size_t width = 0, height = 0, depth = 0, skipMip = 0;
+	if (FAILED(FillInitData12(metadata.Width, metadata.Height, metadata.Depth, metadata.MipCount,
+		metadata.ArraySize, metadata.Format, 0, size - bitOffset, data + bitOffset,
+		width, height, depth, skipMip, subresources.data())))
+	{
+		return false;
+	}
+	bIsCube = metadata.bIsCube;
+	return true;
+}
+
 _Use_decl_annotations_
 HRESULT DirectX::CreateDDSTextureFromMemory12(
 	ID3D12Device* device,
@@ -1936,44 +2077,13 @@ HRESULT DirectX::CreateDDSTextureFromMemory12(
 {
 	if (alphaMode)
 		(*alphaMode) = DDS_ALPHA_MODE_UNKNOWN;
-
-	if (!device || !cmdList || !ddsData || !ddsDataSize)
-	{
+	if (!device || !cmdList)
 		return E_INVALIDARG;
-	}
 
-	uint32_t dwMagicNumber = *(const uint32_t*)(ddsData);
-	if (dwMagicNumber != DDS_MAGIC)
-	{
-		return E_FAIL;
-	}
-
-	auto header = reinterpret_cast<const DDS_HEADER*>(ddsData + sizeof(uint32_t));
-
-	// Verify header to validate DDS file
-	if (header->size != sizeof(DDS_HEADER) ||
-		header->ddspf.size != sizeof(DDS_PIXELFORMAT))
-	{
-		return E_FAIL;
-	}
-
-	// Check for DX10 extension
-	bool bDXT10Header = false;
-	if ((header->ddspf.flags & DDS_FOURCC) &&
-		(MAKEFOURCC('D', 'X', '1', '0') == header->ddspf.fourCC))
-	{
-		// Must be long enough for both headers and magic value
-		if (ddsDataSize < (sizeof(DDS_HEADER) + sizeof(uint32_t) + sizeof(DDS_HEADER_DXT10)))
-		{
-			return E_FAIL;
-		}
-
-		bDXT10Header = true;
-	}
-
-	ptrdiff_t offset = sizeof(uint32_t)
-		+ sizeof(DDS_HEADER)
-		+ (bDXT10Header ? sizeof(DDS_HEADER_DXT10) : 0);
+	size_t offset = 0;
+	const auto* header = ReadDDSHeaderFromMemory12(ddsData, ddsDataSize, offset);
+	if (!header)
+		return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
 
 	HRESULT hr = CreateTextureFromDDS12(
 		device,
@@ -1982,7 +2092,6 @@ HRESULT DirectX::CreateDDSTextureFromMemory12(
 		ddsData + offset,
 		ddsDataSize - offset,
 		maxsize,
-		false,
 		texture,
 		textureUploadHeap
 		);
@@ -2160,7 +2269,7 @@ HRESULT DirectX::CreateDDSTextureFromFile12(_In_ ID3D12Device* device,
 		*alphaMode = DDS_ALPHA_MODE_UNKNOWN;
 	}
 
-	if (!device || !szFileName)
+	if (!device || !cmdList || !szFileName)
 	{
 		return E_INVALIDARG;
 	}
@@ -2177,7 +2286,7 @@ HRESULT DirectX::CreateDDSTextureFromFile12(_In_ ID3D12Device* device,
 	}
 
 	hr = CreateTextureFromDDS12(device, cmdList, header,
-		bitData, bitSize, maxsize, false, texture, textureUploadHeap);
+		bitData, bitSize, maxsize, texture, textureUploadHeap);
 
 	if (SUCCEEDED(hr))
 	{

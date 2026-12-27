@@ -43,7 +43,7 @@ void FBrowseEditor::DrawEditor(float DeltaTime)
 		if (ImGui::BeginChild("Asset Editor", ImVec2(0, -ImGui::GetFrameHeightWithSpacing())))
 		{
 			ImGui::Separator();
-			AssetMenuEditor->DrawCreateButton();
+			AssetMenuEditor->DrawToolbar();
 			AssetEditor->DrawEditor(DeltaTime);
 			AssetMenuEditor->DrawEditor(DeltaTime);
 		}

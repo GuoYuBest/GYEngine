@@ -1,4 +1,5 @@
 #include "AssetFileDirectory.h"
+#include "Core/AssetPackage.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -52,17 +53,18 @@ namespace
 					Directory->Directorys.push_back(std::move(Child));
 				}
 			}
-			else if (_wcsicmp(Path.extension().c_str(), L".rz") == 0)
+			else if (_wcsicmp(Path.extension().c_str(), CAssetPackage::FileExtension) == 0)
 			{
 				std::string AssetPath;
 				if (TryGetNativePath(Path, AssetPath))
 				{
-					Directory->AssetPaths.push_back(std::move(AssetPath));
+					Directory->Assets.push_back({ std::move(AssetPath), ImportedAsset::GetType(Path) });
 				}
 			}
 		}
 
-		std::sort(Directory->AssetPaths.begin(), Directory->AssetPaths.end());
+		std::sort(Directory->Assets.begin(), Directory->Assets.end(),
+			[](const auto& Left, const auto& Right) { return Left.Path < Right.Path; });
 		std::sort(Directory->Directorys.begin(), Directory->Directorys.end(),
 			[](const auto& Left, const auto& Right)
 			{

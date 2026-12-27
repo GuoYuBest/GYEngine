@@ -13,12 +13,16 @@
 #include "../../../../../Component/Light/Core/LightComponent.h"
 #include "../../../RenderingTextureResourcesUpdate.h"
 #include "../RenderLayer/RenderLayerManage.h"
+#include "Core/AssetPackage.h"
+#include "Core/ImportedAsset.h"
 #include <algorithm>
 #include <cmath>
 #include <iterator>
 #include "../../../../../Component/Sky/SkyConstantBuffer.h"
 #include "../../../../../Component/Mesh/SkinnedMeshComponent.h"
 #include "../../../../../Mesh/Core/SkinnedTransformation.h"
+#include "../../../../../Actor/Sky/Sky.h"
+#include "../../../../../Core/World.h"
 
 UINT MeshObjectCount = 0;
 
@@ -387,53 +391,57 @@ bool FGeometryMap::FindMeshRenderingDataByHash(const size_t& InHash, std::shared
 
 void FGeometryMap::LoadTexture()
 {
-	def_c_paths_v2 Paths;
-	init_def_c_paths_v2(&Paths);
-
-	std::string ContentPath = 
-		FEnginePathHelper::ResolveAbsolutePath(
-		FEnginePathHelper::GetEngineContentPath());
-
-	Engine_Log("Load texture root path: [%s]", ContentPath.c_str());
-
-	find_files_v2(ContentPath.c_str(), &Paths, true, true);
-
-	Engine_Log("Load texture num: [%i]", Paths.index);
-
-	int offset = 0;
-	for (int i = 0; i < Paths.num; i++)
+	namespace fs = std::filesystem;
+	const fs::path ContentPath(FEnginePathHelper::GetEngineContentPath());
+	std::error_code Error;
+	for (fs::recursive_directory_iterator File(ContentPath, fs::directory_options::skip_permission_denied, Error), End;
+		!Error && File != End; File.increment(Error))
 	{
-		char* TmpPath = get_def_c_paths_by_offset(&Paths, offset);
-		offset += get_def_c_offset(TmpPath);
-
-		//......./filename_cubemap.
-		if (find_string(TmpPath, ".dds", 0) != -1)
+		const fs::path& Path = File->path();
+		const DWORD Attributes = GetFileAttributesW(Path.c_str());
+		if (Attributes == INVALID_FILE_ATTRIBUTES || (Attributes & FILE_ATTRIBUTE_REPARSE_POINT))
 		{
-#ifdef _WIN64
-#else
-			//单位化路径
-			normalization_path(TmpPath);
-#endif 
-			wchar_t TexturePath[1024] = { 0 };
-			char_to_wchar_t(TexturePath, 1024, TmpPath);
-
-			if (wfind_string(TexturePath, L"_CubeMap.") != -1 ||
-				wfind_string(TexturePath, L"_cubemap.") != -1)
-			{
-				//CubeMap
-				RenderingCubeMapResources->LoadTextureResources(TexturePath);
-			}
-			else
-			{
-				//Texture2D
-				RenderingTexture2DResources->LoadTextureResources(TexturePath);
-			}
+			File.disable_recursion_pending();
+			continue;
+		}
+		if (Attributes & FILE_ATTRIBUTE_DIRECTORY)
+		{
+			continue;
 		}
 
-		Engine_Log("texture fullname: [%s]", TmpPath);
+		const auto Extension = Path.extension();
+		if (_wcsicmp(Extension.c_str(), L".dds") == 0)
+		{
+			const std::wstring Name = Path.stem().native();
+			const std::wstring Suffix = L"_cubemap";
+			const bool bIsCube = Name.size() >= Suffix.size() &&
+				_wcsicmp(Name.c_str() + Name.size() - Suffix.size(), Suffix.c_str()) == 0;
+			auto& Registry = bIsCube ? RenderingCubeMapResources : RenderingTexture2DResources;
+			Registry->LoadTextureResources(Path.generic_wstring());
+		}
+		else if (_wcsicmp(Extension.c_str(), CAssetPackage::FileExtension) == 0 &&
+			ImportedAsset::GetType(Path) == ImportedAsset::EType::Dds)
+		{
+			std::vector<uint8_t> Payload;
+			bool bIsCube = false;
+			if (!ImportedAsset::Read(Path, ImportedAsset::EType::Dds, Payload) ||
+				!DirectX::ValidateDDSTextureData(Payload.data(), Payload.size(), bIsCube))
+			{
+				Engine_Log_Warning("Invalid DDS asset: %ls", Path.c_str());
+				continue;
+			}
+			auto& Registry = bIsCube ? RenderingCubeMapResources : RenderingTexture2DResources;
+			const auto RelativePath = Path.lexically_relative(ContentPath).generic_wstring();
+			if (!Registry->LoadImportedTexture(Path.generic_wstring(), RelativePath, Payload))
+			{
+				Engine_Log_Warning("Could not load DDS asset: %ls", Path.c_str());
+			}
+		}
 	}
-
-	destroy_def_c_paths_v2(&Paths);
+	if (Error)
+	{
+		Engine_Log_Warning("Could not scan textures under: %ls", ContentPath.c_str());
+	}
 }
 
 void FGeometryMap::Build()
@@ -459,6 +467,9 @@ void FGeometryMap::BuildDescriptorHeap()
 		1 + //深度
 		1 + //Noise图
 		1 + //SSAO
+#if EDITOR_ENGINE
+		1 + // Asset preview SRV, reserved at the end of the heap.
+#endif
 		1); //双边模糊
 }
 
@@ -605,16 +616,7 @@ bool FGeometryMap::IsStartUPFog()
 
 std::unique_ptr<FRenderingTexture>* FGeometryMap::FindRenderingTexture(const std::string& InKey)
 {
-	if (auto RenderingTexture2DPtr = RenderingTexture2DResources->FindRenderingTexture(InKey))
-	{
-		return RenderingTexture2DPtr;
-	}
-	else if (auto RenderingCubeMapPtr = RenderingCubeMapResources->FindRenderingTexture(InKey))
-	{
-		return RenderingCubeMapPtr;
-	}
-
-	return nullptr;
+	return RenderingTexture2DResources->FindRenderingTexture(InKey);
 }
 
 void FGeometryMap::DrawShadow(float DeltaTime)
@@ -665,7 +667,32 @@ void FGeometryMap::DrawCubeMapTexture(float DeltaTime)
 	UINT DescriptorOffset = GetDescriptorHandleIncrementSizeByCBV_SRV_UAV();
 
 	auto DesHandle = CD3DX12_GPU_DESCRIPTOR_HANDLE(GetHeap()->GetGPUDescriptorHandleForHeapStart());
-	DesHandle.Offset(GetDrawTexture2DResourcesNumber(), DescriptorOffset);
+	UINT CubeIndex = 0;
+	if (RenderingCubeMapResources->Size() > 1)
+	{
+		// Sky and environment lighting share one cube descriptor, selected by the sky material.
+		if (auto* DefaultCube = RenderingCubeMapResources->FindRenderingTexture("x1_CubeMap"))
+		{
+			CubeIndex = (*DefaultCube)->RenderingTextureID;
+		}
+		if (auto* World = GetWorld())
+		{
+			for (auto* Actor : World->GetActors())
+			{
+				auto* Sky = dynamic_cast<GSky*>(Actor);
+				auto* Materials = Sky ? Sky->GetMaterials() : nullptr;
+				if (Materials && !Materials->empty() && Materials->front())
+				{
+					if (auto* Cube = RenderingCubeMapResources->FindRenderingTexture(Materials->front()->GetBaseColorIndexKey()))
+					{
+						CubeIndex = (*Cube)->RenderingTextureID;
+						break;
+					}
+				}
+			}
+		}
+	}
+	DesHandle.Offset(GetDrawTexture2DResourcesNumber() + CubeIndex, DescriptorOffset);
 
 	GetGraphicsCommandList()->SetGraphicsRootDescriptorTable(Signature_CubeMapTexture, DesHandle);
 }

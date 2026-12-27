@@ -8,6 +8,8 @@ class GYASSETHANDLE_API CAssetPackage :public CCoreMinimalObject
 	typedef CCoreMinimalObject Super;
 
 public:
+	static constexpr wchar_t FileExtension[] = L".gy";
+
 	CAssetPackage();
 	CAssetPackage(int);
 

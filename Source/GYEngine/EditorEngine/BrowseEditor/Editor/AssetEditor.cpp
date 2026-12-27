@@ -26,9 +26,9 @@ void FAssetEditor::DrawEditor(float DeltaTime)
 		const float IconStride = 76.f;
 		const int Columns = (std::max)(1, static_cast<int>(Geometry.CanvasSize.x / IconStride));
 		size_t VisibleCount = 0;
-		for (const auto& AssetPath : SelectAssetPath->AssetPaths)
+		for (const FBrowserAssetEntry& Asset : SelectAssetPath->Assets)
 		{
-			const auto AssetName = std::filesystem::path(AssetPath).filename().u8string();
+			const auto AssetName = std::filesystem::path(Asset.Path).filename().u8string();
 			if (!Filter.PassFilter(AssetName.c_str()))
 			{
 				continue;
@@ -40,7 +40,7 @@ void FAssetEditor::DrawEditor(float DeltaTime)
 			}
 
 			Icons.emplace_back();
-			Icons.back().Draw(AssetName.c_str(), AssetPath.c_str(), AssetMenu);
+			Icons.back().Draw(AssetName.c_str(), Asset.Path.c_str(), Asset.Type, AssetMenu);
 			++VisibleCount;
 		}
 

@@ -3,8 +3,11 @@
 #include "CoreObject/ClassObject.h"
 #include "../../Core/AssetEditorCommon.h"
 #include "../../../Core/EditorCommon.h"
+#include "../../../../Engine/Interface/DirectXDeviceInterfece.h"
 #include "Core/AssetAssistLibrary.h"
+#include "Core/ImportedAsset.h"
 
+#include <commdlg.h>
 #include <filesystem>
 
 void FAssetMenuEditor::RequestCreateDialog()
@@ -20,14 +23,62 @@ void FAssetMenuEditor::RequestCreateDialog()
 	}
 }
 
-void FAssetMenuEditor::DrawCreateButton()
+void FAssetMenuEditor::ImportAsset()
+{
+	const auto SelectedFolder = CurrentSelectAssetPath.lock();
+	if (!SelectedFolder)
+	{
+		return;
+	}
+
+	const std::filesystem::path Directory(SelectedFolder->FileDirectory);
+	std::wstring SourcePath(32768, L'\0');
+	OPENFILENAMEW Dialog = {};
+	Dialog.lStructSize = sizeof(Dialog);
+	Dialog.hwndOwner = IDirectXDeviceInterfece_Struct().GetMainWindowHandle();
+	Dialog.lpstrFilter = L"Supported assets (*.obj;*.dds;*.fbx)\0*.obj;*.dds;*.fbx\0";
+	Dialog.lpstrFile = SourcePath.data();
+	Dialog.nMaxFile = static_cast<DWORD>(SourcePath.size());
+	Dialog.lpstrTitle = L"Import Asset";
+	Dialog.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+	if (!GetOpenFileNameW(&Dialog))
+	{
+		if (CommDlgExtendedError() != 0)
+		{
+			ImportStatus = "Could not open the file picker.";
+		}
+		return;
+	}
+
+	std::filesystem::path ImportedPath;
+	std::string Error;
+	if (!ImportedAsset::Import(SourcePath.c_str(), Directory, ValidateImportedAsset, ImportedPath, Error))
+	{
+		ImportStatus = std::move(Error);
+		return;
+	}
+
+	ImportStatus = "Imported " + ImportedPath.filename().u8string();
+}
+
+void FAssetMenuEditor::DrawToolbar()
 {
 	ImGui::BeginDisabled(CurrentSelectAssetPath.expired());
 	if (ImGui::Button("New Blueprint"))
 	{
 		RequestCreateDialog();
 	}
+	ImGui::SameLine();
+	if (ImGui::Button("Import Asset..."))
+	{
+		ImportAsset();
+	}
 	ImGui::EndDisabled();
+
+	if (!ImportStatus.empty())
+	{
+		ImGui::TextWrapped("%s", ImportStatus.c_str());
+	}
 }
 
 void FAssetMenuEditor::DrawEditor(float DeltaTime)
@@ -37,6 +88,10 @@ void FAssetMenuEditor::DrawEditor(float DeltaTime)
 		if (ImGui::MenuItem("New Blueprint", nullptr, false, !CurrentSelectAssetPath.expired()))
 		{
 			RequestCreateDialog();
+		}
+		if (ImGui::MenuItem("Import Asset...", nullptr, false, !CurrentSelectAssetPath.expired()))
+		{
+			ImportAsset();
 		}
 		ImGui::EndPopup();
 	}

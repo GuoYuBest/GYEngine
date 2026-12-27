@@ -1,15 +1,29 @@
 #include "ObjectAssetMenuEditor.h"
 #include "../../../Core/EditorCommon.h"
+#include "../../../../Engine/Debug/Log/SimpleLog.h"
 #include "Core/AssetAssistLibrary.h"
 
 #include <algorithm>
 #include <filesystem>
+#include <shellapi.h>
 
-void FObjectAssetMenuEditor::DrawAssetActions(const char* AssetPath)
+void FObjectAssetMenuEditor::DrawAssetActions(const char* AssetPath, bool bBlueprint)
 {
 	if (ImGui::BeginPopupContextItem())
 	{
-		if (ImGui::MenuItem("Delete Asset"))
+		if (ImGui::MenuItem("Open Containing Folder"))
+		{
+			auto FolderPath = std::filesystem::path(AssetPath).parent_path();
+			FolderPath.make_preferred();
+			const auto Result = reinterpret_cast<INT_PTR>(
+				ShellExecuteW(nullptr, L"explore", FolderPath.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+			if (Result <= 32)
+			{
+				Engine_Log_Error("Could not open containing folder: %s (ShellExecute error %d).",
+					FolderPath.u8string().c_str(), static_cast<int>(Result));
+			}
+		}
+		if (bBlueprint && ImGui::MenuItem("Delete Asset"))
 		{
 			PendingAssetPath = AssetPath;
 			OperationError.clear();

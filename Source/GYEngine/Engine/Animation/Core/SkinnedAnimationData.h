@@ -18,6 +18,9 @@ public:
 public:
 	bool ProcessAnimation(const std::string& InSequenceName, float InAnimationTime,CSkeleton* InSkeleton, std::vector<XMFLOAT4X4>& OutUnhandledBoneTransforms);
 	void ProcessBoneTransforms(const std::vector<XMFLOAT4X4> &UnhandledBoneTransforms,std::vector<XMFLOAT4X4>& OutBoneTransforms);
+	static void ProcessBoneTransforms(const std::vector<XMFLOAT4X4>& InLocalTransforms,
+		const std::vector<int>& InHierarchy, const std::vector<size_t>& InEvaluationOrder,
+		std::vector<XMFLOAT4X4>& OutBoneTransforms);
 	void ProcessBoneTransforms(const std::vector<XMFLOAT4X4>& InBoneTransforms,FSkinnedTransformation& OutSkinnedTransformation);
 public:
 	std::string CurrentAnimationSequence;

@@ -1,4 +1,5 @@
 #include "AssetPackage.h"
+#include "ImportedAsset.h"
 #include "CodeReflection/ClassManage.h"
 #include "CoreObject/ClassObject.h"
 #include "Archive/Archive.h"
@@ -69,7 +70,7 @@ std::wstring CAssetPackage::GetPackagePath() const
 	{
 		return {};
 	}
-	return (Directory / (AssetName + ".rz")).native();
+	return (Directory / (Name.native() + FileExtension)).native();
 }
 
 bool CAssetPackage::Save()
@@ -82,7 +83,9 @@ bool CAssetPackage::Save()
 	}
 
 	const DWORD Attributes = GetFileAttributesW(TargetPath.c_str());
-	if (Attributes != INVALID_FILE_ATTRIBUTES && (Attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
+	if (Attributes != INVALID_FILE_ATTRIBUTES &&
+		((Attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
+			ImportedAsset::GetType(TargetPath) != ImportedAsset::EType::NotImported))
 	{
 		return false;
 	}

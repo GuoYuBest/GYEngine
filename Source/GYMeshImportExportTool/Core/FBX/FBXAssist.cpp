@@ -1,7 +1,9 @@
 #include "ThirdPartyLibrary/FBX/include/fbxsdk.h"
 #include "FBXAssist.h"
 #include <algorithm>
+#include <cstring>
 #include <limits>
+#include <memory>
 #include <set>
 
 #pragma comment(lib, "libfbxsdk.lib")
@@ -9,12 +11,12 @@
 #pragma comment(lib, "libfbxsdk-mt.lib")
 
 //FBX基础API
-void InitializeSdkObjects(class FbxManager*& InManager, FbxScene*& InScene);
+void InitializeSdkObjects(class FbxManager*& InManager, FbxScene*& InScene, bool bLoadPlugins = true);
 bool LoadScene(FbxManager* InManager, FbxDocument* InScene, const char* InFilename);
 void DestroySdkObjects(FbxManager* InManager);
 
 //和模型相关
-void RecursiveLoadMesh(FbxNode* InNode, FIERenderData& OutData, const FIEParam& InParam);
+bool RecursiveLoadMesh(FbxNode* InNode, FIERenderData& OutData, const FIEParam& InParam);
 bool GetMesh(FbxNode* InNode, FIEModel& InModel, const FIEParam& InParam);
 
 //材质相关
@@ -52,15 +54,26 @@ namespace IEAssist
 	}
 }
 
-void InitializeSdkObjects(FbxManager*& InManager, FbxScene*& InScene)
+void InitializeSdkObjects(FbxManager*& InManager, FbxScene*& InScene, bool bLoadPlugins)
 {
 	InManager = FbxManager::Create();
+	if (!InManager)
+	{
+		return;
+	}
 
 	FbxIOSettings* FBXIO = FbxIOSettings::Create(InManager, IOSROOT);
+	if (!FBXIO)
+	{
+		return;
+	}
 	InManager->SetIOSettings(FBXIO);
 
-	FbxString FBXPath = FbxGetApplicationDirectory();
-	InManager->LoadPluginsDirectory(FBXPath);
+	if (bLoadPlugins)
+	{
+		FbxString FBXPath = FbxGetApplicationDirectory();
+		InManager->LoadPluginsDirectory(FBXPath);
+	}
 
 	InScene = FbxScene::Create(InManager, "OK My");
 }
@@ -74,6 +87,10 @@ bool LoadScene(FbxManager* InManager, FbxDocument* InScene, const char* InFilena
 		SDKVersion.Revision);
 
 	FbxImporter* FBXImporterPtr = FbxImporter::Create(InManager, "");
+	if (!FBXImporterPtr)
+	{
+		return false;
+	}
 
 	bool bReturn = FBXImporterPtr->Initialize(
 		InFilename,
@@ -313,7 +330,7 @@ bool GetMesh(FbxNode* InNode, FIEModel& InModel, const FIEParam& InParam)
 	}
 
 	const int TriangleCount = NodeMesh->GetPolygonCount();
-	if (!NodeMesh->IsTriangleMesh() || TriangleCount == 0 ||
+	if (!NodeMesh->IsTriangleMesh() || TriangleCount <= 0 ||
 		TriangleCount > (static_cast<int>((std::numeric_limits<uint16_t>::max)()) + 1) / 3)
 	{
 		return false;
@@ -324,7 +341,7 @@ bool GetMesh(FbxNode* InNode, FIEModel& InModel, const FIEParam& InParam)
 	if (!Corners || !NodeMesh->GetControlPoints() ||
 		std::any_of(Corners, Corners + TriangleCount * 3, [ControlPointCount](int Index)
 		{
-			return Index < 0 || Index >= ControlPointCount;
+			return Index < 0 || Index >= ControlPointCount || Index > (std::numeric_limits<uint16_t>::max)();
 		}))
 	{
 		return false;
@@ -348,8 +365,14 @@ bool GetMesh(FbxNode* InNode, FIEModel& InModel, const FIEParam& InParam)
 	return true;
 }
 
-void RecursiveLoadMesh(FbxNode* InNode, FIERenderData& OutData, const FIEParam& InParam)
+bool RecursiveLoadMesh(FbxNode* InNode, FIERenderData& OutData, const FIEParam& InParam)
 {
+	if (!InNode)
+	{
+		return false;
+	}
+
+	bool bComplete = true;
 	if (InNode->GetNodeAttribute() == NULL)
 	{
 		//NULL Node
@@ -364,6 +387,7 @@ void RecursiveLoadMesh(FbxNode* InNode, FIERenderData& OutData, const FIEParam& 
 			if (!GetMesh(InNode, OutData.ModelData.back(), InParam))
 			{
 				OutData.ModelData.pop_back();
+				bComplete = false;
 			}
 		}
 		else if (AttributeType == fbxsdk::FbxNodeAttribute::eSkeleton)
@@ -374,8 +398,9 @@ void RecursiveLoadMesh(FbxNode* InNode, FIERenderData& OutData, const FIEParam& 
 
 	for (int i = 0; i < InNode->GetChildCount(); i++)
 	{
-		RecursiveLoadMesh(InNode->GetChild(i), OutData, InParam);
+		bComplete = RecursiveLoadMesh(InNode->GetChild(i), OutData, InParam) && bComplete;
 	}
+	return bComplete;
 }
 
 void DestroySdkObjects(FbxManager* InManager)
@@ -408,10 +433,12 @@ void LinkMaterial(FbxGeometry *InGeometry ,std::map<int, FIEMaterial>& OutMap)
 
 		for (size_t i = 0; i < MaterialCount; i++)
 		{
-			OutMap.insert({i,FIEMaterial()});
-			FIEMaterial &InMap = OutMap[i];
-
 			FbxSurfaceMaterial *FBXMaterialInst = Node->GetMaterial(i);
+			if (!FBXMaterialInst)
+			{
+				continue;
+			}
+			FIEMaterial& InMap = OutMap[static_cast<int>(i)];
 
 			//材质名字
 			InMap.Name = FBXMaterialInst->GetName();
@@ -476,28 +503,29 @@ void LinkMaterial(FbxGeometry *InGeometry ,std::map<int, FIEMaterial>& OutMap)
 
 void MaterialMappings(FbxMesh* InFbxMesh, FIEMesh& OutMesh)
 {
-	int MaterialCount = 0;
-	FbxNode* Node = NULL;
-
-	if (InFbxMesh)
+	for (int Layer = 0; Layer < InFbxMesh->GetElementMaterialCount(); ++Layer)
 	{
-		Node = InFbxMesh->GetNode();
-		if (Node)
+		auto* Element = InFbxMesh->GetElementMaterial(Layer);
+		if (!Element)
 		{
-			MaterialCount = Node->GetMaterialCount();
+			continue;
 		}
-	}
-
-	for (size_t i = 0; i < InFbxMesh->GetElementMaterialCount(); i++)
-	{
-		if (FbxGeometryElementMaterial* FBXGElementMaterial = InFbxMesh->GetElementMaterial(i))
+		const auto& Indices = Element->GetIndexArray();
+		if (Element->GetMappingMode() == FbxLayerElement::eAllSame && Indices.GetCount() > 0)
 		{
-			int IndexArrayCount = FBXGElementMaterial->GetIndexArray().GetCount();
-			for (size_t j = 0; j < IndexArrayCount; j++)
+			const int Material = Indices.GetAt(0);
+			for (auto& Triangle : OutMesh.VertexData)
 			{
-				//材质ID
-				auto ValueIndex = FBXGElementMaterial->GetIndexArray().GetAt(j);
-				OutMesh.VertexData[j].MaterialID = ValueIndex;
+				Triangle.MaterialID = Material;
+			}
+		}
+		else if (Element->GetMappingMode() == FbxLayerElement::eByPolygon)
+		{
+			const int Count = (std::min)(Indices.GetCount(),
+				static_cast<int>(OutMesh.VertexData.size()));
+			for (int Face = 0; Face < Count; ++Face)
+			{
+				OutMesh.VertexData[Face].MaterialID = Indices.GetAt(Face);
 			}
 		}
 	}
@@ -754,6 +782,109 @@ void LinkMaterialTexture(FbxGeometry* InGeometry,std::map<int, FIEMaterial>& Out
 	}
 }
 
+namespace
+{
+	class FReadOnlyFbxStream final : public FbxStream
+	{
+	public:
+		FReadOnlyFbxStream(const uint8_t* Data, long Size, int ReaderId)
+			: Data(Data), Size(Size), ReaderId(ReaderId)
+		{
+		}
+
+		EState GetState() override { return bOpen ? eOpen : eClosed; }
+
+		bool Open(void*) override
+		{
+			Position = 0;
+			bError = false;
+			bOpen = true;
+			return true;
+		}
+
+		bool Close() override
+		{
+			Position = 0;
+			bOpen = false;
+			return true;
+		}
+
+		bool Flush() override { return true; }
+		int Write(const void*, int) override
+		{
+			bError = true;
+			return 0;
+		}
+
+		int Read(void* Destination, int Count) const override
+		{
+			if (!bOpen || Count < 0 || (!Destination && Count != 0))
+			{
+				bError = true;
+				return 0;
+			}
+
+			const int Available = (std::min)(Count, static_cast<int>(Size - Position));
+			if (Available > 0)
+			{
+				std::memcpy(Destination, Data + Position, Available);
+				Position += Available;
+			}
+			return Available;
+		}
+
+		int GetReaderID() const override { return ReaderId; }
+		int GetWriterID() const override { return -1; }
+
+		void Seek(const FbxInt64& Offset, const FbxFile::ESeekPos& Origin) override
+		{
+			FbxInt64 Base = 0;
+			switch (Origin)
+			{
+			case FbxFile::eBegin: break;
+			case FbxFile::eCurrent: Base = Position; break;
+			case FbxFile::eEnd: Base = Size; break;
+			default:
+				bError = true;
+				return;
+			}
+			if (!bOpen || Offset < -Base || Offset > Size - Base)
+			{
+				bError = true;
+				return;
+			}
+			Position = static_cast<long>(Base + Offset);
+		}
+
+		long GetPosition() const override { return Position; }
+		void SetPosition(long NewPosition) override { Seek(NewPosition, FbxFile::eBegin); }
+		int GetError() const override { return bError ? 1 : 0; }
+		void ClearError() override { bError = false; }
+
+	private:
+		const uint8_t* Data;
+		long Size;
+		int ReaderId;
+		mutable long Position = 0;
+		mutable bool bError = false;
+		bool bOpen = false;
+	};
+
+	bool ReadSceneMeshes(FbxScene* Scene, FIERenderData& OutData, const FIEParam& Param)
+	{
+		bool bComplete = true;
+		if (FbxNode* Node = Scene->GetRootNode())
+		{
+			for (int Index = 0; Index < Node->GetChildCount(); ++Index)
+			{
+				bComplete = RecursiveLoadMesh(Node->GetChild(Index), OutData, Param) && bComplete;
+			}
+		}
+		LoadAnimation(Scene, OutData);
+		return bComplete;
+	}
+}
+
 namespace FBXAssetImport
 {
 	void LoadMeshData(const char* InPath, FIERenderData& OutData, const FIEParam& InParam)
@@ -767,22 +898,56 @@ namespace FBXAssetImport
 
 		//读取FBX模型
 		FbxString FBXPath(InPath);
-		if (!LoadScene(SdkManager, Scene, FBXPath.Buffer()))
+		if (!Scene || !LoadScene(SdkManager, Scene, FBXPath.Buffer()))
 		{
 			DestroySdkObjects(SdkManager);
 			return;
 		}
 
-		// guoyu:先遍历节点构建模型和骨骼列表，再用姿势、层级与动画曲线填充模型数据。
-		if (FbxNode* Node = Scene->GetRootNode())
-		{
-			for (int i = 0; i < Node->GetChildCount(); i++)
-			{
-				RecursiveLoadMesh(Node->GetChild(i), OutData, InParam);
-			}
-		}
-		LoadAnimation(Scene, OutData);
-
+		ReadSceneMeshes(Scene, OutData, InParam);
 		DestroySdkObjects(SdkManager);
+	}
+
+	bool LoadMeshData(const uint8_t* Data, size_t Size, FIERenderData& OutData, const FIEParam& Param)
+	{
+		if (!Data || Size == 0 || Size > static_cast<size_t>((std::numeric_limits<long>::max)()))
+		{
+			return false;
+		}
+
+		FbxManager* Manager = nullptr;
+		FbxScene* Scene = nullptr;
+		InitializeSdkObjects(Manager, Scene, false);
+		const std::unique_ptr<FbxManager, decltype(&DestroySdkObjects)> ManagerOwner(Manager, DestroySdkObjects);
+		if (!Scene || !Manager->GetIOPluginRegistry())
+		{
+			return false;
+		}
+		const int ReaderId = Manager->GetIOPluginRegistry()->GetNativeReaderFormat();
+		if (ReaderId < 0)
+		{
+			return false;
+		}
+
+		FbxIOSettings* Settings = Manager->GetIOSettings();
+		// 导入包由内存读取，禁止 FBX SDK 将内嵌媒体提取到磁盘。
+		Settings->SetBoolProp(IMP_FBX_EXTRACT_EMBEDDED_DATA, false);
+		FReadOnlyFbxStream Stream(Data, static_cast<long>(Size), ReaderId);
+		const auto DestroyImporter = [](FbxImporter* Importer) { Importer->Destroy(); };
+		const std::unique_ptr<FbxImporter, decltype(DestroyImporter)> Importer(
+			FbxImporter::Create(Manager, ""), DestroyImporter);
+		if (!Importer || !Importer->Initialize(&Stream, nullptr, ReaderId, Settings) ||
+			!Importer->Import(Scene) || Stream.GetError())
+		{
+			return false;
+		}
+
+		FIERenderData ImportedData;
+		if (!ReadSceneMeshes(Scene, ImportedData, Param) || ImportedData.ModelData.empty())
+		{
+			return false;
+		}
+		OutData = std::move(ImportedData);
+		return true;
 	}
 }

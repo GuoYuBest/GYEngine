@@ -1,5 +1,7 @@
 #pragma once
 #include "MeshImportExportToolType.h"
+#include <cstddef>
+#include <cstdint>
 
 enum EIEMeshType
 {
@@ -12,6 +14,8 @@ enum EIEMeshType
 namespace AssetImport
 {
 	MESHIMPORTEXPORTTOOL_API void LoadMeshData(const char* InPath, EIEMeshType InType, FIERenderData& OutData, const FIEParam& InParam);
+	MESHIMPORTEXPORTTOOL_API bool LoadFbxMemory(const uint8_t* Data, size_t Size,
+		FIERenderData& OutData, const FIEParam& Param);
 }
 
 namespace AssetExport

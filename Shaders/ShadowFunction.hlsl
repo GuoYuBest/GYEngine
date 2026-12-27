@@ -3,7 +3,27 @@
 
 #include "ShaderCommon.hlsl"
 
-float GetLightShadowFactor(Light L, float4 WorldPosition)
+float2 GetDirectionalShadowDepthGradient(float4x4 ShadowTransform, float3 ReceiverNormal)
+{
+	// The orthographic shadow transform has three orthogonal, scaled axes.
+	// Convert the receiver normal to shadow texture space to get depth change per UV unit.
+	const float3x3 ShadowAxes = transpose((float3x3)ShadowTransform);
+	const float3 DepthAxis = ShadowAxes[2];
+	const float DepthNormal = dot(ReceiverNormal, DepthAxis);
+	const float DepthScaleSquared = dot(DepthAxis, DepthAxis);
+	float2 Gradient = 0.f;
+	if (DepthNormal * DepthNormal > 0.01f * DepthScaleSquared * dot(ReceiverNormal, ReceiverNormal))
+	{
+		const float3 UAxis = ShadowAxes[0];
+		const float3 VAxis = ShadowAxes[1];
+		Gradient = (-DepthScaleSquared / DepthNormal) * float2(
+			dot(ReceiverNormal, UAxis) / dot(UAxis, UAxis),
+			dot(ReceiverNormal, VAxis) / dot(VAxis, VAxis));
+	}
+	return Gradient;
+}
+
+float GetLightShadowFactor(Light L, float4 WorldPosition, float3 ReceiverNormal)
 {
 	float Result = 1.f;
 	if (L.ShadowIndex >= 0)
@@ -36,7 +56,10 @@ float GetLightShadowFactor(Light L, float4 WorldPosition)
 					SimpleShadowMap.GetDimensions(0, Width, Height, Slices, Mips);
 					const float2 Texel = 1.f / float2(Width, Height);
 					const float2 MinUV = Texel * 0.5f;
-					const float Depth = Projected.z - 0.0001f;
+				const bool IsDirectional = L.LightType == 0;
+				const float2 DepthGradient = IsDirectional
+					? GetDirectionalShadowDepthGradient(L.ShadowTransform, ReceiverNormal) : 0.f;
+				const float Depth = Projected.z - (IsDirectional ? 0.00002f : 0.0001f);
 					float Visibility = 0.f;
 					[unroll]
 					for (int Row = -1; Row <= 1; ++Row)
@@ -45,7 +68,8 @@ float GetLightShadowFactor(Light L, float4 WorldPosition)
 						for (int Column = -1; Column <= 1; ++Column)
 						{
 							const float2 UV = clamp(Projected.xy + float2(Column, Row) * Texel, MinUV, 1.f - MinUV);
-							Visibility += SimpleShadowMap.SampleCmpLevelZero(ShadowSampler, float3(UV, L.ShadowIndex), Depth);
+							const float SampleDepth = Depth + dot(DepthGradient, UV - Projected.xy);
+							Visibility += SimpleShadowMap.SampleCmpLevelZero(ShadowSampler, float3(UV, L.ShadowIndex), SampleDepth);
 						}
 					}
 					Result = Visibility / 9.f;

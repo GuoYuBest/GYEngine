@@ -5,6 +5,7 @@
 #include "OutLineEditor/OutLineEditor.h"
 #include "DetailsEditor/DetailsEditor.h"
 #include "BrowseEditor/BrowseEditor.h"
+#include "BrowseEditor/Preview/AssetPreviewEditor.h"
 #include "Core/EditorCommon.h"
 #include "DetailsEditor/OutsideDetailsEditor.h"
 
@@ -75,6 +76,7 @@ void CEditorEngine::InitializeOperationHandles(CWorld& World)
 {
 	if (GMoveArrow* InMoveArrow = World.CreateActorObject<GMoveArrow>())
 	{
+		InMoveArrow->Rename("Move Gizmo");
 		InMoveArrow->CreateMesh();
 
 		MoveArrow = InMoveArrow;
@@ -82,6 +84,7 @@ void CEditorEngine::InitializeOperationHandles(CWorld& World)
 
 	if (GScalingArrow* InScalingArrow = World.CreateActorObject<GScalingArrow>())
 	{
+		InScalingArrow->Rename("Scale Gizmo");
 		InScalingArrow->CreateMesh();
 
 		ScalingArrow = InScalingArrow;
@@ -89,6 +92,7 @@ void CEditorEngine::InitializeOperationHandles(CWorld& World)
 
 	if (GRotatorArrow* InRotatorArrow = World.CreateActorObject<GRotatorArrow>())
 	{
+		InRotatorArrow->Rename("Rotate Gizmo");
 		InRotatorArrow->CreateMesh();
 
 		RotatorArrow = InRotatorArrow;
@@ -117,10 +121,12 @@ void CEditorEngine::DrawEditor(float DeltaTime)
 	}
 
 	BlueprintEditorSelected::Tick(DeltaTime);
+	AssetPreviewEditor::Draw(DeltaTime);
 }
 
 void CEditorEngine::ShutdownEditor()
 {
+	AssetPreviewEditor::Shutdown();
 	for (auto& Tmp : Editors)
 	{
 		Tmp->ShutdownEditor();

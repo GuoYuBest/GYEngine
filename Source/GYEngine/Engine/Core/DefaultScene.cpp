@@ -21,6 +21,7 @@ void PopulateDefaultScene(CWorld& World)
 	//灯光生成
 	if (GParallelLight* ParallelLight = World.CreateActorObject<GParallelLight>())
 	{
+		ParallelLight->Rename("Key Light");
 		ParallelLight->SetPosition(XMFLOAT3(10.f, -10.f, 10.f));
 		// guoyu:默认主光保持固定，方便观察材质和动画的受光变化。
 		ParallelLight->SetRotation(fvector_3d(30.f, 0.f, 0.f));
@@ -182,12 +183,14 @@ void PopulateDefaultScene(CWorld& World)
 
 	if (GSky* InSky = World.CreateActorObject<GSky>())//天空
 	{
+		InSky->Rename("Sky");
 		InSky->SetPosition(XMFLOAT3(0.f, 0.f, 0.f));
 	}
 
 	//雾的实例
 	if (GFog* Fog = World.CreateActorObject<GFog>())
 	{
+		Fog->Rename("Height Fog");
 		Fog->SetFogColor(fvector_color(0.7f, 0.7f, 0.9f,1.f));
 		Fog->SetFogStart(10.f);
 		Fog->SetFogRange(500.f);

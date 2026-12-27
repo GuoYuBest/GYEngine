@@ -49,11 +49,18 @@ bool FSkinnedAnimationData::ProcessAnimation(
 
 void FSkinnedAnimationData::ProcessBoneTransforms(const std::vector<XMFLOAT4X4>& UnhandledBoneTransforms, std::vector<XMFLOAT4X4>& OutBoneTransforms)
 {
+	ProcessBoneTransforms(UnhandledBoneTransforms, Skeleton->BoneHierarchy, BoneEvaluationOrder, OutBoneTransforms);
+}
+
+void FSkinnedAnimationData::ProcessBoneTransforms(const std::vector<XMFLOAT4X4>& InLocalTransforms,
+	const std::vector<int>& InHierarchy, const std::vector<size_t>& InEvaluationOrder,
+	std::vector<XMFLOAT4X4>& OutBoneTransforms)
+{
 	// guoyu:按导入时确定的先父后子顺序计算全局姿态，结果仍写回原骨骼索引。
-	for (size_t Index : BoneEvaluationOrder)
+	for (size_t Index : InEvaluationOrder)
 	{
-		XMMATRIX Transform = XMLoadFloat4x4(&UnhandledBoneTransforms[Index]);
-		const int Parent = Skeleton->BoneHierarchy[Index];
+		XMMATRIX Transform = XMLoadFloat4x4(&InLocalTransforms[Index]);
+		const int Parent = InHierarchy[Index];
 		if (Parent >= 0)
 		{
 			Transform = XMMatrixMultiply(Transform, XMLoadFloat4x4(&OutBoneTransforms[Parent]));

@@ -96,6 +96,8 @@ MeshVertexOut VertexShaderMain(MeshVertexIn MV)
 
 float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 {
+	// Compute the triangle plane before branching, independent of the shading normals.
+	const float3 ReceiverNormal = cross(ddx(MVOut.WorldPosition.xyz), ddy(MVOut.WorldPosition.xyz));
 	MaterialConstBuffer MatConstBuffer = Materials[MaterialIndex];
 
 	MVOut.TexPositionHome /= MVOut.TexPositionHome.w;
@@ -164,7 +166,7 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 				if (any(Direct > 0.f))
 				{
 					// guoyu:逐灯累积线性能量，阴影只衰减自己对应的直射光。
-					FinalColor += Direct * Radiance * GetLightShadowFactor(SceneLight, MVOut.WorldPosition);
+					FinalColor += Direct * Radiance * GetLightShadowFactor(SceneLight, MVOut.WorldPosition, ReceiverNormal);
 				}
 				continue;
 			}
@@ -350,7 +352,7 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 
 			if (DotValue > 0.f)
 			{
-				const float ShadowFactor = GetLightShadowFactor(SceneLight, MVOut.WorldPosition);
+			const float ShadowFactor = GetLightShadowFactor(SceneLight, MVOut.WorldPosition, ReceiverNormal);
 				FinalColor += max(Material.BaseColor.rgb + saturate(Specular.rgb), 0.f) * Radiance * DotValue * ShadowFactor;
 			}
 		}

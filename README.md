@@ -57,7 +57,10 @@ GYEngine 是运行在 Windows 上的 C++ 3D 引擎和场景编辑器。启动编
 
 - 内置平面、立方体、球体、圆柱、圆环和金字塔等程序化网格。支持读取 FBX 静态和骨骼网格、基础 OBJ 网格以及 DDS 纹理。
 - 骨骼动画支持关键帧插值、骨骼层级姿态计算和 GPU 蒙皮。内置 [LoopCharacter.fbx](Content/Animation/LoopCharacter.fbx) 在默认场景中按帧时间循环播放，当前每个骨架最多使用 64 根骨骼。
-- 资源浏览器支持目录浏览与管理、资产名称筛选，以及创建、打开和删除 `.rz` 蓝图资产。默认场景和模型放置由 [DefaultScene.cpp](Source/GYEngine/Engine/Core/DefaultScene.cpp) 驱动。
+- 资源浏览器支持目录浏览与管理、资产名称筛选，以及创建、打开和删除 `.gy` 蓝图资产。新建和保存的蓝图资产使用 `.gy` 后缀。默认场景和模型放置由 [DefaultScene.cpp](Source/GYEngine/Engine/Core/DefaultScene.cpp) 驱动。
+- 在资源浏览器选中目标目录并点击 **Import Asset...**，可将三角网格 OBJ、当前引擎支持的静态或动画 FBX、以及单张 2D 或立方 DDS 纹理封装为带类型的 `.gy`。导入包可以独立读取，源文件可保存在项目外。同目录同名资产会提示冲突。
+- 双击已导入的资源可在 **Asset Preview** 中查看。纹理支持缩放和立方图选面。网格支持拖动旋转和滚轮缩放，骨骼网格还可以在层级树或关节上选中骨骼，并播放、暂停或拖动动画时间轴。
+- 场景代码通过 `GCustomMesh::CreateMesh` 或 `GSkinnedMesh::CreateMesh` 读取 `.gy` 模型路径。纹理在编辑器启动时登记，材质使用类似 `Texture/Brick.gy` 的 Content 相对路径。FBX 的外部 DDS 贴图可单独导入到模型所在目录，保留原贴图文件名的主干。
 
 ### 对象反射与蓝图
 
@@ -86,7 +89,7 @@ flowchart LR
 | [GYEngineCore](Source/GYEngineCore/) | 引擎根目录、资源路径、日志路径等基础设施 |
 | [GYCoreObject](Source/GYCoreObject/) | 对象与组件构造、归档、反射描述和脚本指令执行 |
 | [GYBuildTool](Source/GYBuildTool/) | 扫描反射标记并生成构建所需的 C++ 代码 |
-| [GYAssetHandle](Source/GYAssetHandle/) | `.rz` 资产包的创建、读取、保存和管理 |
+| [GYAssetHandle](Source/GYAssetHandle/) | `.gy` 蓝图及导入资源包的创建、读取、保存和管理 |
 | [GYMeshImportExportTool](Source/GYMeshImportExportTool/) | 通过随工程提供的 Autodesk FBX SDK 读取网格、骨骼和动画数据 |
 | [SimpleBaseLibrary](Source/SimpleBaseLibrary/) | 数学、日志、文件和委托等基础工具 |
 

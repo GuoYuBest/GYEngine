@@ -1,8 +1,18 @@
 #include "RenderingTextureResourcesUpdate.h"
 
-const wchar_t DDS[] = L".dds";
-const wchar_t Asset[] = L"/Asset/";
-const wchar_t Project[] = L"/Project/";
+#include <filesystem>
+#include <string_view>
+
+namespace
+{
+	std::wstring GetImportedTextureKey(const std::filesystem::path& Path)
+	{
+		// The prefix separates packaged texture references from legacy filename stems.
+		std::wstring Key = L"/" + Path.lexically_normal().generic_wstring();
+		CharLowerBuffW(Key.data(), static_cast<DWORD>(Key.size()));
+		return Key;
+	}
+}
 
 FRenderingTextureResourcesUpdate::FRenderingTextureResourcesUpdate()
 {
@@ -16,42 +26,61 @@ void FRenderingTextureResourcesUpdate::LoadTextureResources(const wstring& InFil
 	unique_ptr<FRenderingTexture> MyTexture = std::make_unique<FRenderingTexture>();
 	MyTexture->Filename = InFilename;
 
-	//sd.txt
-	wchar_t Filename[1024] = { 0 };
-	get_path_clean_filename_w(Filename, MyTexture->Filename.c_str());
-	wremove_string_start(Filename, DDS);
-
-	MyTexture->Name = Filename;
+	MyTexture->Name = std::filesystem::path(InFilename).stem().native();
+	if (TexturesMapping.find(MyTexture->Name) != TexturesMapping.end())
+	{
+		return;
+	}
 
 	//读取DDS数据
-	CreateDDSTextureFromFile12(
+	const HRESULT Result = CreateDDSTextureFromFile12(
 		GetD3D12Device().Get(),
 		GetGraphicsCommandList().Get(),
 		MyTexture->Filename.c_str(),
 		MyTexture->Data,
 		MyTexture->UploadBuffer);
 
-	MyTexture->RenderingTextureID = TexturesMapping.size();
-
-	//Texture'/Project/Texture/Hello.Hello'
-	wchar_t AssetFilenameBuff[1024] = { 0 };
+	if (FAILED(Result) || !MyTexture->Data)
 	{
-		wchar_t AssetFilenameBuff1[1024] = { 0 };
-		wchar_t* AssetFilenamePtr = const_cast<wchar_t*>(MyTexture->Filename.c_str());
-
-		int Pos = wfind_string(AssetFilenamePtr, Asset);
-
-		wchar_t* Value = wstring_mid(AssetFilenamePtr, AssetFilenameBuff1, Pos, wcslen(AssetFilenamePtr));
-	
-		wreplace_string_inline(Value, Asset, Project);
-		wreplace_string_inline(Value, DDS, (L"." + MyTexture->Name).c_str());
-
-		wget_printf_s(AssetFilenameBuff, L"Texture'%s'", Value);
+		Engine_Log_Warning("Could not load DDS texture: %ls", InFilename.c_str());
+		return;
 	}
 
-	MyTexture->AssetFilename = AssetFilenameBuff;
+	const std::wstring_view AssetRoot = L"/Asset/";
+	const size_t AssetPosition = InFilename.find(AssetRoot);
+	if (AssetPosition != std::wstring::npos)
+	{
+		auto RelativePath = std::filesystem::path(InFilename.substr(AssetPosition + AssetRoot.size()));
+		RelativePath.replace_extension();
+		MyTexture->AssetFilename = L"Texture'/Project/" +
+			RelativePath.generic_wstring() + L"." + MyTexture->Name + L"'";
+	}
 
 	TexturesMapping[MyTexture->Name] = std::move(MyTexture);
+}
+
+bool FRenderingTextureResourcesUpdate::LoadImportedTexture(const std::wstring& InFilename,
+	const std::wstring& InContentRelativePath, const std::vector<uint8_t>& InPayload)
+{
+	const std::wstring Key = GetImportedTextureKey(InContentRelativePath);
+	if (TexturesMapping.find(Key) != TexturesMapping.end())
+	{
+		return false;
+	}
+
+	auto Texture = std::make_unique<FRenderingTexture>();
+	Texture->Name = std::filesystem::path(InFilename).stem().native();
+	Texture->Filename = InFilename;
+	Texture->SimpleAssetFilename = InContentRelativePath;
+	const HRESULT Result = CreateDDSTextureFromMemory12(GetD3D12Device().Get(),
+		GetGraphicsCommandList().Get(), InPayload.data(), InPayload.size(), Texture->Data, Texture->UploadBuffer);
+	if (FAILED(Result) || !Texture->Data)
+	{
+		return false;
+	}
+
+	TexturesMapping.emplace(Key, std::move(Texture));
+	return true;
 }
 
 void FRenderingTextureResourcesUpdate::BuildTextureConstantBuffer(ID3D12DescriptorHeap* InHeap, int Offset)
@@ -61,8 +90,10 @@ void FRenderingTextureResourcesUpdate::BuildTextureConstantBuffer(ID3D12Descript
 	CD3DX12_CPU_DESCRIPTOR_HANDLE Handle(InHeap->GetCPUDescriptorHandleForHeapStart());
 	Handle.Offset(Offset,DescriptorOffset);
 
+	UINT Index = 0;
 	for (auto &Tmp : TexturesMapping)
 	{
+		Tmp.second->RenderingTextureID = Index++;
 		//根据类型初始化对应贴图
 		ResetTextureByType(&Tmp.second);
 
@@ -116,6 +147,20 @@ std::unique_ptr<FRenderingTexture>* FRenderingTextureResourcesUpdate::FindRender
 {
 	if (!InKey.empty())
 	{
+		// Packaged textures use a Content-relative key, such as Texture/Brick.gy.
+		try
+		{
+			const std::wstring PackageKey = GetImportedTextureKey(InKey);
+			if (auto Imported = TexturesMapping.find(PackageKey); Imported != TexturesMapping.end())
+			{
+				return &Imported->second;
+			}
+		}
+		catch (const std::filesystem::filesystem_error&)
+		{
+			return nullptr;
+		}
+
 		//宽字符转化
 		const char* InString = InKey.c_str();
 		wchar_t TexturePath[1024] = { 0 };

@@ -27,6 +27,8 @@ public:
 	FRenderingTextureResourcesUpdate();
 
 	void LoadTextureResources(const wstring &InFilename);
+	bool LoadImportedTexture(const std::wstring& InFilename, const std::wstring& InContentRelativePath,
+		const std::vector<uint8_t>& InPayload);
 	void BuildTextureConstantBuffer(ID3D12DescriptorHeap* InHeap, int Offset = 0);
 public:
 	void BuildParam();

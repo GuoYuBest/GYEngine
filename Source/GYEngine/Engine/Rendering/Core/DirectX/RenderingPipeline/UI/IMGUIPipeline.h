@@ -8,7 +8,7 @@ struct FIMGUIPipeline :public IDirectXDeviceInterfece_Struct
 
 	void Initialize(ID3D12DescriptorHeap* InHeap, UINT InOffset);
 
-	void Draw(float DeltaTime);
+	void Draw(float DeltaTime, D3D12_CPU_DESCRIPTOR_HANDLE EditorTarget);
 
 	void Shutdown();
 

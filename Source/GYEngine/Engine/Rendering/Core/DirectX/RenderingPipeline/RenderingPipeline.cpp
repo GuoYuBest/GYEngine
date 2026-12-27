@@ -221,10 +221,10 @@ void FRenderingPipeline::PostDraw(float DeltaTime)
 	DirectXPipelineState.PostDraw(DeltaTime);
 }
 
-void FRenderingPipeline::DrawEditor(float DeltaTime)
+void FRenderingPipeline::DrawEditor(float DeltaTime, D3D12_CPU_DESCRIPTOR_HANDLE EditorTarget)
 {
 	// guoyu:色调映射绑定了独立描述符堆，界面绘制前恢复字体所在的堆。
 	ID3D12DescriptorHeap* Heap = GeometryMap.GetHeap();
 	GetGraphicsCommandList()->SetDescriptorHeaps(1, &Heap);
-	UIPipeline.Draw(DeltaTime);
+	UIPipeline.Draw(DeltaTime, EditorTarget);
 }

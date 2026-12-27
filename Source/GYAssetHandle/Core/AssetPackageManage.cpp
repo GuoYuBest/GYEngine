@@ -1,5 +1,6 @@
 #include "AssetPackageManage.h"
 #include "AssetAssistLibrary.h"
+#include "ImportedAsset.h"
 
 #include <filesystem>
 
@@ -63,7 +64,12 @@ void FAssetPackageManage::Initialize()
 			File.disable_recursion_pending();
 			continue;
 		}
-		if ((Attributes & FILE_ATTRIBUTE_DIRECTORY) || _wcsicmp(Path.extension().c_str(), L".rz") != 0)
+		if ((Attributes & FILE_ATTRIBUTE_DIRECTORY) ||
+			_wcsicmp(Path.extension().c_str(), CAssetPackage::FileExtension) != 0)
+		{
+			continue;
+		}
+		if (ImportedAsset::GetType(Path) != ImportedAsset::EType::NotImported)
 		{
 			continue;
 		}

@@ -1,8 +1,50 @@
 #include "EditorCommon.h"
 #include "../BlueprintEditor/ObjectBlueprintEditor/ObjectBlueprintEditor.h"
+#include "../../Engine/Component/Mesh/CustomMeshComponent.h"
+#include "../../Engine/Component/Mesh/Core/MeshAssist.h"
+#include "../../Engine/Mesh/Core/MeshType.h"
 
 #include <algorithm>
 #include <list>
+
+bool ValidateImportedAsset(ImportedAsset::EType Type, const std::vector<uint8_t>& Payload, std::string& Error)
+{
+	if (Type == ImportedAsset::EType::Obj)
+	{
+		FMeshRenderingData Mesh;
+		if (!Payload.empty() && CCustomMeshComponent::ReadObjMesh(
+			{ reinterpret_cast<const char*>(Payload.data()), Payload.size() }, Mesh))
+		{
+			return true;
+		}
+		Error = "Could not read the OBJ. Use a valid triangle mesh within the engine's vertex and file size limits.";
+		return false;
+	}
+
+	if (Type == ImportedAsset::EType::Dds)
+	{
+		bool IsCube = false;
+		if (DirectX::ValidateDDSTextureData(Payload.data(), Payload.size(), IsCube))
+		{
+			return true;
+		}
+		Error = "Could not read the DDS. Use a supported 2D texture or cubemap.";
+		return false;
+	}
+
+	if (Type == ImportedAsset::EType::Fbx)
+	{
+		if (FMeshAssist::ValidateFbxPayload(Payload))
+		{
+			return true;
+		}
+		Error = "Could not read the FBX as a supported static or animated triangle mesh.";
+		return false;
+	}
+
+	Error = "This asset format is not supported.";
+	return false;
+}
 
 namespace
 {

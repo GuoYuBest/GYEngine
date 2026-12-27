@@ -1,175 +1,240 @@
 #include "CustomMeshComponent.h"
 #include "../../Mesh/Core/MeshType.h"
-#include "../../Mesh/Core/Material/Material.h"
-#include "../../Core/Construction/MacroConstruction.h"
 #include "Core/MeshAssist.h"
+#include "Core/AssetPackage.h"
+#include "Core/ImportedAsset.h"
 
-CCustomMeshComponent::CCustomMeshComponent()
+#include <array>
+#include <atomic>
+#include <charconv>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <locale>
+#include <map>
+#include <sstream>
+
+namespace
 {
+	namespace fs = std::filesystem;
+	constexpr size_t MaxObjBytes = 64u * 1024u * 1024u;
 
-}
-
-void CCustomMeshComponent::CreateMesh(
-	FMeshRenderingData& MeshData, 
-	const string& InPath,
-	const FIEParam& InParam)
-{
-	//C:/dd/dd/c/x.obj
-	//x.obj
-	char Buff[1024] = { 0 };
-	get_path_clean_filename(Buff,InPath.c_str());
-
-	if (find_string(Buff, ".obj", 0) != -1 ||
-		find_string(Buff, ".OBJ", 0) != -1)
+	bool ParseObjIndex(std::string_view Text, size_t Count, int& Index)
 	{
-		//拿到文件大小
-		unsigned int FileSize = get_file_size_by_filename(InPath.c_str());
-
-		//根据文件大小创建buff
-		char* Buff = new char[FileSize + 1];
-		//必须要初始化
-		memset(Buff, 0, FileSize + 1);
-
-		//提取buff
-		get_file_buf(InPath.c_str(), Buff);
-
-		if (!LoadOBJFromBuffer(Buff, FileSize, MeshData))
+		int Value = 0;
+		const auto Result = std::from_chars(Text.data(), Text.data() + Text.size(), Value);
+		if (Result.ec != std::errc() || Result.ptr != Text.data() + Text.size() || Value == 0)
 		{
-
+			return false;
 		}
-
-		delete Buff;
-	}
-	else if (find_string(Buff, ".fbx", 0) != -1 ||
-		find_string(Buff, ".FBX", 0) != -1)
-	{
-		char PathBuff[1024] = { 0 };
-		get_full_path(PathBuff,1024, InPath.c_str());
-
-		FMeshAssist::LoadFBXMeshData(this, InPath, MeshData, InParam);
-	}
-}
-
-bool CCustomMeshComponent::LoadOBJFromBuffer(char* InBuff, uint32_t InBuffSize, FMeshRenderingData& MeshData)
-{
-	if (InBuffSize > 0)
-	{
-		MeshData.SectionDescribe.push_back(FMeshSection());
-		FMeshSection& Section = MeshData.SectionDescribe[MeshData.SectionDescribe.size() - 1];
-
-		stringstream BuffStream(InBuff);
-		char TmpLine[256] = { 0 };
-		string MidTmpTag;
-
-		vector<XMFLOAT3> Position;
-		vector<XMFLOAT3> Normal;
-		vector<XMFLOAT3> UTangent;
-		vector<XMFLOAT2> TexCoord;//纹理坐标
-
-		for (; !BuffStream.eof();)
+		const auto Resolved = Value > 0 ? static_cast<int64_t>(Value) - 1 : static_cast<int64_t>(Count) + Value;
+		if (Resolved < 0 || Resolved >= static_cast<int64_t>(Count))
 		{
-			memset(TmpLine, 0, 256);
-
-			//读取一行数据
-			BuffStream.getline(TmpLine, 256);
-			if (strlen(TmpLine) > 0)
-			{
-				if (TmpLine[0] == 'v')
-				{
-					stringstream LineStream(TmpLine);
-					LineStream >> MidTmpTag;
-
-					if (TmpLine[1] == 'n')
-					{
-						//拿到位置
-						Normal.push_back(XMFLOAT3());
-						XMFLOAT3& Float3InNormal = Normal[Normal.size() - 1];
-
-						//解析了位置
-						LineStream >> Float3InNormal.x;
-						LineStream >> Float3InNormal.y;
-						LineStream >> Float3InNormal.z;
-					}
-					else if (TmpLine[1] == 't')
-					{	
-						TexCoord.push_back(XMFLOAT2());
-						XMFLOAT2& Float2InTexCoord = TexCoord[TexCoord.size() - 1];
-
-						LineStream >> Float2InTexCoord.x;
-						LineStream >> Float2InTexCoord.y;
-					}
-					else
-					{
-						//拿到位置
-						Position.push_back(XMFLOAT3());
-						XMFLOAT3& Float3InPos = Position[Position.size() - 1];
-
-						//解析了位置
-						LineStream >> Float3InPos.x;
-						LineStream >> Float3InPos.y;
-						LineStream >> Float3InPos.z;
-					}
-				}
-				else if (TmpLine[0] == 'f')
-				{
-					stringstream LineStream(TmpLine);
-					LineStream >> MidTmpTag;
-
-					char SaveLineString[256] = { 0 };
-					char TmpBuff[256] = { 0 };
-					for (size_t i = 0; i < 3; i++)
-					{
-						memset(SaveLineString, 0, 256);
-
-						//输入一行数据
-						LineStream >> SaveLineString;
-
-						//找到索引的位置
-						int StringPosA = find_string(SaveLineString, "/", 0);
-						memset(TmpBuff, 0, 256);
-						char* VPosIndex = string_mid(SaveLineString, TmpBuff, 0, StringPosA);
-
-						//放到索引容器里面
-						MeshData.Data.IndexData.push_back(atoi(VPosIndex) - 1);
-
-						//纹理Index
-						int StringPosB = find_string(SaveLineString, "/", StringPosA + 1);
-						memset(TmpBuff, 0, 256);
-						char* TexcoordIndex = string_mid(SaveLineString, TmpBuff, StringPosA + 1, StringPosB - (StringPosA + 1));
-
-						//法线index
-						memset(TmpBuff, 0, 256);
-						char* NormalIndex = string_mid(SaveLineString, TmpBuff, StringPosB + 1, strlen(SaveLineString) - (StringPosB + 1));
-					}
-				}
-			}
+			return false;
 		}
-
-		MeshData.Data.VertexData.resize((int)Position.size());
-		for (size_t i = 0; i < Position.size(); i++)
-		{
-			MeshData.Data.VertexData[i].Position = Position[i];
-			MeshData.Data.VertexData[i].Normal = Normal[i];
-			MeshData.Data.VertexData[i].TexCoord = TexCoord[i];
-			MeshData.Data.VertexData[i].Color = XMFLOAT4(Colors::White);
-
-		}
-
-		Section.IndexSize = MeshData.Data.IndexData.size();
-		Section.VertexSize = MeshData.Data.VertexData.size();
-
-		SpawnDefaultMaterial();
-
+		Index = static_cast<int>(Resolved);
 		return true;
 	}
 
-	return false;
+	bool ParseObjCorner(std::string_view Token, size_t PositionCount, size_t UVCount, size_t NormalCount,
+		std::array<int, 3>& Corner)
+	{
+		const size_t FirstSlash = Token.find('/');
+		const size_t SecondSlash = FirstSlash == std::string_view::npos ? FirstSlash : Token.find('/', FirstSlash + 1);
+		Corner = { -1, -1, -1 };
+		if (!ParseObjIndex(Token.substr(0, FirstSlash), PositionCount, Corner[0]))
+		{
+			return false;
+		}
+		if (FirstSlash == std::string_view::npos)
+		{
+			return true;
+		}
+		const auto UV = Token.substr(FirstSlash + 1, SecondSlash == std::string_view::npos
+			? std::string_view::npos : SecondSlash - FirstSlash - 1);
+		if (!UV.empty() && !ParseObjIndex(UV, UVCount, Corner[1]))
+		{
+			return false;
+		}
+		return SecondSlash == std::string_view::npos
+			? !UV.empty() : ParseObjIndex(Token.substr(SecondSlash + 1), NormalCount, Corner[2]);
+	}
+
+	bool ReadObjFile(const fs::path& Path, std::vector<uint8_t>& Bytes)
+	{
+		std::ifstream File(Path, std::ios::binary | std::ios::ate);
+		const auto Size = File.tellg();
+		if (Size <= 0 || Size > static_cast<std::streamoff>(MaxObjBytes))
+		{
+			return false;
+		}
+		Bytes.resize(static_cast<size_t>(Size));
+		File.seekg(0);
+		return static_cast<bool>(File.read(reinterpret_cast<char*>(Bytes.data()), static_cast<std::streamsize>(Size)));
+	}
+}
+
+CCustomMeshComponent::CCustomMeshComponent()
+{
+}
+
+void CCustomMeshComponent::CreateMesh(FMeshRenderingData& MeshData, const string& InPath, const FIEParam& InParam)
+{
+	const fs::path Path(InPath);
+	const auto Extension = Path.extension().native();
+	const bool bObjFile = _wcsicmp(Extension.c_str(), L".obj") == 0;
+	if (_wcsicmp(Extension.c_str(), L".fbx") == 0 ||
+		(!bObjFile && ImportedAsset::GetType(Path) == ImportedAsset::EType::Fbx))
+	{
+		FMeshAssist::LoadFBXMeshData(this, InPath, MeshData, InParam);
+		return;
+	}
+
+	std::vector<uint8_t> Bytes;
+	const bool Loaded = bObjFile
+		? ReadObjFile(Path, Bytes) : ImportedAsset::Read(Path, ImportedAsset::EType::Obj, Bytes);
+	if (Loaded && ReadObjMesh({ reinterpret_cast<const char*>(Bytes.data()), Bytes.size() }, MeshData))
+	{
+		SpawnDefaultMaterial();
+	}
+}
+
+bool CCustomMeshComponent::ReadObjMesh(std::string_view Text, FMeshRenderingData& MeshData)
+{
+	if (Text.empty() || Text.size() > MaxObjBytes || Text.find('\0') != std::string_view::npos)
+	{
+		return false;
+	}
+	if (Text.substr(0, 3) == "\xef\xbb\xbf")
+	{
+		Text.remove_prefix(3);
+	}
+
+	std::vector<XMFLOAT3> Positions;
+	std::vector<XMFLOAT3> Normals;
+	std::vector<XMFLOAT2> UVs;
+	std::vector<int> NormalIndices;
+	std::map<std::array<int, 3>, uint16_t> VerticesByCorner;
+	FMeshRenderingData Parsed;
+	auto& Vertices = Parsed.Data.VertexData;
+	auto& Indices = Parsed.Data.IndexData;
+
+	std::istringstream Input{ std::string(Text) };
+	std::istringstream Fields;
+	Fields.imbue(std::locale::classic());
+	std::string Line;
+	std::string Tag;
+	while (std::getline(Input, Line))
+	{
+		const size_t Comment = Line.find('#');
+		Fields.clear();
+		Fields.str(Line.substr(0, Comment));
+		if (!(Fields >> Tag))
+		{
+			continue;
+		}
+		if (Tag == "v" || Tag == "vn")
+		{
+			XMFLOAT3 Value;
+			if (!(Fields >> Value.x >> Value.y >> Value.z) ||
+				!std::isfinite(Value.x) || !std::isfinite(Value.y) || !std::isfinite(Value.z))
+			{
+				return false;
+			}
+			(Tag == "v" ? Positions : Normals).push_back(Value);
+		}
+		else if (Tag == "vt")
+		{
+			XMFLOAT2 Value;
+			if (!(Fields >> Value.x >> Value.y) || !std::isfinite(Value.x) || !std::isfinite(Value.y))
+			{
+				return false;
+			}
+			UVs.push_back(Value);
+		}
+		else if (Tag == "f")
+		{
+			for (int Vertex = 0; Vertex < 3; ++Vertex)
+			{
+				std::string Token;
+				std::array<int, 3> Corner;
+				if (!(Fields >> Token) || !ParseObjCorner(Token, Positions.size(), UVs.size(), Normals.size(), Corner))
+				{
+					return false;
+				}
+
+				const auto Existing = VerticesByCorner.find(Corner);
+				if (Existing != VerticesByCorner.end())
+				{
+					Indices.push_back(Existing->second);
+					continue;
+				}
+				if (Vertices.size() > (std::numeric_limits<uint16_t>::max)())
+				{
+					return false;
+				}
+				const auto Index = static_cast<uint16_t>(Vertices.size());
+				VerticesByCorner.emplace(Corner, Index);
+				Vertices.emplace_back(Positions[Corner[0]], XMFLOAT4(Colors::White),
+					Corner[2] >= 0 ? Normals[Corner[2]] : XMFLOAT3(0.f, 0.f, 0.f),
+					Corner[1] >= 0 ? UVs[Corner[1]] : XMFLOAT2(0.f, 0.f));
+				NormalIndices.push_back(Corner[2]);
+				Indices.push_back(Index);
+			}
+			std::string Extra;
+			if (Fields >> Extra)
+			{
+				return false; // Only triangle faces are supported by this importer.
+			}
+
+			const size_t First = Indices.size() - 3;
+			const auto A = XMLoadFloat3(&Vertices[Indices[First]].Position);
+			const auto B = XMLoadFloat3(&Vertices[Indices[First + 1]].Position);
+			const auto C = XMLoadFloat3(&Vertices[Indices[First + 2]].Position);
+			const auto FaceNormal = XMVector3Cross(B - A, C - A);
+			for (size_t Index = First; Index < Indices.size(); ++Index)
+			{
+				auto& Normal = Vertices[Indices[Index]].Normal;
+				if (NormalIndices[Indices[Index]] < 0)
+				{
+					XMStoreFloat3(&Normal, XMLoadFloat3(&Normal) + FaceNormal);
+				}
+			}
+		}
+	}
+	if (!Parsed.Data.IsVaild())
+	{
+		return false;
+	}
+
+	for (auto& Vertex : Vertices)
+	{
+		auto Normal = XMLoadFloat3(&Vertex.Normal);
+		const float LengthSquared = XMVectorGetX(XMVector3LengthSq(Normal));
+		Normal = LengthSquared > 0.f && std::isfinite(LengthSquared)
+			? XMVector3Normalize(Normal) : XMVectorSet(0.f, 1.f, 0.f, 0.f);
+		XMStoreFloat3(&Vertex.Normal, Normal);
+		const auto Up = std::abs(Vertex.Normal.y) < 0.99f
+			? XMVectorSet(0.f, 1.f, 0.f, 0.f) : XMVectorSet(0.f, 0.f, 1.f, 0.f);
+		XMStoreFloat3(&Vertex.UTangent, XMVector3Normalize(XMVector3Cross(Up, Normal)));
+	}
+	auto& Section = Parsed.SectionDescribe.emplace_back();
+	Section.VertexSize = static_cast<UINT>(Vertices.size());
+	Section.IndexSize = static_cast<UINT>(Indices.size());
+	MeshData = std::move(Parsed);
+	return true;
 }
 
 void CCustomMeshComponent::BuildKey(size_t& OutHashKey, const std::string& InPath, const FIEParam& InParam)
 {
-	std::hash<string> FloatHash;
-	
-	OutHashKey = 3;
-	OutHashKey += FloatHash(InPath);
+	OutHashKey = 3 + std::hash<std::string>{}(InPath);
+	const fs::path Path(InPath);
+	if (_wcsicmp(Path.extension().c_str(), CAssetPackage::FileExtension) == 0 &&
+		ImportedAsset::GetType(Path) == ImportedAsset::EType::Fbx)
+	{
+		// The generic cache gives duplicates one default material. A new key keeps every FBX material slot.
+		static std::atomic_size_t NextImportedMeshKey{ 1 };
+		OutHashKey ^= NextImportedMeshKey.fetch_add(1, std::memory_order_relaxed);
+	}
 }

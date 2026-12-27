@@ -1,15 +1,32 @@
 #include "BrowseAssetIcon.h"
 #include "../Menu/ObjectAssetMenuEditor.h"
+#include "../../Preview/AssetPreviewEditor.h"
 #include "../../../Core/EditorCommon.h"
 #include "../../../../Engine/Math/EngineMath.h"
 #include "Core/AssetAssistLibrary.h"
+
+namespace
+{
+	const char* GetAssetTypeLabel(ImportedAsset::EType Type)
+	{
+		switch (Type)
+		{
+		case ImportedAsset::EType::Dds: return "Texture";
+		case ImportedAsset::EType::Obj: return "OBJ Mesh";
+		case ImportedAsset::EType::Fbx: return "FBX Mesh";
+		case ImportedAsset::EType::Invalid: return "Invalid";
+		default: return "Blueprint";
+		}
+	}
+}
 
 FBrowseAssetIcon::FBrowseAssetIcon()
 {
 	IconSize = fvector_2d(64.f);
 }
 
-void FBrowseAssetIcon::Draw(const char* AssetName, const char* AssetFileName, FObjectAssetMenuEditor& AssetMenu)
+void FBrowseAssetIcon::Draw(const char* AssetName, const char* AssetFileName, ImportedAsset::EType AssetType,
+	FObjectAssetMenuEditor& AssetMenu)
 {
 	ImGui::BeginGroup();
 	{
@@ -31,11 +48,12 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const char* AssetFileName, FO
 
 		ImGui::PushID(AssetFileName);
 
+		const bool bBlueprint = AssetType == ImportedAsset::EType::NotImported;
 		if (ImGui::ImageButton(
 			AssetTexture,
 			ImIconSize,
 			UV0, UV1,
-			SelectFramePadding))
+			SelectFramePadding) && bBlueprint)
 		{
 			if (const CAssetPackage* Package = AssetAssistLibrary::FindBlueprintByPath(AssetFileName))
 			{
@@ -47,11 +65,32 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const char* AssetFileName, FO
 			}
 		}
 
-		AssetMenu.DrawAssetActions(AssetFileName);
+		const bool bIconHovered = ImGui::IsItemHovered();
+		if (bIconHovered && !bBlueprint && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+		{
+			AssetPreviewEditor::Open(AssetFileName, AssetType);
+		}
+		AssetMenu.DrawAssetActions(AssetFileName, bBlueprint);
+		if (bIconHovered && AssetType != ImportedAsset::EType::NotImported)
+		{
+			if (AssetType == ImportedAsset::EType::Dds)
+			{
+				const auto ContentPath = std::filesystem::path(FEnginePathHelper::GetEngineContentPath());
+				const auto MaterialKey = std::filesystem::path(AssetFileName).lexically_relative(ContentPath);
+				ImGui::SetTooltip("%s\nDouble-click to preview.\nMaterial key after restart: %s",
+					AssetName, MaterialKey.generic_u8string().c_str());
+			}
+			else
+			{
+				ImGui::SetTooltip("%s\n%s%s", AssetName, GetAssetTypeLabel(AssetType),
+					AssetType == ImportedAsset::EType::Invalid ? "" : "\nDouble-click to preview.");
+			}
+		}
 
 		ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + 8.f * 9.14f);
 		{
 			ImGui::TextWrapped("%s", AssetName);
+			ImGui::TextDisabled("%s", GetAssetTypeLabel(AssetType));
 		}
 		ImGui::PopTextWrapPos();
 

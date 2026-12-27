@@ -1,5 +1,6 @@
 #pragma once
 #include "Core/MeshComponent.h"
+#include <string_view>
 #include "CustomMeshComponent.CodeReflection.h"
 
 //模型读取类型
@@ -19,7 +20,7 @@ public:
 
 	void CreateMesh(FMeshRenderingData& MeshData,const string& InPath,const FIEParam& InParam);
 
-	bool LoadOBJFromBuffer(char* InBuff, uint32_t InBuffSize, FMeshRenderingData& MeshData);
+	static bool ReadObjMesh(std::string_view Text, FMeshRenderingData& MeshData);
 
 	void BuildKey(size_t& OutHashKey, const std::string& InPath, const FIEParam& InParam);
 };

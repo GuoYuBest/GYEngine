@@ -1,5 +1,8 @@
 #pragma once
 #include "../../Engine/EngineMinimal.h"
+#include "Core/ImportedAsset.h"
+
+bool ValidateImportedAsset(ImportedAsset::EType Type, const std::vector<uint8_t>& Payload, std::string& Error);
 
 enum EBlueprintSelectedType
 {

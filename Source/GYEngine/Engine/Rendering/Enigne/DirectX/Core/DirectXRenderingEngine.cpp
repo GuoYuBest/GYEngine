@@ -114,7 +114,7 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 	MeshManage->PostDraw(DeltaTime);
 
 	ComposeSceneColor();
-	MeshManage->GetRenderingPipeline()->DrawEditor(DeltaTime);
+	MeshManage->GetRenderingPipeline()->DrawEditor(DeltaTime, GetCurrentSwapBufferView());
 	EndSetMainViewportRenderTarget();
 
 	if (!CheckRenderResult(GraphicsCommandList->Close(), "GraphicsCommandList::Close (frame)"))

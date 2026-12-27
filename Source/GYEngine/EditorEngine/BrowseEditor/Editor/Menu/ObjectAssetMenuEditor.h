@@ -8,7 +8,7 @@ public:
 	void DrawEditor(float DeltaTime) override;
 	void ShutdownEditor() override;
 
-	void DrawAssetActions(const char* AssetPath);
+	void DrawAssetActions(const char* AssetPath, bool bBlueprint);
 
 private:
 	std::string PendingAssetPath;

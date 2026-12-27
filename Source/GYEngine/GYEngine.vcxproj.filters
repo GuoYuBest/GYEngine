@@ -91,6 +91,9 @@
         <Filter Include="EditorEngine\BrowseEditor">
             <UniqueIdentifier>{780AB0E5-0546-4FCC-AD1C-3E02EA401DB5}</UniqueIdentifier>
         </Filter>
+        <Filter Include="EditorEngine\BrowseEditor\Preview">
+            <UniqueIdentifier>{4124D467-2568-43F6-A7D0-1B8834C53578}</UniqueIdentifier>
+        </Filter>
         <Filter Include="EditorEngine\BrowseEditor\Core">
             <UniqueIdentifier>{C1D0B01A-EE1D-477E-B376-34E9A030319B}</UniqueIdentifier>
         </Filter>
@@ -500,6 +503,18 @@
         </ClCompile>
         <ClCompile Include="EditorEngine\BrowseEditor\BrowseEditor.cpp">
             <Filter>EditorEngine\BrowseEditor</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Preview\AssetPreviewEditor.cpp">
+            <Filter>EditorEngine\BrowseEditor\Preview</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewData.cpp">
+            <Filter>EditorEngine\BrowseEditor\Preview</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewRenderer.cpp">
+            <Filter>EditorEngine\BrowseEditor\Preview</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Preview\TextureAssetPreview.cpp">
+            <Filter>EditorEngine\BrowseEditor\Preview</Filter>
         </ClCompile>
         <ClCompile Include="EditorEngine\BrowseEditor\Core\AssetEditorCommon.cpp">
             <Filter>EditorEngine\BrowseEditor\Core</Filter>
@@ -1175,6 +1190,18 @@
         </ClInclude>
         <ClInclude Include="EditorEngine\BrowseEditor\BrowseEditor.h">
             <Filter>EditorEngine\BrowseEditor</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Preview\AssetPreviewEditor.h">
+            <Filter>EditorEngine\BrowseEditor\Preview</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewData.h">
+            <Filter>EditorEngine\BrowseEditor\Preview</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewRenderer.h">
+            <Filter>EditorEngine\BrowseEditor\Preview</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Preview\TextureAssetPreview.h">
+            <Filter>EditorEngine\BrowseEditor\Preview</Filter>
         </ClInclude>
         <ClInclude Include="EditorEngine\BrowseEditor\Core\AssetEditorCommon.h">
             <Filter>EditorEngine\BrowseEditor\Core</Filter>
