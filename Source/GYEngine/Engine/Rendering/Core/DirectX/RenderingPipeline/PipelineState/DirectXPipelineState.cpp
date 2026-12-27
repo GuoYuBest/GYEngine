@@ -9,9 +9,9 @@ FDirectXPipelineState::FDirectXPipelineState()
     PSO.insert(pair<int, ComPtr<ID3D12PipelineState>>(5, ComPtr<ID3D12PipelineState>()));//Shader
 }
 
-void FDirectXPipelineState::PreDraw(float DeltaTime)
+HRESULT FDirectXPipelineState::PreDraw(float DeltaTime)
 {
-    GetGraphicsCommandList()->Reset(GetCommandAllocator().Get(), PSO[(int)PipelineState].Get());
+    return GetGraphicsCommandList()->Reset(GetCommandAllocator().Get(), PSO[(int)PipelineState].Get());
 }
 
 void FDirectXPipelineState::Draw(float DeltaTime)

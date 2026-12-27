@@ -154,8 +154,21 @@ void FRenderingPipeline::BuildPipeline()
 
 void FRenderingPipeline::PreDraw(float DeltaTime)
 {
-	DirectXPipelineState.PreDraw(DeltaTime);
+	PreDraw(DeltaTime, nullptr, 0);
+}
 
+HRESULT FRenderingPipeline::PreDraw(float DeltaTime, ID3D12QueryHeap* TimestampHeap, UINT StartQuery)
+{
+	const HRESULT Result = DirectXPipelineState.PreDraw(DeltaTime);
+	if (FAILED(Result))
+	{
+		return Result;
+	}
+	if (TimestampHeap)
+	{
+		// The command list must be reset before recording the first GPU timestamp.
+		GetGraphicsCommandList()->EndQuery(TimestampHeap, D3D12_QUERY_TYPE_TIMESTAMP, StartQuery);
+	}
 	GeometryMap.PreDraw(DeltaTime);
 	RootSignature.PreDraw(DeltaTime);
 
@@ -186,9 +199,16 @@ void FRenderingPipeline::PreDraw(float DeltaTime)
 	}
 
 	RenderLayer.PreDraw(DeltaTime);
+	return S_OK;
 }
 
 void FRenderingPipeline::Draw(float DeltaTime)
+{
+	DrawScene(DeltaTime);
+	DirectXPipelineState.Draw(DeltaTime);
+}
+
+void FRenderingPipeline::DrawScene(float DeltaTime)
 {	
 	//主视口
 	GeometryMap.DrawViewport(DeltaTime);
@@ -211,7 +231,6 @@ void FRenderingPipeline::Draw(float DeltaTime)
 	//渲染操作手柄
 	RenderLayer.Draw(RENDERLAYER_OPERATION_HANDLE, DeltaTime);
 
-	DirectXPipelineState.Draw(DeltaTime);
 }
 
 void FRenderingPipeline::PostDraw(float DeltaTime)

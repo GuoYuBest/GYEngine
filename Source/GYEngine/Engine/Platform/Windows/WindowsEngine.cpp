@@ -19,6 +19,17 @@
 #if defined(_WIN32)
 #include "WindowsMessageProcessing.h"
 
+#include <shellapi.h>
+#include <filesystem>
+#include <string_view>
+
+#pragma comment(lib, "Shell32.lib")
+
+namespace
+{
+	constexpr int LightingBaselineWidth = 1280;
+	constexpr int LightingBaselineHeight = 720;
+}
 
 CWindowsEngine::CWindowsEngine()
 	:RenderingEngine(new CDirectX12RenderingEngine())
@@ -53,10 +64,59 @@ int CWindowsEngine::PreInitialize(FWinMainCommandParameters InParameters)
 	//处理命令
 
 
+	if (!ConfigureLightingBaseline())
+	{
+		return 1;
+	}
 	Engine_Log("Engine pre initialization complete.");
 
 	//渲染引擎初始化
 	return RenderingEngine->PreInitialize(InParameters);
+}
+
+bool CWindowsEngine::ConfigureLightingBaseline()
+{
+	int Count = 0;
+	LPWSTR* Args = CommandLineToArgvW(GetCommandLineW(), &Count);
+	if (!Args)
+	{
+		Engine_Log_Error("Could not read engine command line.");
+		return false;
+	}
+	const bool bRequested = Count > 1 && std::wstring_view(Args[1]) == L"--lighting-baseline";
+	if (!bRequested)
+	{
+		LocalFree(Args);
+		return true;
+	}
+
+	const std::wstring_view Preset = Count == 4 ? Args[2] : L"";
+	const bool bValidPreset = Preset == L"material" || Preset == L"outdoor" || Preset == L"indoor";
+	if (!bValidPreset || !Args[3][0])
+	{
+		LocalFree(Args);
+		Engine_Log_Error("Usage: GYEngine.exe --lighting-baseline <material|outdoor|indoor> <new-output-directory>");
+		return false;
+	}
+	LightingBaselineScene = Preset == L"material" ? ELightingBaselineScene::Material :
+		(Preset == L"outdoor" ? ELightingBaselineScene::Outdoor : ELightingBaselineScene::Indoor);
+	const std::filesystem::path OutputDirectory(Args[3]);
+	LocalFree(Args);
+
+	std::error_code Error;
+	if (!std::filesystem::create_directories(OutputDirectory, Error))
+	{
+		Engine_Log_Error("Lighting baseline requires a new writable output directory.");
+		return false;
+	}
+
+	FEngineRenderConfig* Config = FEngineRenderConfig::GetRenderConfig();
+	Config->ClientWidth = LightingBaselineWidth;
+	Config->ClientHeight = LightingBaselineHeight;
+	Config->bEnableSSAO = false;
+	bLightingBaseline = true;
+	RenderingEngine->EnableLightingBaseline(OutputDirectory);
+	return true;
 }
 
 int CWindowsEngine::Initialize(FWinMainCommandParameters InParameters)
@@ -93,10 +153,24 @@ int CWindowsEngine::PostInitialize()
 		return 1;
 	}
 
+	if (bLightingBaseline)
+	{
+		XMFLOAT3 Eye{}, Target{};
+		PopulateLightingBaselineScene(*World, LightingBaselineScene, Eye, Target);
+		World->GetCamera()->SetPosition(Eye);
+		LightingBaselineViewport.ViewPosition = XMFLOAT4(Eye.x, Eye.y, Eye.z, 1.f);
+		XMStoreFloat4x4(&LightingBaselineViewport.ViewMatrix,
+			XMMatrixLookAtLH(XMLoadFloat3(&Eye), XMLoadFloat3(&Target), XMVectorSet(0.f, 1.f, 0.f, 0.f)));
+		XMStoreFloat4x4(&LightingBaselineViewport.ProjectMatrix,
+			XMMatrixPerspectiveFovLH(XM_PIDIV4, static_cast<float>(LightingBaselineWidth) / LightingBaselineHeight, 1.f, 10000.f));
+	}
+	else
+	{
 #if EDITOR_ENGINE
-	EditorEngine->InitializeOperationHandles(*World);
+		EditorEngine->InitializeOperationHandles(*World);
 #endif
-	PopulateDefaultScene(*World);
+		PopulateDefaultScene(*World);
+	}
 
 	const int Result = RenderingEngine->PostInitialize();
 	if (Result != 0)
@@ -104,8 +178,21 @@ int CWindowsEngine::PostInitialize()
 		return Result;
 	}
 
-	Engine_Log("Default scene ready: %u actors (including environment and editor helpers).",
-		static_cast<unsigned int>(World->GetActors().size()));
+#if EDITOR_ENGINE
+	if (bLightingBaseline)
+	{
+		ImGui::GetIO().IniFilename = nullptr;
+	}
+#endif
+	const auto ActorCount = static_cast<unsigned int>(World->GetActors().size());
+	if (bLightingBaseline)
+	{
+		Engine_Log("Lighting baseline scene ready: %u actors.", ActorCount);
+	}
+	else
+	{
+		Engine_Log("Default scene ready: %u actors (including environment and editor helpers).", ActorCount);
+	}
 
 	for (auto& Tmp : GObjects)
 	{
@@ -119,6 +206,19 @@ int CWindowsEngine::PostInitialize()
 
 void CWindowsEngine::Tick(float DeltaTime)
 {
+	if (bLightingBaseline)
+	{
+		constexpr float FixedDelta = 1.f / 60.f;
+		RenderingEngine->UpdateCalculations(FixedDelta, LightingBaselineViewport);
+		RenderingEngine->Tick(FixedDelta);
+		const int Result = RenderingEngine->GetLightingBaselineResult();
+		if (Result >= 0)
+		{
+			PostQuitMessage(Result);
+		}
+		return;
+	}
+
 	if (IsIconic(MainWindowHandle))
 	{
 		// Keep pumping window messages while drawing is suspended.
@@ -157,7 +257,7 @@ void CWindowsEngine::Tick(float DeltaTime)
 void CWindowsEngine::OnResize(int InWidth, int InHeight)
 {
 	// guoyu:窗口创建阶段也可能收到尺寸消息，渲染器初始化完成后才允许重建缓冲区。
-	if (!bRenderingReady || InWidth < 2 || InHeight < 2)
+	if (!bRenderingReady || bLightingBaseline || InWidth < 2 || InHeight < 2)
 	{
 		return;
 	}
@@ -262,7 +362,7 @@ bool CWindowsEngine::CreateMainWindow(FWinMainCommandParameters InParameters)
 		return false;
 	}
 
-	constexpr DWORD WindowStyle = WS_OVERLAPPEDWINDOW;
+	const DWORD WindowStyle = bLightingBaseline ? WS_POPUP : WS_OVERLAPPEDWINDOW;
 	FEngineRenderConfig* RenderConfig = FEngineRenderConfig::GetRenderConfig();
 	RECT RestoreBounds = { 0, 0, RenderConfig->ClientWidth, RenderConfig->ClientHeight };
 	if (!AdjustWindowRect(&RestoreBounds, WindowStyle, FALSE))
@@ -295,7 +395,12 @@ bool CWindowsEngine::CreateMainWindow(FWinMainCommandParameters InParameters)
 
 	const int WorkWidth = WorkArea.right - WorkArea.left;
 	const int WorkHeight = WorkArea.bottom - WorkArea.top;
-	if (WorkWidth > 0 && WorkHeight > 0)
+	if (bLightingBaseline)
+	{
+		WindowX = 0;
+		WindowY = 0;
+	}
+	else if (WorkWidth > 0 && WorkHeight > 0)
 	{
 		// guoyu:用工作区确定启动屏幕，并为取消最大化保留居中的窗口位置。
 		WindowWidth = WorkWidth * 4 / 5;
@@ -316,15 +421,16 @@ bool CWindowsEngine::CreateMainWindow(FWinMainCommandParameters InParameters)
 		return false;
 	}
 
-	ShowWindow(MainWindowHandle, SW_SHOWMAXIMIZED);
-	if (!IsZoomed(MainWindowHandle))
+	if (!bLightingBaseline)
 	{
-		// 第一次调用可能由启动器提供的 STARTUPINFO 覆盖。
 		ShowWindow(MainWindowHandle, SW_SHOWMAXIMIZED);
+		if (!IsZoomed(MainWindowHandle))
+		{
+			// 第一次调用可能由启动器提供的 STARTUPINFO 覆盖。
+			ShowWindow(MainWindowHandle, SW_SHOWMAXIMIZED);
+		}
+		UpdateWindow(MainWindowHandle);
 	}
-
-	//窗口是脏的，刷新一下
-	UpdateWindow(MainWindowHandle);
 
 	RECT ClientRect = {};
 	if (!GetClientRect(MainWindowHandle, &ClientRect))
@@ -343,6 +449,12 @@ bool CWindowsEngine::CreateMainWindow(FWinMainCommandParameters InParameters)
 		return false;
 	}
 
+	if (bLightingBaseline && (RenderConfig->ClientWidth != LightingBaselineWidth ||
+		RenderConfig->ClientHeight != LightingBaselineHeight))
+	{
+		Engine_Log_Error("Could not create the fixed-size lighting baseline render surface.");
+		return false;
+	}
 	Engine_Log("Initial client size: %d x %d.", RenderConfig->ClientWidth, RenderConfig->ClientHeight);
 
 	const HMONITOR ActiveMonitor = MonitorFromWindow(MainWindowHandle, MONITOR_DEFAULTTONEAREST);

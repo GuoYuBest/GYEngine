@@ -28,7 +28,9 @@ public:
 	void BuildPipeline();
 
 	virtual void PreDraw(float DeltaTime);
+	HRESULT PreDraw(float DeltaTime, ID3D12QueryHeap* TimestampHeap, UINT StartQuery);
 	virtual void Draw(float DeltaTime);
+	void DrawScene(float DeltaTime);
 	virtual void PostDraw(float DeltaTime);
 	void DrawEditor(float DeltaTime, D3D12_CPU_DESCRIPTOR_HANDLE EditorTarget);
 

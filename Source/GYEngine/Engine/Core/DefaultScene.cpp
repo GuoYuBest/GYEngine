@@ -200,3 +200,138 @@ void PopulateDefaultScene(CWorld& World)
 
 	}
 }
+
+namespace
+{
+	void SetBaselineMaterial(GMesh& Mesh, const fvector_4d& Color, float Roughness, float Metallic = 0.f)
+	{
+		const auto* Materials = Mesh.GetMaterials();
+		if (Materials && !Materials->empty() && Materials->front())
+		{
+			auto& Material = *Materials->front();
+			Material.SetMaterialType(EMaterialType::PBR);
+			Material.SetBaseColor(Color);
+			Material.SetRoughness(Roughness);
+			Material.SetMetallicity(Metallic);
+		}
+	}
+
+	void AddBaselineDaylight(CWorld& World, float Pitch, float Yaw, float Intensity)
+	{
+		if (auto* Light = World.CreateActorObject<GParallelLight>())
+		{
+			Light->Rename("Baseline Key Light");
+			// The directional light uses rotation only. Its wireframe editor mesh stays out of view.
+			Light->SetPosition(XMFLOAT3(0.f, 75.f, -80.f));
+			Light->SetRotation(fvector_3d(Pitch, Yaw, 0.f));
+			Light->SetLightIntensity(fvector_3d(Intensity));
+		}
+		if (auto* Sky = World.CreateActorObject<GSky>())
+		{
+			Sky->Rename("Baseline Sky");
+		}
+		// With no fog actor, the existing mesh permutation compiles without fog.
+	}
+
+	void AddBaselineBox(CWorld& World, const char* Name, const XMFLOAT3& Center,
+		const XMFLOAT3& Size, const fvector_4d& Color)
+	{
+		if (auto* Box = World.CreateActorObject<GBoxMesh>())
+		{
+			Box->Rename(Name);
+			Box->CreateMesh(Size.y, Size.x, Size.z);
+			Box->SetPosition(Center);
+			SetBaselineMaterial(*Box, Color, 0.7f);
+		}
+	}
+
+	void AddBaselineGround(CWorld& World, const XMFLOAT3& Center, float Width, float Depth,
+		const fvector_4d& Color)
+	{
+		if (auto* Ground = World.CreateActorObject<GPlaneMesh>())
+		{
+			Ground->Rename("Baseline Ground");
+			Ground->CreateMesh(Depth, Width, 2, 2);
+			Ground->SetPosition(Center);
+			SetBaselineMaterial(*Ground, Color, 0.8f);
+		}
+	}
+
+	void PopulateBaselineMaterials(CWorld& World)
+	{
+		AddBaselineDaylight(World, 33.f, 28.f, 1.8f);
+		constexpr float Roughness[] = { 0.1f, 0.4f, 0.8f };
+		constexpr const char* Names[][3] = {
+			{ "Metal 0.10", "Metal 0.40", "Metal 0.80" },
+			{ "Dielectric 0.10", "Dielectric 0.40", "Dielectric 0.80" }
+		};
+		const fvector_4d BaseColor(0.65f, 0.39f, 0.19f, 1.f);
+		for (int Row = 0; Row < 2; ++Row)
+		{
+			for (int Column = 0; Column < 3; ++Column)
+			{
+				if (auto* Sphere = World.CreateActorObject<GSphereMesh>())
+				{
+					Sphere->Rename(Names[Row][Column]);
+					// Matching subdivisions keep the existing sphere index stride aligned.
+					Sphere->CreateMesh(1.45f, 48, 48);
+					Sphere->SetPosition(XMFLOAT3((Column - 1) * 3.7f, Row == 0 ? 1.7f : -1.7f, 0.f));
+					SetBaselineMaterial(*Sphere, BaseColor, Roughness[Column], Row == 0 ? 1.f : 0.f);
+				}
+			}
+		}
+	}
+
+	void PopulateBaselineOutdoor(CWorld& World)
+	{
+		AddBaselineDaylight(World, 30.f, -63.f, 1.5f);
+		const fvector_4d GroundColor(0.43f, 0.41f, 0.37f, 1.f);
+		const fvector_4d CasterColor(0.60f, 0.57f, 0.50f, 1.f);
+		AddBaselineGround(World, XMFLOAT3(0.f, 0.f, 27.f), 130.f, 140.f, GroundColor);
+		AddBaselineBox(World, "Near Shadow Caster", XMFLOAT3(-2.f, 2.f, -3.f),
+			XMFLOAT3(3.2f, 4.f, 3.2f), CasterColor);
+		AddBaselineBox(World, "Middle Shadow Caster", XMFLOAT3(5.f, 3.f, 19.f),
+			XMFLOAT3(3.6f, 6.f, 3.6f), CasterColor);
+		AddBaselineBox(World, "Far Shadow Caster", XMFLOAT3(-7.f, 4.5f, 49.f),
+			XMFLOAT3(4.4f, 9.f, 4.4f), CasterColor);
+	}
+
+	void PopulateBaselineIndoor(CWorld& World)
+	{
+		AddBaselineDaylight(World, 52.f, -34.f, 1.3f);
+		const fvector_4d Neutral(0.62f, 0.62f, 0.62f, 1.f);
+		const fvector_4d Red(0.61f, 0.045f, 0.035f, 1.f);
+		AddBaselineGround(World, XMFLOAT3(0.f, 0.f, 2.4f), 13.f, 12.f, Neutral);
+		AddBaselineBox(World, "Neutral Back Wall", XMFLOAT3(0.f, 3.25f, 8.6f),
+			XMFLOAT3(13.f, 6.5f, 0.4f), Neutral);
+		AddBaselineBox(World, "Red Wall", XMFLOAT3(-6.3f, 3.25f, 2.4f),
+			XMFLOAT3(0.4f, 6.5f, 12.f), Red);
+		AddBaselineBox(World, "Overhang", XMFLOAT3(-4.0f, 5.8f, 6.0f),
+			XMFLOAT3(4.2f, 0.35f, 4.8f), Neutral);
+		AddBaselineBox(World, "Contact Occluder", XMFLOAT3(-2.8f, 0.95f, 2.9f),
+			XMFLOAT3(1.5f, 1.9f, 1.5f), Neutral);
+	}
+}
+
+void PopulateLightingBaselineScene(CWorld& World, ELightingBaselineScene Scene,
+	DirectX::XMFLOAT3& Eye, DirectX::XMFLOAT3& Target)
+{
+	switch (Scene)
+	{
+		case ELightingBaselineScene::Material:
+			Eye = XMFLOAT3(0.f, 0.f, -13.f);
+			Target = XMFLOAT3(0.f, 0.f, 0.f);
+			PopulateBaselineMaterials(World);
+			break;
+		case ELightingBaselineScene::Outdoor:
+			Eye = XMFLOAT3(13.f, 11.f, -22.f);
+			Target = XMFLOAT3(1.f, 2.2f, 18.f);
+			PopulateBaselineOutdoor(World);
+			break;
+		case ELightingBaselineScene::Indoor:
+			Eye = XMFLOAT3(8.f, 4.7f, -13.f);
+			Target = XMFLOAT3(-1.2f, 2.4f, 4.3f);
+			PopulateBaselineIndoor(World);
+			break;
+	}
+}

@@ -2,6 +2,8 @@
 #include "../../Core/RenderingEngine.h"
 #include "../../../../Core/Viewport/ViewportInfo.h"
 
+#include <filesystem>
+
 class CLightManage;
 class CMeshManage;
 class CWorld;
@@ -25,6 +27,9 @@ public:
 	virtual int PreShutdown();
 	virtual int Shutdown();
 	virtual int PostShutdown();
+
+	void EnableLightingBaseline(const std::filesystem::path& OutputDirectory);
+	int GetLightingBaselineResult() const;
 public:
 	void StartSetMainViewportRenderTarget();
 	void ComposeSceneColor(float InExposureEV = 0.f);
@@ -54,6 +59,21 @@ protected:
 	bool ResizeBackBuffers(int Width, int Height);
 	bool BuildToneMapPipeline();
 	bool ResizeSceneColor(int Width, int Height);
+
+private:
+	bool InitializeLightingBaseline();
+	void RecordLightingBaselineReadback();
+	bool WriteLightingBaselineResults();
+
+	std::filesystem::path LightingBaselineOutputDirectory;
+	ComPtr<ID3D12QueryHeap> LightingBaselineQueries;
+	ComPtr<ID3D12Resource> LightingBaselineTimestamps;
+	ComPtr<ID3D12Resource> LightingBaselineImage;
+	D3D12_PLACED_SUBRESOURCE_FOOTPRINT LightingBaselineImageFootprint{};
+	UINT64 LightingBaselineTimestampFrequency = 0;
+	UINT64 LightingBaselineImageBytes = 0;
+	UINT LightingBaselineFrame = 0;
+	int LightingBaselineResult = -1;
 
 protected:
 	CLightManage* LightManage;

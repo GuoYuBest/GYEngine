@@ -53,6 +53,30 @@ GYEngine 是运行在 Windows 上的 C++ 3D 引擎和场景编辑器。启动编
 - 场景在 `R16G16B16A16_FLOAT` 缓冲区内完成线性光照与混合。输出阶段执行曝光、色调映射和屏幕空间边缘抗锯齿，再绘制编辑器 UI。
 - 渲染管线包含屏幕空间环境光遮蔽（SSAO），当前默认关闭。相关开关位于 [EngineRenderConfig.cpp](Source/GYEngine/Engine/Config/EngineRenderConfig.cpp)。
 
+#### 光照基线
+
+在仓库根目录运行以下 PowerShell 命令。每组在独立进程中采集并自动退出，使用固定相机、灯光、1280 × 720、0 EV 和默认关闭的 SSAO。
+
+```powershell
+$baselineRun = Join-Path $PWD ("Saved/LightingBaseline/" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+foreach ($preset in 'material', 'outdoor', 'indoor') {
+    $presetOutput = Join-Path $baselineRun $preset
+    $capture = Start-Process .\Binaries\Win64\GYEngine.exe -WindowStyle Hidden -Wait -PassThru `
+        -ArgumentList "--lighting-baseline $preset `"$presetOutput`""
+    if ($capture.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $presetOutput 'summary.txt'))) {
+        throw "Lighting baseline failed for $preset. See Saved/Logs."
+    }
+}
+```
+
+- `material` 从上到下为金属与非金属，从左到右为 0.10、0.40、0.80 粗糙度，使用相同底色。
+- `outdoor` 在固定方向光下观察近、中、远三处投影。
+- `indoor` 用红墙、灰白地面和遮挡检验角落照明，为后续反弹光测量保留对照。
+
+每组输出 `scene.png`、`gpu-frame-times.csv` 和 `summary.txt`。截图取自色调映射后的场景缓冲区。30 帧预热后，用 D3D12 时间戳采集 120 帧场景渲染及合成的 GPU 耗时，排除界面、截图回读、呈现和 CPU 等待。采集完成后最后写出摘要，包含采样数、中位数和 P95。
+
+对比前后的版本时，在同一 GPU、驱动和构建配置上各运行至少两遍，记录对应提交号。先对照同一版本的截图和时间波动；只有变化大于重复采集的波动时，才归因于改动。每次使用新输出目录，保留历次图片和原始样本。
+
 ### 网格、动画与资源
 
 - 内置平面、立方体、球体、圆柱、圆环和金字塔等程序化网格。支持读取 FBX 静态和骨骼网格、基础 OBJ 网格以及 DDS 纹理。

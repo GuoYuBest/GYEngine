@@ -10,7 +10,7 @@ struct FDirectXPipelineState :public IDirectXDeviceInterfece_Struct
 public:
 	FDirectXPipelineState();
 
-	void PreDraw(float DeltaTime);
+	HRESULT PreDraw(float DeltaTime);
 	void Draw(float DeltaTime);
 	void PostDraw(float DeltaTime);
 

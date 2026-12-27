@@ -2,8 +2,12 @@
 #include "CoreObject/CoreMinimalObject.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
+#include <fstream>
+#include <iomanip>
+#include <locale>
 #include "../../../../Config/EngineRenderConfig.h"
 #include "../../../../Rendering/Core/Rendering.h"
 #include "../../../../Mesh/Core/MeshManage.h"
@@ -16,6 +20,90 @@
 
 #if defined(_WIN32)
 #include "../../../../Core/WinMainCommandParameters.h"
+#include <wincodec.h>
+
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "windowscodecs.lib")
+
+namespace
+{
+	constexpr UINT LightingBaselineWarmupFrames = 30;
+	constexpr UINT LightingBaselineSampleFrames = 120;
+	constexpr UINT LightingBaselineTotalFrames = LightingBaselineWarmupFrames + LightingBaselineSampleFrames;
+	constexpr UINT LightingBaselineQueryCount = LightingBaselineSampleFrames * 2;
+	constexpr UINT64 LightingBaselineTimestampBytes = LightingBaselineQueryCount * sizeof(UINT64);
+	constexpr float LightingBaselineExposureEV = 0.f;
+
+	class FScopedComInitialization
+	{
+	public:
+		~FScopedComInitialization()
+		{
+			if (SUCCEEDED(Result))
+			{
+				CoUninitialize();
+			}
+		}
+
+		const HRESULT Result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+	};
+
+	HRESULT WriteLightingBaselinePng(const std::filesystem::path& Path, UINT Width, UINT Height,
+		const BYTE* Pixels, UINT SourceStride)
+	{
+		const FScopedComInitialization Com;
+		if (FAILED(Com.Result) && Com.Result != RPC_E_CHANGED_MODE)
+		{
+			return Com.Result;
+		}
+
+		ComPtr<IWICImagingFactory> Factory;
+		ComPtr<IWICStream> Stream;
+		ComPtr<IWICBitmapEncoder> Encoder;
+		ComPtr<IWICBitmapFrameEncode> Frame;
+		WICPixelFormatGUID Format = GUID_WICPixelFormat32bppBGRA;
+		HRESULT Result;
+		if (FAILED(Result = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&Factory))) ||
+			FAILED(Result = Factory->CreateStream(&Stream)) ||
+			FAILED(Result = Stream->InitializeFromFilename(Path.c_str(), GENERIC_WRITE)) ||
+			FAILED(Result = Factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &Encoder)) ||
+			FAILED(Result = Encoder->Initialize(Stream.Get(), WICBitmapEncoderNoCache)) ||
+			FAILED(Result = Encoder->CreateNewFrame(&Frame, nullptr)) ||
+			FAILED(Result = Frame->Initialize(nullptr)) ||
+			FAILED(Result = Frame->SetSize(Width, Height)) ||
+			FAILED(Result = Frame->SetPixelFormat(&Format)))
+		{
+			return Result;
+		}
+		if (Format != GUID_WICPixelFormat32bppBGRA)
+		{
+			return WINCODEC_ERR_UNSUPPORTEDPIXELFORMAT;
+		}
+
+		// Convert each RGBA row to the native PNG encoder's BGRA format, skipping D3D12 row padding.
+		std::vector<BYTE> Row(Width * 4);
+		for (UINT Y = 0; Y < Height; ++Y)
+		{
+			const BYTE* Source = Pixels + static_cast<size_t>(Y) * SourceStride;
+			for (UINT X = 0; X < Width; ++X, Source += 4)
+			{
+				const UINT Pixel = X * 4;
+				Row[Pixel] = Source[2];
+				Row[Pixel + 1] = Source[1];
+				Row[Pixel + 2] = Source[0];
+				Row[Pixel + 3] = Source[3];
+			}
+			const auto RowBytes = static_cast<UINT>(Row.size());
+			Result = Frame->WritePixels(1, RowBytes, RowBytes, Row.data());
+			if (FAILED(Result))
+			{
+				return Result;
+			}
+		}
+		Result = Frame->Commit();
+		return FAILED(Result) ? Result : Encoder->Commit();
+	}
+}
 
 CDirectXRenderingEngine::CDirectXRenderingEngine()
 	:CurrentFenceIndex(0)
@@ -52,7 +140,8 @@ int CDirectXRenderingEngine::Initialize(FWinMainCommandParameters InParameters)
 {
 	const FEngineRenderConfig* RenderConfig = FEngineRenderConfig::GetRenderConfig();
 	if (!InitializeDirect3D() || !BuildToneMapPipeline() ||
-		!ResizeBackBuffers(RenderConfig->ClientWidth, RenderConfig->ClientHeight))
+		!ResizeBackBuffers(RenderConfig->ClientWidth, RenderConfig->ClientHeight) ||
+		(!LightingBaselineOutputDirectory.empty() && !InitializeLightingBaseline()))
 	{
 		return 1;
 	}
@@ -106,15 +195,53 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 		return;
 	}
 
-	MeshManage->PreDraw(DeltaTime);
+	const bool bLightingBaseline = !LightingBaselineOutputDirectory.empty();
+	const bool bRecordTime = bLightingBaseline && LightingBaselineFrame >= LightingBaselineWarmupFrames;
+	const bool bLastSample = bLightingBaseline && LightingBaselineFrame + 1 == LightingBaselineTotalFrames;
+	const UINT Query = bRecordTime ? 2 * (LightingBaselineFrame - LightingBaselineWarmupFrames) : 0;
+	auto* Pipeline = MeshManage->GetRenderingPipeline();
+	if (bLightingBaseline)
+	{
+		auto* TimestampHeap = bRecordTime ? LightingBaselineQueries.Get() : nullptr;
+		if (!CheckRenderResult(Pipeline->PreDraw(DeltaTime, TimestampHeap, Query), "GraphicsCommandList::Reset (baseline frame)"))
+		{
+			return;
+		}
+	}
+	else
+	{
+		MeshManage->PreDraw(DeltaTime);
+	}
 
 	StartSetMainViewportRenderTarget();
 
-	MeshManage->Draw(DeltaTime);
+	if (bLightingBaseline)
+	{
+		Pipeline->DrawScene(DeltaTime);
+	}
+	else
+	{
+		MeshManage->Draw(DeltaTime);
+	}
 	MeshManage->PostDraw(DeltaTime);
 
-	ComposeSceneColor();
-	MeshManage->GetRenderingPipeline()->DrawEditor(DeltaTime, GetCurrentSwapBufferView());
+	if (bLightingBaseline)
+	{
+		ComposeSceneColor(LightingBaselineExposureEV);
+		if (bRecordTime)
+		{
+			GraphicsCommandList->EndQuery(LightingBaselineQueries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, Query + 1);
+		}
+		if (bLastSample)
+		{
+			RecordLightingBaselineReadback();
+		}
+	}
+	else
+	{
+		ComposeSceneColor();
+		Pipeline->DrawEditor(DeltaTime, GetCurrentSwapBufferView());
+	}
 	EndSetMainViewportRenderTarget();
 
 	if (!CheckRenderResult(GraphicsCommandList->Close(), "GraphicsCommandList::Close (frame)"))
@@ -124,6 +251,20 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 
 	ID3D12CommandList* CommandList[] = { GraphicsCommandList.Get() };
 	CommandQueue->ExecuteCommandLists(_countof(CommandList), CommandList);
+	if (bLightingBaseline)
+	{
+		// Baseline rendering uses the hidden window's buffer without presenting it.
+		if (WaitForGPUCommands())
+		{
+			++LightingBaselineFrame;
+			if (bLastSample)
+			{
+				LightingBaselineResult = WriteLightingBaselineResults() ? 0 : 1;
+			}
+		}
+		return;
+	}
+
 
 	// guoyu:当前复用同一个命令分配器，本帧提交后等待 GPU 完成，再进入下一帧。
 	if (CheckRenderResult(SwapChain->Present(0, 0), "SwapChain::Present"))
@@ -134,7 +275,7 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 
 void CDirectXRenderingEngine::OnResize(int InWidth, int InHeight)
 {
-	if (bRenderFailed || InWidth < 2 || InHeight < 2)
+	if (bRenderFailed || !LightingBaselineOutputDirectory.empty() || InWidth < 2 || InHeight < 2)
 	{
 		return;
 	}
@@ -147,6 +288,164 @@ void CDirectXRenderingEngine::OnResize(int InWidth, int InHeight)
 	{
 		Engine_Log("Viewport resized to %d x %d.", InWidth, InHeight);
 	}
+}
+
+void CDirectXRenderingEngine::EnableLightingBaseline(const std::filesystem::path& OutputDirectory)
+{
+	LightingBaselineOutputDirectory = OutputDirectory;
+}
+
+int CDirectXRenderingEngine::GetLightingBaselineResult() const
+{
+	return bRenderFailed ? 1 : LightingBaselineResult;
+}
+
+bool CDirectXRenderingEngine::InitializeLightingBaseline()
+{
+	D3D12_QUERY_HEAP_DESC QueryDesc = {};
+	QueryDesc.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+	QueryDesc.Count = LightingBaselineQueryCount;
+	if (!CheckRenderResult(CommandQueue->GetTimestampFrequency(&LightingBaselineTimestampFrequency), "Get baseline timestamp frequency") ||
+		!CheckRenderResult(LightingBaselineTimestampFrequency ? S_OK : E_FAIL, "Validate baseline timestamp frequency") ||
+		!CheckRenderResult(D3dDevice->CreateQueryHeap(&QueryDesc, IID_PPV_ARGS(&LightingBaselineQueries)), "Create baseline timestamp heap"))
+	{
+		return false;
+	}
+
+	const auto BackBufferDesc = GetCurrentSwapBuff()->GetDesc();
+	if (!CheckRenderResult(BackBufferDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM && BackBufferDesc.SampleDesc.Count == 1
+		? S_OK : E_FAIL, "Validate baseline back buffer format"))
+	{
+		return false;
+	}
+	D3dDevice->GetCopyableFootprints(&BackBufferDesc, 0, 1, 0, &LightingBaselineImageFootprint, nullptr, nullptr,
+		&LightingBaselineImageBytes);
+
+	const CD3DX12_HEAP_PROPERTIES Heap(D3D12_HEAP_TYPE_READBACK);
+	const auto TimestampDesc = CD3DX12_RESOURCE_DESC::Buffer(LightingBaselineTimestampBytes);
+	const auto ImageDesc = CD3DX12_RESOURCE_DESC::Buffer(LightingBaselineImageBytes);
+	return CheckRenderResult(D3dDevice->CreateCommittedResource(&Heap, D3D12_HEAP_FLAG_NONE, &TimestampDesc,
+		D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&LightingBaselineTimestamps)), "Create baseline timestamp readback") &&
+		CheckRenderResult(D3dDevice->CreateCommittedResource(&Heap, D3D12_HEAP_FLAG_NONE, &ImageDesc,
+			D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&LightingBaselineImage)), "Create baseline image readback");
+}
+
+void CDirectXRenderingEngine::RecordLightingBaselineReadback()
+{
+	GraphicsCommandList->ResolveQueryData(LightingBaselineQueries.Get(), D3D12_QUERY_TYPE_TIMESTAMP,
+		0, LightingBaselineQueryCount, LightingBaselineTimestamps.Get(), 0);
+
+	auto* BackBuffer = GetCurrentSwapBuff();
+	const auto ToCopySource = CD3DX12_RESOURCE_BARRIER::Transition(BackBuffer,
+		D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+	GraphicsCommandList->ResourceBarrier(1, &ToCopySource);
+	const CD3DX12_TEXTURE_COPY_LOCATION Source(BackBuffer, 0);
+	const CD3DX12_TEXTURE_COPY_LOCATION Destination(LightingBaselineImage.Get(), LightingBaselineImageFootprint);
+	GraphicsCommandList->CopyTextureRegion(&Destination, 0, 0, 0, &Source, nullptr);
+	const auto ToRenderTarget = CD3DX12_RESOURCE_BARRIER::Transition(BackBuffer,
+		D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+	GraphicsCommandList->ResourceBarrier(1, &ToRenderTarget);
+}
+
+bool CDirectXRenderingEngine::WriteLightingBaselineResults()
+{
+	void* TimestampBytes = nullptr;
+	const D3D12_RANGE TimestampRange{ 0, LightingBaselineTimestampBytes };
+	const D3D12_RANGE NoCpuWrites{ 0, 0 };
+	if (!CheckRenderResult(LightingBaselineTimestamps->Map(0, &TimestampRange, &TimestampBytes), "Map baseline timestamps"))
+	{
+		return false;
+	}
+
+	std::array<double, LightingBaselineSampleFrames> Samples{};
+	const auto* Timestamps = static_cast<const UINT64*>(TimestampBytes);
+	bool bTimeSamplesValid = true;
+	for (UINT Index = 0; Index < LightingBaselineSampleFrames; ++Index)
+	{
+		const UINT64 Start = Timestamps[2 * Index];
+		const UINT64 Finish = Timestamps[2 * Index + 1];
+		if (Finish <= Start)
+		{
+			bTimeSamplesValid = false;
+			break;
+		}
+		Samples[Index] = static_cast<double>(Finish - Start) * 1000.0 / static_cast<double>(LightingBaselineTimestampFrequency);
+	}
+	LightingBaselineTimestamps->Unmap(0, &NoCpuWrites);
+	if (!CheckRenderResult(bTimeSamplesValid ? S_OK : E_FAIL, "Validate baseline timestamps"))
+	{
+		return false;
+	}
+
+	DXGI_ADAPTER_DESC1 AdapterDesc{};
+	ComPtr<IDXGIAdapter1> Adapter;
+	if (!CheckRenderResult(DXGIFactory->EnumAdapterByLuid(D3dDevice->GetAdapterLuid(), IID_PPV_ARGS(&Adapter)),
+		"Get baseline GPU adapter") ||
+		!CheckRenderResult(Adapter->GetDesc1(&AdapterDesc), "Get baseline GPU description"))
+	{
+		return false;
+	}
+	char AdapterDescription[512]{};
+	if (!WideCharToMultiByte(CP_UTF8, 0, AdapterDesc.Description, -1, AdapterDescription, sizeof(AdapterDescription), nullptr, nullptr))
+	{
+		return CheckRenderResult(HRESULT_FROM_WIN32(GetLastError()), "Convert baseline GPU description");
+	}
+
+	void* ImageBytes = nullptr;
+	const D3D12_RANGE ImageRange{ 0, static_cast<SIZE_T>(LightingBaselineImageBytes) };
+	if (!CheckRenderResult(LightingBaselineImage->Map(0, &ImageRange, &ImageBytes), "Map baseline image"))
+	{
+		return false;
+	}
+	const auto& Footprint = LightingBaselineImageFootprint.Footprint;
+	const auto* ImagePixels = static_cast<const BYTE*>(ImageBytes) + LightingBaselineImageFootprint.Offset;
+	const HRESULT ScreenshotResult = WriteLightingBaselinePng(LightingBaselineOutputDirectory / "scene.png",
+		Footprint.Width, Footprint.Height, ImagePixels, Footprint.RowPitch);
+	LightingBaselineImage->Unmap(0, &NoCpuWrites);
+	if (!CheckRenderResult(ScreenshotResult, "Write baseline scene.png"))
+	{
+		return false;
+	}
+
+	std::ofstream Csv(LightingBaselineOutputDirectory / "gpu-frame-times.csv");
+	Csv.imbue(std::locale::classic());
+	Csv << "sample,gpu_ms\n" << std::fixed << std::setprecision(6);
+	for (UINT Index = 0; Index < LightingBaselineSampleFrames; ++Index)
+	{
+		Csv << Index + 1 << ',' << Samples[Index] << '\n';
+	}
+	Csv.close();
+	if (!CheckRenderResult(Csv ? S_OK : E_FAIL, "Write baseline gpu-frame-times.csv"))
+	{
+		return false;
+	}
+
+	std::sort(Samples.begin(), Samples.end());
+	const double Median = (Samples[Samples.size() / 2 - 1] + Samples[Samples.size() / 2]) * 0.5;
+	const size_t P95Index = (Samples.size() * 95 + 99) / 100 - 1;
+	// Publish summary.txt last, after both capture files have been written successfully.
+	const auto SummaryPath = LightingBaselineOutputDirectory / "summary.tmp";
+	std::ofstream Summary(SummaryPath);
+	Summary.imbue(std::locale::classic());
+	Summary << std::fixed << std::setprecision(6)
+		<< "width=" << Footprint.Width << "\nheight=" << Footprint.Height
+		<< "\nexposure_ev=" << LightingBaselineExposureEV
+		<< "\nssao=" << (FEngineRenderConfig::GetRenderConfig()->bEnableSSAO ? "on" : "off")
+		<< "\nadapter=" << AdapterDescription
+		<< "\nadapter_vendor_id=" << AdapterDesc.VendorId << "\nadapter_device_id=" << AdapterDesc.DeviceId
+		<< "\nadapter_software=" << ((AdapterDesc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0)
+		<< "\ntimestamp_hz=" << LightingBaselineTimestampFrequency
+		<< "\nwarmup_frames=" << LightingBaselineWarmupFrames << "\nsample_frames=" << LightingBaselineSampleFrames
+		<< "\nmedian_gpu_ms=" << Median << "\np95_gpu_ms=" << Samples[P95Index]
+		<< "\nmin_gpu_ms=" << Samples.front() << "\nmax_gpu_ms=" << Samples.back() << '\n';
+	Summary.close();
+	if (!CheckRenderResult(Summary ? S_OK : E_FAIL, "Write baseline summary"))
+	{
+		return false;
+	}
+	std::error_code Error;
+	std::filesystem::rename(SummaryPath, LightingBaselineOutputDirectory / "summary.txt", Error);
+	return CheckRenderResult(Error ? E_FAIL : S_OK, "Publish baseline summary.txt");
 }
 
 bool CDirectXRenderingEngine::ResizeBackBuffers(int Width, int Height)

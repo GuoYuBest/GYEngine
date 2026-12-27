@@ -2,8 +2,10 @@
 
 #if defined(_WIN32)
 #include "../../Core/Engine.h"
+#include "../../Core/Viewport/ViewportInfo.h"
 #include "../../Rendering/Enigne/Core/RenderingEngine.h"
 
+enum class ELightingBaselineScene;
 class CDirectXRenderingEngine;
 class CWorld;
 class CMeshManage;
@@ -38,7 +40,11 @@ public:
 	bool CreateMainWindow(FWinMainCommandParameters InParameters);
 
 protected:
+	bool ConfigureLightingBaseline();
 	HWND MainWindowHandle = nullptr;//主windows句柄
+	ELightingBaselineScene LightingBaselineScene{};
+	FViewportInfo LightingBaselineViewport{};
+	bool bLightingBaseline = false;
 
 protected:
 	CDirectXRenderingEngine* RenderingEngine;
