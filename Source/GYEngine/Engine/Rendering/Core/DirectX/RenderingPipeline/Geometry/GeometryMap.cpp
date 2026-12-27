@@ -13,6 +13,7 @@
 #include "../../../../../Component/Light/Core/LightComponent.h"
 #include "../../../RenderingTextureResourcesUpdate.h"
 #include "../RenderLayer/RenderLayerManage.h"
+#include "../UI/IMGUIPipeline.h"
 #include "Core/AssetPackage.h"
 #include "Core/ImportedAsset.h"
 #include <algorithm>
@@ -468,7 +469,7 @@ void FGeometryMap::BuildDescriptorHeap()
 		1 + //Noise图
 		1 + //SSAO
 #if EDITOR_ENGINE
-		1 + // Asset preview SRV, reserved at the end of the heap.
+		FIMGUIPipeline::PreviewDescriptorCount + // Asset and material preview SRVs, reserved at the end.
 #endif
 		1); //双边模糊
 }

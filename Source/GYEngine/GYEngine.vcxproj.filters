@@ -7,6 +7,9 @@
         <Filter Include="EditorEngine">
             <UniqueIdentifier>{3E6940AB-CCA9-4DD7-8D30-697B3B9143BF}</UniqueIdentifier>
         </Filter>
+        <Filter Include="EditorEngine\MaterialEditor">
+            <UniqueIdentifier>{373D82E5-6978-49BA-A6FC-545D8398C396}</UniqueIdentifier>
+        </Filter>
         <Filter Include="EditorEngine\BlueprintEditor">
             <UniqueIdentifier>{87183878-446B-41B0-BCB3-9D2EB17B12B5}</UniqueIdentifier>
         </Filter>
@@ -599,6 +602,9 @@
         </ClCompile>
         <ClCompile Include="EditorEngine\EditorEngine.cpp">
             <Filter>EditorEngine</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\MaterialEditor\MaterialEditor.cpp">
+            <Filter>EditorEngine\MaterialEditor</Filter>
         </ClCompile>
         <ClCompile Include="EditorEngine\LogEditor\LogEditor.cpp">
             <Filter>EditorEngine\LogEditor</Filter>
@@ -1295,6 +1301,9 @@
         </ClInclude>
         <ClInclude Include="EditorEngine\EditorEngine.h">
             <Filter>EditorEngine</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\MaterialEditor\MaterialEditor.h">
+            <Filter>EditorEngine\MaterialEditor</Filter>
         </ClInclude>
         <ClInclude Include="EditorEngine\LogEditor\LogEditor.h">
             <Filter>EditorEngine\LogEditor</Filter>

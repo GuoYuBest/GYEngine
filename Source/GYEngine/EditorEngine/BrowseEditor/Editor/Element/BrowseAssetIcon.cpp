@@ -2,6 +2,7 @@
 #include "../Menu/ObjectAssetMenuEditor.h"
 #include "../../Preview/AssetPreviewEditor.h"
 #include "../../../Core/EditorCommon.h"
+#include "../../../MaterialEditor/MaterialEditor.h"
 #include "../../../../Engine/Math/EngineMath.h"
 #include "Core/AssetAssistLibrary.h"
 
@@ -14,6 +15,7 @@ namespace
 		case ImportedAsset::EType::Dds: return "Texture";
 		case ImportedAsset::EType::Obj: return "OBJ Mesh";
 		case ImportedAsset::EType::Fbx: return "FBX Mesh";
+		case ImportedAsset::EType::Material: return "Material";
 		case ImportedAsset::EType::Invalid: return "Invalid";
 		default: return "Blueprint";
 		}
@@ -68,7 +70,14 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const char* AssetFileName, Im
 		const bool bIconHovered = ImGui::IsItemHovered();
 		if (bIconHovered && !bBlueprint && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 		{
-			AssetPreviewEditor::Open(AssetFileName, AssetType);
+			if (AssetType == ImportedAsset::EType::Material)
+			{
+				MaterialEditor::Open(AssetFileName);
+			}
+			else
+			{
+				AssetPreviewEditor::Open(AssetFileName, AssetType);
+			}
 		}
 		AssetMenu.DrawAssetActions(AssetFileName, bBlueprint);
 		if (bIconHovered && AssetType != ImportedAsset::EType::NotImported)
@@ -83,6 +92,7 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const char* AssetFileName, Im
 			else
 			{
 				ImGui::SetTooltip("%s\n%s%s", AssetName, GetAssetTypeLabel(AssetType),
+					AssetType == ImportedAsset::EType::Material ? "\nDouble-click to edit." :
 					AssetType == ImportedAsset::EType::Invalid ? "" : "\nDouble-click to preview.");
 			}
 		}

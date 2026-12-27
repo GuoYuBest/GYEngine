@@ -2,6 +2,7 @@
 #include "../../../Engine/Shader/Core/Shader.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <limits>
@@ -12,6 +13,69 @@ namespace
 	constexpr DXGI_FORMAT DepthFormat = DXGI_FORMAT_D32_FLOAT;
 	constexpr float ClearColor[] = { 0.075f, 0.089f, 0.111f, 1.f };
 	constexpr UINT MatrixConstantCount = sizeof(XMFLOAT4X4) / sizeof(uint32_t);
+	struct FMaterialPreviewConstants
+	{
+		XMFLOAT3 CameraPosition;
+		float Roughness;
+		XMFLOAT3 BaseColor;
+		float Metallic;
+		uint32_t HasBaseColorTexture;
+		uint32_t HasNormalTexture;
+		uint32_t BaseColorNeedsSrgbDecode;
+		uint32_t Padding = 0;
+	};
+	constexpr UINT MaterialConstantCount = sizeof(FMaterialPreviewConstants) / sizeof(uint32_t);
+	static_assert(MaterialConstantCount == 12);
+
+	const FVertexMeshData& GetMaterialSphere()
+	{
+		static const FVertexMeshData Sphere = []
+		{
+			constexpr unsigned LatitudeSegments = 40;
+			constexpr unsigned LongitudeSegments = 64;
+			constexpr unsigned RingSize = LongitudeSegments + 1;
+			FVertexMeshData Mesh;
+			Mesh.VertexData.reserve((LatitudeSegments + 1) * RingSize);
+			Mesh.IndexData.reserve(6 * (LatitudeSegments - 1) * LongitudeSegments);
+			for (unsigned Latitude = 0; Latitude <= LatitudeSegments; ++Latitude)
+			{
+				const float V = static_cast<float>(Latitude) / LatitudeSegments;
+				const float Radius = (Latitude == 0 || Latitude == LatitudeSegments) ? 0.f : std::sin(XM_PI * V);
+				const float Y = std::cos(XM_PI * V);
+				for (unsigned Longitude = 0; Longitude <= LongitudeSegments; ++Longitude)
+				{
+					const float U = static_cast<float>(Longitude) / LongitudeSegments;
+					const float Angle = Longitude == LongitudeSegments ? 0.f : XM_2PI * U;
+					const float Cos = std::cos(Angle);
+					const float Sin = std::sin(Angle);
+					const XMFLOAT3 Position{ Radius * Cos, Y, Radius * Sin };
+					auto& Vertex = Mesh.VertexData.emplace_back(Position, XMFLOAT4{ 1.f, 1.f, 1.f, 1.f },
+						Position, XMFLOAT2{ U, V });
+					Vertex.UTangent = { -Sin, 0.f, Cos };
+				}
+			}
+			for (unsigned Latitude = 0; Latitude < LatitudeSegments; ++Latitude)
+			{
+				for (unsigned Longitude = 0; Longitude < LongitudeSegments; ++Longitude)
+				{
+					const auto Top = static_cast<uint16_t>(Latitude * RingSize + Longitude);
+					const auto TopRight = static_cast<uint16_t>(Top + 1);
+					const auto Bottom = static_cast<uint16_t>(Top + RingSize);
+					const auto BottomRight = static_cast<uint16_t>(Bottom + 1);
+					if (Latitude != 0)
+					{
+						Mesh.IndexData.insert(Mesh.IndexData.end(), { Top, TopRight, Bottom });
+					}
+					if (Latitude != LatitudeSegments - 1)
+					{
+						Mesh.IndexData.insert(Mesh.IndexData.end(), { TopRight, BottomRight, Bottom });
+					}
+				}
+			}
+			return Mesh;
+		}();
+		return Sphere;
+	}
 
 	bool CheckPreviewResult(HRESULT Result, const char* Operation, std::string& Error)
 	{
@@ -55,43 +119,32 @@ namespace
 	}
 }
 
-bool FMeshAssetPreviewRenderer::EnsurePipeline(ID3D12Device* Device, std::string& Error)
+static bool CreatePreviewPipeline(ID3D12Device* Device, const wchar_t* ShaderName,
+	const D3D12_ROOT_SIGNATURE_DESC& RootDesc, const D3D12_INPUT_ELEMENT_DESC* InputElements, UINT InputCount,
+	ComPtr<ID3D12RootSignature>& RootSignature, ComPtr<ID3D12PipelineState>& Pipeline, std::string& Error)
 {
-	if (Pipeline)
-	{
-		return true;
-	}
-
-	const std::wstring ShaderPath = FEnginePathHelper::GetEngineShadersPath() + L"/AssetPreview.hlsl";
+	const std::wstring ShaderPath = FEnginePathHelper::GetEngineShadersPath() + ShaderName;
 	FShader VertexShader;
 	FShader PixelShader;
 	if (!CheckPreviewResult(VertexShader.CompileShaders(ShaderPath, "VertexShaderMain", "vs_5_1"),
-		"Could not compile the mesh preview vertex shader", Error) ||
+		"Could not compile the preview vertex shader", Error) ||
 		!CheckPreviewResult(PixelShader.CompileShaders(ShaderPath, "PixelShaderMain", "ps_5_1"),
-			"Could not compile the mesh preview pixel shader", Error))
+			"Could not compile the preview pixel shader", Error))
 	{
 		return false;
 	}
 
-	CD3DX12_ROOT_PARAMETER MatrixParameter;
-	MatrixParameter.InitAsConstants(MatrixConstantCount, 0, 0, D3D12_SHADER_VISIBILITY_VERTEX);
-	const CD3DX12_ROOT_SIGNATURE_DESC RootDesc(1, &MatrixParameter, 0, nullptr,
-		D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT);
 	ComPtr<ID3DBlob> SerializedRoot;
 	ComPtr<ID3D12RootSignature> NewRoot;
 	if (!CheckPreviewResult(D3D12SerializeRootSignature(&RootDesc, D3D_ROOT_SIGNATURE_VERSION_1,
-		&SerializedRoot, nullptr), "Could not serialize the mesh preview root signature", Error) ||
+		&SerializedRoot, nullptr), "Could not serialize the preview root signature", Error) ||
 		!CheckPreviewResult(Device->CreateRootSignature(0, SerializedRoot->GetBufferPointer(),
 			SerializedRoot->GetBufferSize(), IID_PPV_ARGS(&NewRoot)),
-			"Could not create the mesh preview root signature", Error))
+			"Could not create the preview root signature", Error))
 	{
 		return false;
 	}
 
-	const D3D12_INPUT_ELEMENT_DESC InputElements[] = {
-		{ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(FVertex, Position), D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-		{ "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(FVertex, Normal), D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-	};
 	D3D12_GRAPHICS_PIPELINE_STATE_DESC Desc{};
 	Desc.pRootSignature = NewRoot.Get();
 	Desc.VS = { VertexShader.GetBufferPointer(), VertexShader.GetBufferSize() };
@@ -101,7 +154,7 @@ bool FMeshAssetPreviewRenderer::EnsurePipeline(ID3D12Device* Device, std::string
 	Desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
 	Desc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
 	Desc.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);
-	Desc.InputLayout = { InputElements, _countof(InputElements) };
+	Desc.InputLayout = { InputElements, InputCount };
 	Desc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
 	Desc.NumRenderTargets = 1;
 	Desc.RTVFormats[0] = ColorFormat;
@@ -109,13 +162,59 @@ bool FMeshAssetPreviewRenderer::EnsurePipeline(ID3D12Device* Device, std::string
 	Desc.SampleDesc.Count = 1;
 	ComPtr<ID3D12PipelineState> NewPipeline;
 	if (!CheckPreviewResult(Device->CreateGraphicsPipelineState(&Desc, IID_PPV_ARGS(&NewPipeline)),
-		"Could not create the mesh preview pipeline", Error))
+		"Could not create the preview pipeline", Error))
 	{
 		return false;
 	}
 	RootSignature = std::move(NewRoot);
 	Pipeline = std::move(NewPipeline);
 	return true;
+}
+
+bool FMeshAssetPreviewRenderer::EnsurePipeline(ID3D12Device* Device, std::string& Error)
+{
+	if (Pipeline)
+	{
+		return true;
+	}
+	CD3DX12_ROOT_PARAMETER MatrixParameter;
+	MatrixParameter.InitAsConstants(MatrixConstantCount, 0, 0, D3D12_SHADER_VISIBILITY_VERTEX);
+	const CD3DX12_ROOT_SIGNATURE_DESC RootDesc(1, &MatrixParameter, 0, nullptr,
+		D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT);
+	const D3D12_INPUT_ELEMENT_DESC InputElements[] = {
+		{ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(FVertex, Position), D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+		{ "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(FVertex, Normal), D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+	};
+	return CreatePreviewPipeline(Device, L"/AssetPreview.hlsl", RootDesc, InputElements, _countof(InputElements),
+		RootSignature, Pipeline, Error);
+}
+
+bool FMeshAssetPreviewRenderer::EnsureMaterialPipeline(ID3D12Device* Device, std::string& Error)
+{
+	if (MaterialPipeline)
+	{
+		return true;
+	}
+	CD3DX12_DESCRIPTOR_RANGE TextureRanges[2];
+	TextureRanges[0].Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0);
+	TextureRanges[1].Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 1);
+	CD3DX12_ROOT_PARAMETER Parameters[4];
+	Parameters[0].InitAsConstants(MatrixConstantCount, 0, 0, D3D12_SHADER_VISIBILITY_VERTEX);
+	Parameters[1].InitAsConstants(MaterialConstantCount, 1, 0, D3D12_SHADER_VISIBILITY_PIXEL);
+	Parameters[2].InitAsDescriptorTable(1, &TextureRanges[0], D3D12_SHADER_VISIBILITY_PIXEL);
+	Parameters[3].InitAsDescriptorTable(1, &TextureRanges[1], D3D12_SHADER_VISIBILITY_PIXEL);
+	const CD3DX12_STATIC_SAMPLER_DESC Sampler(0, D3D12_FILTER_MIN_MAG_MIP_LINEAR, D3D12_TEXTURE_ADDRESS_MODE_WRAP,
+		D3D12_TEXTURE_ADDRESS_MODE_CLAMP, D3D12_TEXTURE_ADDRESS_MODE_CLAMP);
+	const CD3DX12_ROOT_SIGNATURE_DESC RootDesc(_countof(Parameters), Parameters, 1, &Sampler,
+		D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT);
+	const D3D12_INPUT_ELEMENT_DESC InputElements[] = {
+		{ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(FVertex, Position), D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+		{ "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(FVertex, Normal), D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+		{ "TANGENT", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(FVertex, UTangent), D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+		{ "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(FVertex, TexCoord), D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+	};
+	return CreatePreviewPipeline(Device, L"/MaterialPreview.hlsl", RootDesc, InputElements, _countof(InputElements),
+		MaterialRootSignature, MaterialPipeline, Error);
 }
 
 bool FMeshAssetPreviewRenderer::EnsureRenderTargets(ID3D12Device* Device, unsigned Width, unsigned Height, std::string& Error)
@@ -187,6 +286,27 @@ bool FMeshAssetPreviewRenderer::Draw(const std::vector<FVertex>& Vertices, const
 		Error = "The mesh preview has invalid geometry.";
 		return false;
 	}
+	return DrawPreview(Vertices, Indices, ViewProjection, Width, Height, Srv, nullptr, Error);
+}
+
+bool FMeshAssetPreviewRenderer::DrawMaterialSphere(const XMFLOAT4X4& ViewProjection,
+	const FMaterialPreviewShading& Shading, unsigned Width, unsigned Height, D3D12_CPU_DESCRIPTOR_HANDLE OutputSrv,
+	std::string& Error)
+{
+	Error.clear();
+	if (!Shading.BaseColorSrv.ptr || !Shading.NormalSrv.ptr)
+	{
+		Error = "The material preview texture descriptors are unavailable.";
+		return false;
+	}
+	const auto& Sphere = GetMaterialSphere();
+	return DrawPreview(Sphere.VertexData, Sphere.IndexData, ViewProjection, Width, Height, OutputSrv, &Shading, Error);
+}
+
+bool FMeshAssetPreviewRenderer::DrawPreview(const std::vector<FVertex>& Vertices, const std::vector<uint16_t>& Indices,
+	const XMFLOAT4X4& ViewProjection, unsigned Width, unsigned Height, D3D12_CPU_DESCRIPTOR_HANDLE Srv,
+	const FMaterialPreviewShading* Shading, std::string& Error)
+{
 	if (!Width || !Height || Width > D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION || Height > D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION ||
 		!Srv.ptr)
 	{
@@ -204,7 +324,8 @@ bool FMeshAssetPreviewRenderer::Draw(const std::vector<FVertex>& Vertices, const
 
 	const UINT VertexBytes = static_cast<UINT>(Vertices.size() * sizeof(FVertex));
 	const UINT IndexBytes = static_cast<UINT>(Indices.size() * sizeof(uint16_t));
-	if (!EnsurePipeline(Device.Get(), Error) || !EnsureRenderTargets(Device.Get(), Width, Height, Error) ||
+	const bool bPipelineReady = Shading ? EnsureMaterialPipeline(Device.Get(), Error) : EnsurePipeline(Device.Get(), Error);
+	if (!bPipelineReady || !EnsureRenderTargets(Device.Get(), Width, Height, Error) ||
 		!UploadMeshBuffer(Device.Get(), VertexUpload, Vertices.data(), VertexBytes, Error) ||
 		!UploadMeshBuffer(Device.Get(), IndexUpload, Indices.data(), IndexBytes, Error))
 	{
@@ -231,9 +352,18 @@ bool FMeshAssetPreviewRenderer::Draw(const std::vector<FVertex>& Vertices, const
 	const D3D12_RECT Scissor{ 0, 0, static_cast<LONG>(Width), static_cast<LONG>(Height) };
 	Commands->RSSetViewports(1, &Viewport);
 	Commands->RSSetScissorRects(1, &Scissor);
-	Commands->SetGraphicsRootSignature(RootSignature.Get());
+	Commands->SetGraphicsRootSignature(Shading ? MaterialRootSignature.Get() : RootSignature.Get());
 	Commands->SetGraphicsRoot32BitConstants(0, MatrixConstantCount, &ViewProjection, 0);
-	Commands->SetPipelineState(Pipeline.Get());
+	if (Shading)
+	{
+		const FMaterialPreviewConstants Constants{ Shading->CameraPosition, Shading->Roughness,
+			Shading->BaseColor, Shading->Metallic, Shading->bHasBaseColorTexture, Shading->bHasNormalTexture,
+			Shading->bBaseColorNeedsSrgbDecode };
+		Commands->SetGraphicsRoot32BitConstants(1, MaterialConstantCount, &Constants, 0);
+		Commands->SetGraphicsRootDescriptorTable(2, Shading->BaseColorSrv);
+		Commands->SetGraphicsRootDescriptorTable(3, Shading->NormalSrv);
+	}
+	Commands->SetPipelineState(Shading ? MaterialPipeline.Get() : Pipeline.Get());
 	const D3D12_VERTEX_BUFFER_VIEW VerticesView{ VertexUpload->GetGPUVirtualAddress(), VertexBytes, sizeof(FVertex) };
 	const D3D12_INDEX_BUFFER_VIEW IndicesView{ IndexUpload->GetGPUVirtualAddress(), IndexBytes, DXGI_FORMAT_R16_UINT };
 	Commands->IASetVertexBuffers(0, 1, &VerticesView);

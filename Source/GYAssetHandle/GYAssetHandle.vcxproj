@@ -146,6 +146,7 @@
         <ClCompile Include="Core\AssetPackage.cpp" />
         <ClCompile Include="Core\AssetPackageManage.cpp" />
         <ClCompile Include="Core\ImportedAsset.cpp" />
+        <ClCompile Include="Core\MaterialAsset.cpp" />
     </ItemGroup>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
     <ImportGroup Label="ExtensionTargets" />
@@ -154,6 +155,7 @@
         <ClInclude Include="Core\AssetPackage.h" />
         <ClInclude Include="Core\AssetPackageManage.h" />
         <ClInclude Include="Core\ImportedAsset.h" />
+        <ClInclude Include="Core\MaterialAsset.h" />
         <ClInclude Include="GYAssetHandle.h" />
         <ClInclude Include="GYAssetHandleMacro.h" />
         <ClInclude Include="GYAssetHandleType.h" />

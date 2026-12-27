@@ -1,4 +1,5 @@
 #include "TextureAssetPreview.h"
+#include "../../../Engine/Mesh/Core/Material/MaterialConstantBuffer.h"
 #include "../../../Engine/Rendering/DirectX12/DDSTextureLoader.h"
 #include "Core/ImportedAsset.h"
 
@@ -19,9 +20,27 @@ namespace
 		default: return Format;
 		}
 	}
+
+	bool CanSampleTextureFormat(ID3D12Device& Device, DXGI_FORMAT Format)
+	{
+		D3D12_FEATURE_DATA_FORMAT_SUPPORT Support{ Format };
+		return SUCCEEDED(Device.CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &Support, sizeof(Support))) &&
+			(Support.Support1 & D3D12_FORMAT_SUPPORT1_SHADER_SAMPLE);
+	}
+
+	void CreateTextureView(ID3D12Device& Device, ID3D12Resource* Resource, DXGI_FORMAT Format,
+		UINT MipLevels, D3D12_CPU_DESCRIPTOR_HANDLE Srv)
+	{
+		D3D12_SHADER_RESOURCE_VIEW_DESC ViewDesc{};
+		ViewDesc.Format = Format;
+		ViewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+		ViewDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+		ViewDesc.Texture2D.MipLevels = MipLevels;
+		Device.CreateShaderResourceView(Resource, &ViewDesc, Srv);
+	}
 }
 
-bool FTextureAssetPreview::Load(const std::string& Path, std::string& Error)
+bool FTextureAssetPreview::Load(const std::string& Path, std::string& Error, bool bRequire2D)
 {
 	Error.clear();
 	if (Texture)
@@ -36,6 +55,11 @@ bool FTextureAssetPreview::Load(const std::string& Path, std::string& Error)
 		!DirectX::ValidateDDSTextureData(Payload.data(), Payload.size(), bCube))
 	{
 		Error = "Could not read the DDS texture from this asset.";
+		return false;
+	}
+	if (bRequire2D && bCube)
+	{
+		Error = "The material preview requires a 2D texture.";
 		return false;
 	}
 
@@ -66,26 +90,18 @@ bool FTextureAssetPreview::ShowFace(unsigned Face, D3D12_CPU_DESCRIPTOR_HANDLE S
 		return false;
 	}
 
-	if (Upload)
-	{
-		const auto Fence = GetFence();
-		if (Fence && Fence->GetCompletedValue() >= UploadFence)
-		{
-			Upload.Reset();
-		}
-	}
+	ReleaseCompletedUpload();
 
 	const auto SourceDesc = Texture->GetDesc();
 	if (DisplayFormat == DXGI_FORMAT_UNKNOWN)
 	{
-		D3D12_FEATURE_DATA_FORMAT_SUPPORT Support{ GetDisplayFormat(SourceDesc.Format) };
-		if (FAILED(Device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &Support, sizeof(Support))) ||
-			!(Support.Support1 & D3D12_FORMAT_SUPPORT1_SHADER_SAMPLE))
+		const DXGI_FORMAT Format = GetDisplayFormat(SourceDesc.Format);
+		if (!CanSampleTextureFormat(*Device.Get(), Format))
 		{
 			Error = "This GPU cannot sample the texture's preview format.";
 			return false;
 		}
-		DisplayFormat = Support.Format;
+		DisplayFormat = Format;
 	}
 
 	ID3D12Resource* ViewResource = Texture.Get();
@@ -98,13 +114,44 @@ bool FTextureAssetPreview::ShowFace(unsigned Face, D3D12_CPU_DESCRIPTOR_HANDLE S
 		ViewResource = DisplayCopy.Get();
 	}
 
-	D3D12_SHADER_RESOURCE_VIEW_DESC ViewDesc{};
-	ViewDesc.Format = DisplayFormat;
-	ViewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-	ViewDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-	ViewDesc.Texture2D.MipLevels = SourceDesc.MipLevels;
-	Device->CreateShaderResourceView(ViewResource, &ViewDesc, Srv);
+	CreateTextureView(*Device.Get(), ViewResource, DisplayFormat, SourceDesc.MipLevels, Srv);
 	return true;
+}
+
+bool FTextureAssetPreview::ShowMaterialTexture(D3D12_CPU_DESCRIPTOR_HANDLE Srv, bool& bNeedsSrgbDecode,
+	std::string& Error)
+{
+	Error.clear();
+	bNeedsSrgbDecode = false;
+	const auto Device = GetD3D12Device();
+	if (!Texture || !Device || !Srv.ptr || bIsCube)
+	{
+		Error = "This material texture is unavailable.";
+		return false;
+	}
+
+	ReleaseCompletedUpload();
+	const auto SourceDesc = Texture->GetDesc();
+	if (!CanSampleTextureFormat(*Device.Get(), SourceDesc.Format))
+	{
+		Error = "This GPU cannot sample the material texture format.";
+		return false;
+	}
+	CreateTextureView(*Device.Get(), Texture.Get(), SourceDesc.Format, SourceDesc.MipLevels, Srv);
+	bNeedsSrgbDecode = FMaterialConstantBuffer::NeedsSrgbDecode(SourceDesc.Format);
+	return true;
+}
+
+void FTextureAssetPreview::ReleaseCompletedUpload()
+{
+	if (Upload)
+	{
+		const auto Fence = GetFence();
+		if (Fence && Fence->GetCompletedValue() >= UploadFence)
+		{
+			Upload.Reset();
+		}
+	}
 }
 
 bool FTextureAssetPreview::CopyForDisplay(ID3D12Device& Device, unsigned Face, std::string& Error)

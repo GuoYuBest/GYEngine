@@ -92,6 +92,7 @@
         <ClCompile Include="EditorEngine\DetailsEditor\Mappings\XMFLOAT3DetailsMapping.cpp" />
         <ClCompile Include="EditorEngine\DetailsEditor\OutsideDetailsEditor.cpp" />
         <ClCompile Include="EditorEngine\EditorEngine.cpp" />
+        <ClCompile Include="EditorEngine\MaterialEditor\MaterialEditor.cpp" />
         <ClCompile Include="EditorEngine\LogEditor\LogEditor.cpp" />
         <ClCompile Include="EditorEngine\LogEditor\LogObject\LogSystem.cpp" />
         <ClCompile Include="EditorEngine\OutLineEditor\OutLineEditor.cpp" />
@@ -326,6 +327,7 @@
         <ClInclude Include="EditorEngine\DetailsEditor\Mappings\XMFLOAT3DetailsMapping.h" />
         <ClInclude Include="EditorEngine\DetailsEditor\OutsideDetailsEditor.h" />
         <ClInclude Include="EditorEngine\EditorEngine.h" />
+        <ClInclude Include="EditorEngine\MaterialEditor\MaterialEditor.h" />
         <ClInclude Include="EditorEngine\LogEditor\LogEditor.h" />
         <ClInclude Include="EditorEngine\LogEditor\LogObject\LogSystem.h" />
         <ClInclude Include="EditorEngine\OutLineEditor\OutLineEditor.h" />

@@ -3,6 +3,7 @@
 #if EDITOR_ENGINE
 #include "../../../../../../EditorEngine/EditorEngine.h"
 #include "../../../../../../EditorEngine/BrowseEditor/Preview/AssetPreviewEditor.h"
+#include "../../../../../../EditorEngine/MaterialEditor/MaterialEditor.h"
 #endif // EDITOR_ENGINE
 
 FIMGUIPipeline::FIMGUIPipeline()
@@ -51,10 +52,11 @@ void FIMGUIPipeline::Initialize(ID3D12DescriptorHeap* InHeap, UINT InOffset)
 		GPUDescriptor);
 
 #if EDITOR_ENGINE
-	const auto PreviewIndex = static_cast<INT>(InHeap->GetDesc().NumDescriptors - 1);
+	const UINT PreviewIndex = InHeap->GetDesc().NumDescriptors - PreviewDescriptorCount;
 	AssetPreviewEditor::Configure(
-		CD3DX12_CPU_DESCRIPTOR_HANDLE(InHeap->GetCPUDescriptorHandleForHeapStart(), PreviewIndex, CBVDescriptorSize),
-		CD3DX12_GPU_DESCRIPTOR_HANDLE(InHeap->GetGPUDescriptorHandleForHeapStart(), PreviewIndex, CBVDescriptorSize));
+		CD3DX12_CPU_DESCRIPTOR_HANDLE(InHeap->GetCPUDescriptorHandleForHeapStart(), static_cast<INT>(PreviewIndex), CBVDescriptorSize),
+		CD3DX12_GPU_DESCRIPTOR_HANDLE(InHeap->GetGPUDescriptorHandleForHeapStart(), static_cast<INT>(PreviewIndex), CBVDescriptorSize));
+	MaterialEditor::Configure(InHeap, PreviewIndex + 1, CBVDescriptorSize);
 	GetEditorEngine()->InitializeEditor();
 #endif
 }

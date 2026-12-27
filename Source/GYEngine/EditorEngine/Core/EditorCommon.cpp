@@ -2,10 +2,43 @@
 #include "../BlueprintEditor/ObjectBlueprintEditor/ObjectBlueprintEditor.h"
 #include "../../Engine/Component/Mesh/CustomMeshComponent.h"
 #include "../../Engine/Component/Mesh/Core/MeshAssist.h"
+#include "../../Engine/Mesh/Core/Mesh.h"
+#include "../../Engine/Mesh/Core/Material/Material.h"
 #include "../../Engine/Mesh/Core/MeshType.h"
+#include "../../Common/OperationHandleSelectManage.h"
+#include "Core/MaterialAsset.h"
 
 #include <algorithm>
 #include <list>
+
+bool ApplyMaterialAssetToSelection(const FMaterialAssetData& Data, std::string& Error)
+{
+	auto* Actor = dynamic_cast<GMesh*>(FOperationHandleSelectManage::Get()->GetSelectedActor());
+	auto* Mesh = Actor ? Actor->GetMeshComponent() : nullptr;
+	if (!Mesh || (Mesh->GetRenderLayerType() != RENDERLAYER_OPAQUE &&
+		Mesh->GetRenderLayerType() != RENDERLAYER_SKINNED_OPAQUE))
+	{
+		Error = "Select an opaque static or skeletal mesh.";
+		return false;
+	}
+
+	auto* Materials = Mesh->GetMaterials();
+	if (Materials->empty() || !Materials->front())
+	{
+		Error = "The selected mesh has no first material slot.";
+		return false;
+	}
+
+	CMaterial& Material = *Materials->front();
+	Material.SetMaterialType(EMaterialType::PBR);
+	Material.SetBaseColor(fvector_4d(Data.BaseColor[0], Data.BaseColor[1], Data.BaseColor[2], 1.f));
+	Material.SetBaseColor(Data.BaseColorTexture);
+	Material.SetNormal(Data.NormalTexture);
+	Material.SetRoughness(Data.Roughness);
+	Material.SetMetallicity(Data.Metallic);
+	Error.clear();
+	return true;
+}
 
 bool ValidateImportedAsset(ImportedAsset::EType Type, const std::vector<uint8_t>& Payload, std::string& Error)
 {

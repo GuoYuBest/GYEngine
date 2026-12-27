@@ -4,6 +4,8 @@
 
 struct FIMGUIPipeline :public IDirectXDeviceInterfece_Struct
 {
+	static constexpr UINT PreviewDescriptorCount = 4;
+
 	FIMGUIPipeline();
 
 	void Initialize(ID3D12DescriptorHeap* InHeap, UINT InOffset);

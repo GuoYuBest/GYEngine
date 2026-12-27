@@ -6,6 +6,7 @@
 #include "DetailsEditor/DetailsEditor.h"
 #include "BrowseEditor/BrowseEditor.h"
 #include "BrowseEditor/Preview/AssetPreviewEditor.h"
+#include "MaterialEditor/MaterialEditor.h"
 #include "Core/EditorCommon.h"
 #include "DetailsEditor/OutsideDetailsEditor.h"
 
@@ -122,11 +123,13 @@ void CEditorEngine::DrawEditor(float DeltaTime)
 
 	BlueprintEditorSelected::Tick(DeltaTime);
 	AssetPreviewEditor::Draw(DeltaTime);
+	MaterialEditor::Draw(DeltaTime);
 }
 
 void CEditorEngine::ShutdownEditor()
 {
 	AssetPreviewEditor::Shutdown();
+	MaterialEditor::Shutdown();
 	for (auto& Tmp : Editors)
 	{
 		Tmp->ShutdownEditor();

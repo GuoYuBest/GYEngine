@@ -2,7 +2,10 @@
 #include "../../Engine/EngineMinimal.h"
 #include "Core/ImportedAsset.h"
 
+struct FMaterialAssetData;
+
 bool ValidateImportedAsset(ImportedAsset::EType Type, const std::vector<uint8_t>& Payload, std::string& Error);
+bool ApplyMaterialAssetToSelection(const FMaterialAssetData& Data, std::string& Error);
 
 enum EBlueprintSelectedType
 {

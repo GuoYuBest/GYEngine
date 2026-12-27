@@ -11,6 +11,8 @@ public:
 
 private:
 	void RequestCreateDialog();
+	void RequestMaterialDialog();
+	void DrawMaterialDialog();
 	void ImportAsset();
 
 	char AssetName[128] = {};
@@ -20,4 +22,5 @@ private:
 	std::string CreationError;
 	std::string ImportStatus;
 	bool bOpenCreateDialog = false;
+	bool bOpenMaterialDialog = false;
 };

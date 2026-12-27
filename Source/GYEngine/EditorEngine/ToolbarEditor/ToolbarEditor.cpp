@@ -1,5 +1,6 @@
 #include "ToolbarEditor.h"
 #include "../EditorEngine.h"
+#include "../MaterialEditor/MaterialEditor.h"
 
 void FToolbarEditor::InitializeEditor()
 {
@@ -16,6 +17,14 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			ImGui::MenuItem("DetailsEditor", nullptr, &WindowVisibility.bDetails);
 			ImGui::MenuItem("Browse Editor", nullptr, &WindowVisibility.bBrowse);
 			ImGui::MenuItem("Log", nullptr, &WindowVisibility.bLog);
+			if (ImGui::MenuItem("Material Editor"))
+			{
+				MaterialEditor::ShowEditor();
+			}
+			if (ImGui::MenuItem("Material Preview"))
+			{
+				MaterialEditor::ShowPreview();
+			}
 			ImGui::EndMenu();
 		}
 

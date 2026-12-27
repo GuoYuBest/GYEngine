@@ -6,6 +6,7 @@
 #include <array>
 #include <fstream>
 #include <limits>
+#include <mutex>
 #include <new>
 
 namespace
@@ -19,11 +20,12 @@ namespace
 	constexpr size_t TypeOffset = 9;
 	constexpr size_t LengthOffset = 12;
 	constexpr uint64_t MaxPayloadBytes = 512ull * 1024 * 1024;
+	constexpr uint64_t MaxMaterialPayloadBytes = 4096;
 	using FHeader = std::array<uint8_t, LengthOffset + sizeof(uint64_t)>;
 
 	bool IsResourceType(EType Type)
 	{
-		return Type == EType::Obj || Type == EType::Dds || Type == EType::Fbx;
+		return Type == EType::Obj || Type == EType::Dds || Type == EType::Fbx || Type == EType::Material;
 	}
 
 	FHeader MakeHeader(EType Type, uint64_t PayloadSize)
@@ -72,6 +74,7 @@ namespace
 			PayloadSize |= uint64_t{ Header[LengthOffset + Index] } << (8 * Index);
 		}
 		if (!IsResourceType(Type) || PayloadSize == 0 || PayloadSize > MaxPayloadBytes ||
+			(Type == EType::Material && PayloadSize > MaxMaterialPayloadBytes) ||
 			FileSize < static_cast<std::streamoff>(Header.size()) ||
 			PayloadSize != static_cast<uint64_t>(FileSize) - Header.size())
 		{
@@ -108,7 +111,7 @@ namespace
 		return true;
 	}
 
-	fs::path ResolveImportDirectory(const fs::path& Directory)
+	fs::path ResolveImportDirectory(const fs::path& Directory, bool bCheckContentAncestors = false)
 	{
 		if (Directory.empty())
 		{
@@ -132,6 +135,20 @@ namespace
 		if (!IsOrdinaryDirectory(Root))
 		{
 			return {};
+		}
+		if (bCheckContentAncestors)
+		{
+			for (fs::path Ancestor = Root.parent_path(); !Ancestor.empty(); Ancestor = Ancestor.parent_path())
+			{
+				if (!IsOrdinaryDirectory(Ancestor))
+				{
+					return {};
+				}
+				if (Ancestor == Ancestor.root_path())
+				{
+					break;
+				}
+			}
 		}
 		fs::path CheckedDirectory = Root;
 		for (const fs::path& Part : Relative)
@@ -165,7 +182,16 @@ namespace
 		return TargetDirectory;
 	}
 
-	bool WritePackage(const fs::path& TargetPath, EType Type, const std::vector<uint8_t>& Payload)
+	bool IsExistingMaterialFile(const fs::path& Path)
+	{
+		const DWORD Attributes = GetFileAttributesW(Path.c_str());
+		return Attributes != INVALID_FILE_ATTRIBUTES &&
+			!(Attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE)) &&
+			ImportedAsset::GetType(Path) == EType::Material;
+	}
+
+	bool WritePackage(const fs::path& TargetPath, EType Type, const std::vector<uint8_t>& Payload,
+		bool bReplaceMaterial = false)
 	{
 		wchar_t TemporaryPath[MAX_PATH]{};
 		if (GetTempFileNameW(TargetPath.parent_path().c_str(), L"GYI", 0, TemporaryPath) == 0)
@@ -178,7 +204,9 @@ namespace
 		Output.write(reinterpret_cast<const char*>(Header.data()), static_cast<std::streamsize>(Header.size()));
 		Output.write(reinterpret_cast<const char*>(Payload.data()), static_cast<std::streamsize>(Payload.size()));
 		Output.close();
-		if (Output && MoveFileExW(TemporaryPath, TargetPath.c_str(), MOVEFILE_WRITE_THROUGH))
+		const DWORD Flags = bReplaceMaterial ? MOVEFILE_WRITE_THROUGH | MOVEFILE_REPLACE_EXISTING : MOVEFILE_WRITE_THROUGH;
+		if (Output && (!bReplaceMaterial || IsExistingMaterialFile(TargetPath)) &&
+			MoveFileExW(TemporaryPath, TargetPath.c_str(), Flags))
 		{
 			return true;
 		}
@@ -208,6 +236,58 @@ namespace ImportedAsset
 		std::ifstream File(Path, std::ios::binary | std::ios::ate);
 		uint64_t PayloadSize = 0;
 		return ReadHeader(File, PayloadSize) == ExpectedType && ReadBytes(File, PayloadSize, OutPayload);
+	}
+
+	bool WriteMaterialPackage(const fs::path& Path, const std::vector<uint8_t>& Payload,
+		bool bReplace, fs::path& OutPath, std::string& OutError)
+	{
+		OutPath.clear();
+		OutError.clear();
+		if (_wcsicmp(Path.extension().c_str(), CAssetPackage::FileExtension) != 0 ||
+			Payload.empty() || Payload.size() > MaxMaterialPayloadBytes)
+		{
+			OutError = "Invalid material file extension or package size.";
+			return false;
+		}
+
+		static std::mutex MaterialWriteMutex;
+		const std::lock_guard<std::mutex> Lock(MaterialWriteMutex);
+		const fs::path Directory = ResolveImportDirectory(Path.parent_path(), true);
+		if (Directory.empty())
+		{
+			OutError = "Select an existing directory inside Content without linked directories.";
+			return false;
+		}
+		fs::path TargetPath = Directory / Path.filename();
+		try
+		{
+			if (fs::path(TargetPath.generic_string()).generic_wstring() != TargetPath.generic_wstring())
+			{
+				OutError = "The asset path cannot be represented by the editor.";
+				return false;
+			}
+		}
+		catch (const std::system_error&)
+		{
+			OutError = "The asset path cannot be represented by the editor.";
+			return false;
+		}
+
+		if (bReplace && !IsExistingMaterialFile(TargetPath))
+		{
+			OutError = "Select an existing material asset file.";
+			return false;
+		}
+		if (!WritePackage(TargetPath, EType::Material, Payload, bReplace))
+		{
+			OutError = !bReplace && GetFileAttributesW(TargetPath.c_str()) != INVALID_FILE_ATTRIBUTES
+				? "A file with that asset name already exists."
+				: "The material asset could not be saved.";
+			return false;
+		}
+
+		OutPath = std::move(TargetPath);
+		return true;
 	}
 
 	bool Import(const fs::path& Source, const fs::path& Directory, const FValidatePayload& Validate,

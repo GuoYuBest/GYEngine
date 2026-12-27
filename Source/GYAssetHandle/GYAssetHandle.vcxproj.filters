@@ -21,6 +21,9 @@
         <ClCompile Include="Core\ImportedAsset.cpp">
             <Filter>Core</Filter>
         </ClCompile>
+        <ClCompile Include="Core\MaterialAsset.cpp">
+            <Filter>Core</Filter>
+        </ClCompile>
     </ItemGroup>
     <ItemGroup>
         <ClInclude Include="Core\AssetAssistLibrary.h">
@@ -33,6 +36,9 @@
             <Filter>Core</Filter>
         </ClInclude>
         <ClInclude Include="Core\ImportedAsset.h">
+            <Filter>Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Core\MaterialAsset.h">
             <Filter>Core</Filter>
         </ClInclude>
         <ClInclude Include="GYAssetHandle.h" />

@@ -3,9 +3,11 @@
 #include "CoreObject/ClassObject.h"
 #include "../../Core/AssetEditorCommon.h"
 #include "../../../Core/EditorCommon.h"
+#include "../../../MaterialEditor/MaterialEditor.h"
 #include "../../../../Engine/Interface/DirectXDeviceInterfece.h"
 #include "Core/AssetAssistLibrary.h"
 #include "Core/ImportedAsset.h"
+#include "Core/MaterialAsset.h"
 
 #include <commdlg.h>
 #include <filesystem>
@@ -61,6 +63,64 @@ void FAssetMenuEditor::ImportAsset()
 	ImportStatus = "Imported " + ImportedPath.filename().u8string();
 }
 
+void FAssetMenuEditor::RequestMaterialDialog()
+{
+	if (const auto SelectedFolder = CurrentSelectAssetPath.lock())
+	{
+		TargetDirectory = SelectedFolder->FileDirectory;
+		AssetName[0] = '\0';
+		CreationError.clear();
+		bOpenMaterialDialog = true;
+	}
+}
+
+void FAssetMenuEditor::DrawMaterialDialog()
+{
+	if (bOpenMaterialDialog)
+	{
+		ImGui::OpenPopup("Create Material");
+		bOpenMaterialDialog = false;
+	}
+	if (!ImGui::BeginPopupModal("Create Material", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+	{
+		return;
+	}
+
+	ImGui::TextWrapped("%s", std::filesystem::path(TargetDirectory).u8string().c_str());
+	if (ImGui::IsWindowAppearing())
+	{
+		ImGui::SetKeyboardFocusHere();
+	}
+	const bool bEnter = ImGui::InputText("Asset Name", AssetName, IM_ARRAYSIZE(AssetName), ImGuiInputTextFlags_EnterReturnsTrue);
+	if (ImGui::IsItemEdited())
+	{
+		CreationError.clear();
+	}
+	if (!CreationError.empty())
+	{
+		ImGui::TextWrapped("%s", CreationError.c_str());
+	}
+
+	ImGui::BeginDisabled(AssetName[0] == '\0');
+	const bool bCreate = ImGui::Button("Create");
+	ImGui::EndDisabled();
+	if ((bCreate || bEnter) && AssetName[0] != '\0')
+	{
+		std::filesystem::path CreatedPath;
+		if (MaterialAsset::Create(TargetDirectory, AssetName, CreatedPath, CreationError))
+		{
+			MaterialEditor::Open(CreatedPath.generic_string());
+			ImGui::CloseCurrentPopup();
+		}
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Cancel"))
+	{
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::EndPopup();
+}
+
 void FAssetMenuEditor::DrawToolbar()
 {
 	ImGui::BeginDisabled(CurrentSelectAssetPath.expired());
@@ -72,6 +132,11 @@ void FAssetMenuEditor::DrawToolbar()
 	if (ImGui::Button("Import Asset..."))
 	{
 		ImportAsset();
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("New Material"))
+	{
+		RequestMaterialDialog();
 	}
 	ImGui::EndDisabled();
 
@@ -93,9 +158,14 @@ void FAssetMenuEditor::DrawEditor(float DeltaTime)
 		{
 			ImportAsset();
 		}
+		if (ImGui::MenuItem("New Material", nullptr, false, !CurrentSelectAssetPath.expired()))
+		{
+			RequestMaterialDialog();
+		}
 		ImGui::EndPopup();
 	}
 
+	DrawMaterialDialog();
 	if (bOpenCreateDialog)
 	{
 		ImGui::OpenPopup("Create Blueprint");
