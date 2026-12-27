@@ -886,11 +886,11 @@ size_t wchar_t_to_char(
 	size_t wchar_t_size = wcslen(_Src);
 
 	size_t wchar_t_to_char_count = 0;
-	printf("\nwchar_t to char:[%s];\n", strerror(wcstombs_s(
-		&wchar_t_to_char_count, 
-		dst_char, char_size, 
-		_Src,
-		wchar_t_size)));
+	const errno_t Result = wcstombs_s(&wchar_t_to_char_count, dst_char, char_size, _Src, wchar_t_size);
+	if (Result != 0)
+	{
+		printf("\nwchar_t to char:[%s];\n", strerror(Result));
+	}
 
 	return wchar_t_to_char_count;
 }
@@ -903,12 +903,11 @@ size_t char_to_wchar_t(
 	size_t char_size = strlen(_Src);
 	
 	size_t char_to_wchar_t_count = 0;
-	printf("\nchar to wchar_t:[%s];\n", strerror(mbstowcs_s(
-		&char_to_wchar_t_count, 
-		dst_wchar_t,
-		wchar_t_size, 
-		_Src,
-		char_size)));
+	const errno_t Result = mbstowcs_s(&char_to_wchar_t_count, dst_wchar_t, wchar_t_size, _Src, char_size);
+	if (Result != 0)
+	{
+		printf("\nchar to wchar_t:[%s];\n", strerror(Result));
+	}
 	
 	return char_to_wchar_t_count;
 }
