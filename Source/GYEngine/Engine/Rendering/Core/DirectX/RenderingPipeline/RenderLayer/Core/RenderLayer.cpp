@@ -21,6 +21,8 @@ void FRenderLayer::RegisterRenderLayer()
 
 void FRenderLayer::BuildShaderMacro(std::vector<ShaderType::FShaderMacro>& InMacro)
 {
+	 InMacro.push_back({ "PRECOMPUTED_IBL", "1" });
+
 	 {
 		 ShaderType::FShaderMacro ShaderMacro;
 

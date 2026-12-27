@@ -126,6 +126,7 @@ void FDynamicReflectionCubeMap::PreDraw(float DeltaTime)
 
 			//更新CubeMap
 			GetGraphicsCommandList()->SetGraphicsRootDescriptorTable(Signature_CubeMapTexture, InRenderTarget->GetGPUSRVOffset());
+			GetGraphicsCommandList()->SetGraphicsRoot32BitConstant(Signature_UsePrecomputedEnvironment, 0, 0);
 
 			Draw(DeltaTime);
 

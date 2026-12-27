@@ -8,7 +8,7 @@ FDefaultDirectXRootSignature::FDefaultDirectXRootSignature()
 void FDefaultDirectXRootSignature::BuildRootSignature(UINT InTextureNum)
 {
     //构建根签名
-    CD3DX12_ROOT_PARAMETER RootParam[11];
+    CD3DX12_ROOT_PARAMETER RootParam[Signature_DefaultCount];
    
     //texture描述表
     CD3DX12_DESCRIPTOR_RANGE DescriptorRangeTextureSRV;
@@ -30,6 +30,9 @@ void FDefaultDirectXRootSignature::BuildRootSignature(UINT InTextureNum)
     //ShadowCubeMap
     CD3DX12_DESCRIPTOR_RANGE DescriptorShadowCubeMapSRV;
     DescriptorShadowCubeMapSRV.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 1);
+
+    CD3DX12_DESCRIPTOR_RANGE EnvironmentLightingSRV;
+    EnvironmentLightingSRV.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3, 0, 2);
 
     RootParam[Signature_Object].InitAsConstantBufferView(0);//对象
     RootParam[Signature_ObjectSkinned].InitAsConstantBufferView(1);//蒙皮
@@ -54,12 +57,14 @@ void FDefaultDirectXRootSignature::BuildRootSignature(UINT InTextureNum)
 
     //SSAO
     RootParam[Signature_SSAO].InitAsDescriptorTable(1, &DescriptorSSAOMapSRV, D3D12_SHADER_VISIBILITY_PIXEL);
+    RootParam[Signature_EnvironmentLighting].InitAsDescriptorTable(1, &EnvironmentLightingSRV, D3D12_SHADER_VISIBILITY_PIXEL);
+    RootParam[Signature_UsePrecomputedEnvironment].InitAsConstants(1, 0, 2, D3D12_SHADER_VISIBILITY_PIXEL);
     
     //构建静态采样
     StaticSamplerObject.BuildStaticSampler();
 
     CD3DX12_ROOT_SIGNATURE_DESC RootSignatureDesc(
-        11,
+        Signature_DefaultCount,
         RootParam,
         StaticSamplerObject.GetSize(),//采样数量
         StaticSamplerObject.GetData(),//采样PTR

@@ -18,12 +18,32 @@
 #include "Core/ImportedAsset.h"
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <iterator>
 #include "../../../../../Component/Sky/SkyConstantBuffer.h"
 #include "../../../../../Component/Mesh/SkinnedMeshComponent.h"
 #include "../../../../../Mesh/Core/SkinnedTransformation.h"
 #include "../../../../../Actor/Sky/Sky.h"
 #include "../../../../../Core/World.h"
+
+namespace
+{
+	struct FEnvironmentLightingAsset
+	{
+		const wchar_t* Filename;
+		DXGI_FORMAT Format;
+		bool bCube;
+		bool bMipChain;
+	};
+
+	constexpr const wchar_t* EnvironmentLightingDirectory = L"Lighting";
+	constexpr const char* DefaultEnvironmentCube = "x1_CubeMap";
+	constexpr FEnvironmentLightingAsset EnvironmentLightingAssets[] = {
+		{ L"SkyIrradiance_CubeMap.dds", DXGI_FORMAT_R16G16B16A16_FLOAT, true, false },
+		{ L"SkySpecular_CubeMap.dds", DXGI_FORMAT_R16G16B16A16_FLOAT, true, true },
+		{ L"EnvironmentBRDF.dds", DXGI_FORMAT_R16G16_FLOAT, false, false },
+	};
+}
 
 UINT MeshObjectCount = 0;
 
@@ -407,6 +427,11 @@ void FGeometryMap::LoadTexture()
 		}
 		if (Attributes & FILE_ATTRIBUTE_DIRECTORY)
 		{
+			// 引擎预计算光照使用独立描述符，不占用用户材质和天空贴图资源表。
+			if (Path.parent_path() == ContentPath && _wcsicmp(Path.filename().c_str(), EnvironmentLightingDirectory) == 0)
+			{
+				File.disable_recursion_pending();
+			}
 			continue;
 		}
 
@@ -443,6 +468,36 @@ void FGeometryMap::LoadTexture()
 	{
 		Engine_Log_Warning("Could not scan textures under: %ls", ContentPath.c_str());
 	}
+	LoadEnvironmentLighting(ContentPath / EnvironmentLightingDirectory);
+}
+
+void FGeometryMap::LoadEnvironmentLighting(const std::filesystem::path& Directory)
+{
+	static_assert(std::tuple_size_v<decltype(EnvironmentLightingTextures)> == std::size(EnvironmentLightingAssets));
+	auto Device = GetD3D12Device();
+	auto CommandList = GetGraphicsCommandList();
+	for (size_t Index = 0; Index < EnvironmentLightingTextures.size(); ++Index)
+	{
+		const auto& Asset = EnvironmentLightingAssets[Index];
+		auto& Resource = EnvironmentLightingTextures[Index];
+		const auto Filename = Directory / Asset.Filename;
+		const HRESULT Result = CreateDDSTextureFromFile12(Device.Get(), CommandList.Get(),
+			Filename.c_str(), Resource.Texture, Resource.UploadBuffer);
+		if (SUCCEEDED(Result) && Resource.Texture)
+		{
+			const auto Desc = Resource.Texture->GetDesc();
+			Resource.bValid = Desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D &&
+				Desc.Format == Asset.Format && Desc.Width > 1 && Desc.Width == Desc.Height &&
+				Desc.DepthOrArraySize == (Asset.bCube ? 6 : 1) &&
+				(Asset.bMipChain ? Desc.MipLevels > 1 : Desc.MipLevels == 1);
+		}
+		if (!Resource.bValid)
+		{
+			Engine_Log_Warning("Precomputed environment lighting texture is unavailable: %ls", Filename.c_str());
+		}
+	}
+	bEnvironmentLightingReady = std::all_of(EnvironmentLightingTextures.begin(), EnvironmentLightingTextures.end(),
+		[](const auto& Resource) { return Resource.bValid; });
 }
 
 void FGeometryMap::Build()
@@ -471,6 +526,7 @@ void FGeometryMap::BuildDescriptorHeap()
 #if EDITOR_ENGINE
 		FIMGUIPipeline::PreviewDescriptorCount + // Asset and material preview SRVs, reserved at the end.
 #endif
+		static_cast<UINT>(EnvironmentLightingTextures.size()) + // Precomputed environment lighting.
 		1); //双边模糊
 }
 
@@ -576,6 +632,48 @@ void FGeometryMap::BuildTextureConstantBuffer()
 	RenderingCubeMapResources->BuildTextureConstantBuffer(
 		DescriptorHeap.GetHeap(),
 		GetDrawTexture2DResourcesNumber());//视口
+	if (const auto* DefaultCube = RenderingCubeMapResources->FindRenderingTexture(DefaultEnvironmentCube))
+	{
+		DefaultEnvironmentCubeIndex = (*DefaultCube)->RenderingTextureID;
+	}
+	BuildEnvironmentLightingDescriptors();
+}
+
+UINT FGeometryMap::GetEnvironmentLightingDescriptorIndex() const
+{
+	UINT End = GetHeap()->GetDesc().NumDescriptors;
+#if EDITOR_ENGINE
+	End -= FIMGUIPipeline::PreviewDescriptorCount;
+#endif
+	return End - static_cast<UINT>(EnvironmentLightingTextures.size());
+}
+
+void FGeometryMap::BuildEnvironmentLightingDescriptors()
+{
+	auto Device = GetD3D12Device();
+	const UINT Increment = GetDescriptorHandleIncrementSizeByCBV_SRV_UAV();
+	CD3DX12_CPU_DESCRIPTOR_HANDLE Handle(GetHeap()->GetCPUDescriptorHandleForHeapStart(),
+		GetEnvironmentLightingDescriptorIndex(), Increment);
+	for (size_t Index = 0; Index < EnvironmentLightingTextures.size(); ++Index)
+	{
+		const auto& Asset = EnvironmentLightingAssets[Index];
+		const auto& Resource = EnvironmentLightingTextures[Index];
+		D3D12_SHADER_RESOURCE_VIEW_DESC Desc{};
+		Desc.Format = Asset.Format;
+		Desc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+		if (Asset.bCube)
+		{
+			Desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+			Desc.TextureCube.MipLevels = Resource.bValid ? Resource.Texture->GetDesc().MipLevels : 1;
+		}
+		else
+		{
+			Desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+			Desc.Texture2D.MipLevels = 1;
+		}
+		Device->CreateShaderResourceView(Resource.bValid ? Resource.Texture.Get() : nullptr, &Desc, Handle);
+		Handle.Offset(1, Increment);
+	}
 }
 
 void FGeometryMap::BuildViewportConstantBufferView(UINT InViewportOffset)
@@ -668,14 +766,10 @@ void FGeometryMap::DrawCubeMapTexture(float DeltaTime)
 	UINT DescriptorOffset = GetDescriptorHandleIncrementSizeByCBV_SRV_UAV();
 
 	auto DesHandle = CD3DX12_GPU_DESCRIPTOR_HANDLE(GetHeap()->GetGPUDescriptorHandleForHeapStart());
-	UINT CubeIndex = 0;
+	UINT CubeIndex = DefaultEnvironmentCubeIndex == InvalidCubeIndex ? 0 : DefaultEnvironmentCubeIndex;
 	if (RenderingCubeMapResources->Size() > 1)
 	{
-		// Sky and environment lighting share one cube descriptor, selected by the sky material.
-		if (auto* DefaultCube = RenderingCubeMapResources->FindRenderingTexture("x1_CubeMap"))
-		{
-			CubeIndex = (*DefaultCube)->RenderingTextureID;
-		}
+		// The sky material chooses the background cube and its original lighting fallback.
 		if (auto* World = GetWorld())
 		{
 			for (auto* Actor : World->GetActors())
@@ -695,7 +789,14 @@ void FGeometryMap::DrawCubeMapTexture(float DeltaTime)
 	}
 	DesHandle.Offset(GetDrawTexture2DResourcesNumber() + CubeIndex, DescriptorOffset);
 
-	GetGraphicsCommandList()->SetGraphicsRootDescriptorTable(Signature_CubeMapTexture, DesHandle);
+	auto CommandList = GetGraphicsCommandList();
+	CommandList->SetGraphicsRootDescriptorTable(Signature_CubeMapTexture, DesHandle);
+	const CD3DX12_GPU_DESCRIPTOR_HANDLE EnvironmentHandle(GetHeap()->GetGPUDescriptorHandleForHeapStart(),
+		GetEnvironmentLightingDescriptorIndex(), DescriptorOffset);
+	CommandList->SetGraphicsRootDescriptorTable(Signature_EnvironmentLighting, EnvironmentHandle);
+	// Only the built-in sky has matching precomputed lighting. Custom skies retain the original sampling.
+	const UINT UsePrecomputedEnvironment = bEnvironmentLightingReady && CubeIndex == DefaultEnvironmentCubeIndex;
+	CommandList->SetGraphicsRoot32BitConstant(Signature_UsePrecomputedEnvironment, UsePrecomputedEnvironment, 0);
 }
 
 void FGeometryMap::DrawFog(float DeltaTime)

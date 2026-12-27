@@ -14,6 +14,9 @@ enum EDefaultDirectXRootSignatureType
 	Signature_ShadowMap = 8,
 	Signature_ShadowCubeMap = 9,
 	Signature_SSAO = 10,
+	Signature_EnvironmentLighting = 11,
+	Signature_UsePrecomputedEnvironment = 12,
+	Signature_DefaultCount,
 };
 
 enum ESSAODirectXRootSignatureType

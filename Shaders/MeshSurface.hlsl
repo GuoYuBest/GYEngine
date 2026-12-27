@@ -2,6 +2,9 @@
 #include "PBR.hlsl"
 #include "SkyFunction.hlsl"
 #include "ShadowFunction.hlsl"
+#if defined(PRECOMPUTED_IBL)
+#include "EnvironmentLighting.hlsl"
+#endif
 
 struct MeshVertexIn
 {
@@ -359,20 +362,30 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 	}
 
 	// guoyu:屏幕空间遮蔽只影响天空补光和环境反射，直射部分已使用各自的阴影。
-	const float SkyMaxMip = GetSkyMaxMip();
-	const float3 SkyDiffuse = SampleSkyDiffuse(ModelNormal, SkyMaxMip);
-	if (IsPBR)
+#if defined(PRECOMPUTED_IBL)
+	if (IsPBR && UsePrecomputedEnvironment != 0)
 	{
-		const float NoV = saturate(dot(ModelNormal, ViewDirection));
-		const float3 Fresnel = FresnelSchlickRoughness(NoV, F0, Roughness);
-		const float3 Diffuse = SkyDiffuse * BaseColor * (1.f - Metallic) * (1.f - Fresnel);
-		const float3 Reflected = SampleSkySpecular(reflect(-ViewDirection, ModelNormal), Roughness, SkyMaxMip);
-		FinalColor += Diffuse * AmbientAccessibility +
-			Reflected * Fresnel * lerp(1.f, AmbientAccessibility, Roughness);
+		FinalColor += EvaluatePrecomputedEnvironment(
+			ModelNormal, ViewDirection, BaseColor, Metallic, Roughness, F0, AmbientAccessibility);
 	}
 	else
+#endif
 	{
-		FinalColor += Material.BaseColor.rgb * SkyDiffuse * AmbientAccessibility;
+		const float SkyMaxMip = GetSkyMaxMip();
+		const float3 SkyDiffuse = SampleSkyDiffuse(ModelNormal, SkyMaxMip);
+		if (IsPBR)
+		{
+			const float NoV = saturate(dot(ModelNormal, ViewDirection));
+			const float3 Fresnel = FresnelSchlickRoughness(NoV, F0, Roughness);
+			const float3 Diffuse = SkyDiffuse * BaseColor * (1.f - Metallic) * (1.f - Fresnel);
+			const float3 Reflected = SampleSkySpecular(reflect(-ViewDirection, ModelNormal), Roughness, SkyMaxMip);
+			FinalColor += Diffuse * AmbientAccessibility +
+				Reflected * Fresnel * lerp(1.f, AmbientAccessibility, Roughness);
+		}
+		else
+		{
+			FinalColor += Material.BaseColor.rgb * SkyDiffuse * AmbientAccessibility;
+		}
 	}
 	MVOut.Color = float4(FinalColor, Material.BaseColor.a);
 

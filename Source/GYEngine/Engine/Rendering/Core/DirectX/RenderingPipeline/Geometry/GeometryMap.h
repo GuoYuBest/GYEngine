@@ -7,6 +7,8 @@
 #include "../../../../../Core/Viewport/ViewportInfo.h"
 #include "../DynamicMap/ShadowMap/DynamicShadowMap.h"
 #include "../DynamicMap/ShadowMap/DynamicShadowCubeMap.h"
+#include <array>
+#include <filesystem>
 
 enum ERenderingMeshType;
 class CMaterial;
@@ -237,4 +239,21 @@ protected:
 
 	FDynamicShadowMap DynamicShadowMap;
 	FDynamicShadowCubeMap DynamicShadowCubeMap;
+
+private:
+	struct FEnvironmentLightingTexture
+	{
+		ComPtr<ID3D12Resource> Texture;
+		ComPtr<ID3D12Resource> UploadBuffer;
+		bool bValid = false;
+	};
+
+	void LoadEnvironmentLighting(const std::filesystem::path& Directory);
+	void BuildEnvironmentLightingDescriptors();
+	UINT GetEnvironmentLightingDescriptorIndex() const;
+
+	std::array<FEnvironmentLightingTexture, 3> EnvironmentLightingTextures;
+	static constexpr UINT InvalidCubeIndex = static_cast<UINT>(-1);
+	UINT DefaultEnvironmentCubeIndex = InvalidCubeIndex;
+	bool bEnvironmentLightingReady = false;
 };

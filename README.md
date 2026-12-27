@@ -74,6 +74,9 @@ Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYComp
 - 支持平行光、点光源和聚光灯，主光照最多处理 16 盏灯。平行光与聚光灯使用二维阴影图，点光源使用立方体阴影图。蒙皮模型可以投射随动画更新的阴影。
 - 场景在 `R16G16B16A16_FLOAT` 缓冲区内完成线性光照与混合。输出阶段执行曝光、色调映射和屏幕空间边缘抗锯齿，再绘制编辑器 UI。
 - 渲染管线包含屏幕空间环境光遮蔽（SSAO），当前默认关闭。相关开关位于 [EngineRenderConfig.cpp](Source/GYEngine/Engine/Config/EngineRenderConfig.cpp)。
+- 默认天空的 PBR 环境光使用预烘焙漫反射辐照度、GGX 镜面反射 mip 和 BRDF 查找表。引擎从 [Content/Lighting](Content/Lighting/) 读取这三个线性浮点 DDS。自定义天空和缺少烘焙资源时继续使用普通天空贴图采样。
+
+需要重新烘焙默认天空时，在仓库根目录用已安装 NumPy 的 Python 执行 `python Tools/BakeEnvironment.py`。工具也接受线性 RGBA16F DDS 立方图，完整参数见 [BakeEnvironment.py](Tools/BakeEnvironment.py)。编辑器启动时直接读取已烘焙的 DDS。
 
 #### 光照基线
 
