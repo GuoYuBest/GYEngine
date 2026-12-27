@@ -55,6 +55,8 @@ GYEngine 是运行在 Windows 上的 C++ 3D 引擎和场景编辑器。启动编
 
 #### 光照基线
 
+在编辑器顶部的 **Scenes** 菜单可打开 **Material Test**、**Outdoor Shadow Test** 和 **Indoor Corner Test**。每项会在独立的编辑器窗口中加载同一套基线场景，可以移动相机、选择对象和调整参数。测试窗口的场景对象改动和停靠布局在当前会话中有效。
+
 在仓库根目录运行以下 PowerShell 命令。每组在独立进程中采集并自动退出，使用固定相机、灯光、1280 × 720、0 EV 和默认关闭的 SSAO。
 
 ```powershell

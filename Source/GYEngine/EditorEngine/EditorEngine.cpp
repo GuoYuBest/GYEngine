@@ -73,6 +73,13 @@ int CEditorEngine::PostShutdown()
 }
 
 #if EDITOR_ENGINE
+void CEditorEngine::ConfigureTestSceneWorkspace()
+{
+	bTestSceneWorkspace = true;
+	WindowVisibility.bBrowse = false;
+	WindowVisibility.bLog = false;
+}
+
 void CEditorEngine::InitializeOperationHandles(CWorld& World)
 {
 	if (GMoveArrow* InMoveArrow = World.CreateActorObject<GMoveArrow>())
@@ -167,15 +174,20 @@ void CEditorEngine::DrawWorkspace()
 			ImGui::DockBuilderSetNodeSize(WorkspaceDockId, Viewport->WorkSize);
 
 			ImGuiID ScenePanel = WorkspaceDockId;
-			const ImGuiID OutlinePanel = ImGui::DockBuilderSplitNode(ScenePanel, ImGuiDir_Left, 0.17f, nullptr, &ScenePanel);
-			const ImGuiID DetailsPanel = ImGui::DockBuilderSplitNode(ScenePanel, ImGuiDir_Right, 0.25f, nullptr, &ScenePanel);
-			ImGuiID BottomPanel = ImGui::DockBuilderSplitNode(ScenePanel, ImGuiDir_Down, 0.27f, nullptr, &ScenePanel);
-			const ImGuiID LogPanel = ImGui::DockBuilderSplitNode(BottomPanel, ImGuiDir_Right, 0.30f, nullptr, &BottomPanel);
+			const float OutlineWidth = bTestSceneWorkspace ? 0.13f : 0.17f;
+			const float DetailsWidth = bTestSceneWorkspace ? 0.19f : 0.25f;
+			const ImGuiID OutlinePanel = ImGui::DockBuilderSplitNode(ScenePanel, ImGuiDir_Left, OutlineWidth, nullptr, &ScenePanel);
+			const ImGuiID DetailsPanel = ImGui::DockBuilderSplitNode(ScenePanel, ImGuiDir_Right, DetailsWidth, nullptr, &ScenePanel);
+			if (!bTestSceneWorkspace)
+			{
+				ImGuiID BottomPanel = ImGui::DockBuilderSplitNode(ScenePanel, ImGuiDir_Down, 0.27f, nullptr, &ScenePanel);
+				const ImGuiID LogPanel = ImGui::DockBuilderSplitNode(BottomPanel, ImGuiDir_Right, 0.30f, nullptr, &BottomPanel);
+				ImGui::DockBuilderDockWindow("Browse Editor", BottomPanel);
+				ImGui::DockBuilderDockWindow("Log", LogPanel);
+			}
 
 			ImGui::DockBuilderDockWindow("OutLine", OutlinePanel);
 			ImGui::DockBuilderDockWindow("DetailsEditor", DetailsPanel);
-			ImGui::DockBuilderDockWindow("Browse Editor", BottomPanel);
-			ImGui::DockBuilderDockWindow("Log", LogPanel);
 			ImGui::DockBuilderFinish(WorkspaceDockId);
 		}
 

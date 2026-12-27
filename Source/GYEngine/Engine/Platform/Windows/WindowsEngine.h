@@ -40,11 +40,12 @@ public:
 	bool CreateMainWindow(FWinMainCommandParameters InParameters);
 
 protected:
-	bool ConfigureLightingBaseline();
+	bool ConfigureStartupScene();
 	HWND MainWindowHandle = nullptr;//主windows句柄
-	ELightingBaselineScene LightingBaselineScene{};
+	ELightingBaselineScene LightingScene{};
 	FViewportInfo LightingBaselineViewport{};
 	bool bLightingBaseline = false;
+	bool bTestScene = false;
 
 protected:
 	CDirectXRenderingEngine* RenderingEngine;

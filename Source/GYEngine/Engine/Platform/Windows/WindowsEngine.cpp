@@ -8,6 +8,7 @@
 #include "../../Core/DefaultScene.h"
 #include "../../Core/World.h"
 #include "../../Core/Camera.h"
+#include "../../Math/EngineMath.h"
 #include "../../Mesh/Core/MeshManage.h"
 #include "../../Rendering/Enigne/DirectX/DirectX12RenderingEngine.h"
 #include "../../Component/Input/Input.h"
@@ -29,6 +30,37 @@ namespace
 {
 	constexpr int LightingBaselineWidth = 1280;
 	constexpr int LightingBaselineHeight = 720;
+
+	bool ParseLightingScene(std::wstring_view Preset, ELightingBaselineScene& Scene)
+	{
+		if (Preset == L"material")
+		{
+			Scene = ELightingBaselineScene::Material;
+			return true;
+		}
+		if (Preset == L"outdoor")
+		{
+			Scene = ELightingBaselineScene::Outdoor;
+			return true;
+		}
+		if (Preset == L"indoor")
+		{
+			Scene = ELightingBaselineScene::Indoor;
+			return true;
+		}
+		return false;
+	}
+
+	const wchar_t* GetTestSceneWindowTitle(ELightingBaselineScene Scene)
+	{
+		switch (Scene)
+		{
+		case ELightingBaselineScene::Material: return L"GYEngine - Material Test Scene";
+		case ELightingBaselineScene::Outdoor: return L"GYEngine - Outdoor Shadow Test Scene";
+		case ELightingBaselineScene::Indoor: return L"GYEngine - Indoor Corner Test Scene";
+		}
+		return L"GYEngine - Test Scene";
+	}
 }
 
 CWindowsEngine::CWindowsEngine()
@@ -64,7 +96,7 @@ int CWindowsEngine::PreInitialize(FWinMainCommandParameters InParameters)
 	//处理命令
 
 
-	if (!ConfigureLightingBaseline())
+	if (!ConfigureStartupScene())
 	{
 		return 1;
 	}
@@ -74,7 +106,7 @@ int CWindowsEngine::PreInitialize(FWinMainCommandParameters InParameters)
 	return RenderingEngine->PreInitialize(InParameters);
 }
 
-bool CWindowsEngine::ConfigureLightingBaseline()
+bool CWindowsEngine::ConfigureStartupScene()
 {
 	int Count = 0;
 	LPWSTR* Args = CommandLineToArgvW(GetCommandLineW(), &Count);
@@ -83,23 +115,31 @@ bool CWindowsEngine::ConfigureLightingBaseline()
 		Engine_Log_Error("Could not read engine command line.");
 		return false;
 	}
-	const bool bRequested = Count > 1 && std::wstring_view(Args[1]) == L"--lighting-baseline";
-	if (!bRequested)
+	const std::wstring_view Mode = Count > 1 ? Args[1] : L"";
+	const bool bCaptureRequested = Mode == L"--lighting-baseline";
+	const bool bTestSceneRequested = Mode == L"--test-scene";
+	if (!bCaptureRequested && !bTestSceneRequested)
 	{
 		LocalFree(Args);
 		return true;
 	}
 
-	const std::wstring_view Preset = Count == 4 ? Args[2] : L"";
-	const bool bValidPreset = Preset == L"material" || Preset == L"outdoor" || Preset == L"indoor";
-	if (!bValidPreset || !Args[3][0])
+	const int ExpectedCount = bCaptureRequested ? 4 : 3;
+	if (Count != ExpectedCount || !ParseLightingScene(Args[2], LightingScene) || (bCaptureRequested && !Args[3][0]))
 	{
 		LocalFree(Args);
-		Engine_Log_Error("Usage: GYEngine.exe --lighting-baseline <material|outdoor|indoor> <new-output-directory>");
+		Engine_Log_Error("Usage: %s", bCaptureRequested
+			? "GYEngine.exe --lighting-baseline <material|outdoor|indoor> <new-output-directory>"
+			: "GYEngine.exe --test-scene <material|outdoor|indoor>");
 		return false;
 	}
-	LightingBaselineScene = Preset == L"material" ? ELightingBaselineScene::Material :
-		(Preset == L"outdoor" ? ELightingBaselineScene::Outdoor : ELightingBaselineScene::Indoor);
+	if (bTestSceneRequested)
+	{
+		LocalFree(Args);
+		bTestScene = true;
+		return true;
+	}
+
 	const std::filesystem::path OutputDirectory(Args[3]);
 	LocalFree(Args);
 
@@ -153,22 +193,34 @@ int CWindowsEngine::PostInitialize()
 		return 1;
 	}
 
-	if (bLightingBaseline)
+#if EDITOR_ENGINE
+	if (!bLightingBaseline)
+	{
+		EditorEngine->InitializeOperationHandles(*World);
+	}
+#endif
+	if (bLightingBaseline || bTestScene)
 	{
 		XMFLOAT3 Eye{}, Target{};
-		PopulateLightingBaselineScene(*World, LightingBaselineScene, Eye, Target);
-		World->GetCamera()->SetPosition(Eye);
-		LightingBaselineViewport.ViewPosition = XMFLOAT4(Eye.x, Eye.y, Eye.z, 1.f);
-		XMStoreFloat4x4(&LightingBaselineViewport.ViewMatrix,
-			XMMatrixLookAtLH(XMLoadFloat3(&Eye), XMLoadFloat3(&Target), XMVectorSet(0.f, 1.f, 0.f, 0.f)));
-		XMStoreFloat4x4(&LightingBaselineViewport.ProjectMatrix,
-			XMMatrixPerspectiveFovLH(XM_PIDIV4, static_cast<float>(LightingBaselineWidth) / LightingBaselineHeight, 1.f, 10000.f));
+		PopulateLightingBaselineScene(*World, LightingScene, Eye, Target);
+		auto* Camera = World->GetCamera();
+		Camera->SetPosition(Eye);
+		if (bLightingBaseline)
+		{
+			LightingBaselineViewport.ViewPosition = XMFLOAT4(Eye.x, Eye.y, Eye.z, 1.f);
+			XMStoreFloat4x4(&LightingBaselineViewport.ViewMatrix,
+				XMMatrixLookAtLH(XMLoadFloat3(&Eye), XMLoadFloat3(&Target), XMVectorSet(0.f, 1.f, 0.f, 0.f)));
+			XMStoreFloat4x4(&LightingBaselineViewport.ProjectMatrix,
+				XMMatrixPerspectiveFovLH(XM_PIDIV4, static_cast<float>(LightingBaselineWidth) / LightingBaselineHeight, 1.f, 10000.f));
+		}
+		else
+		{
+			Camera->FaceTarget(EngineMath::ToVector3d(Eye), EngineMath::ToVector3d(Target));
+			Camera->BuildViewMatrix(0.f);
+		}
 	}
 	else
 	{
-#if EDITOR_ENGINE
-		EditorEngine->InitializeOperationHandles(*World);
-#endif
 		PopulateDefaultScene(*World);
 	}
 
@@ -179,15 +231,24 @@ int CWindowsEngine::PostInitialize()
 	}
 
 #if EDITOR_ENGINE
-	if (bLightingBaseline)
+	if (bLightingBaseline || bTestScene)
 	{
+		// Test windows use a session-only layout so they do not overwrite the main editor's layout.
 		ImGui::GetIO().IniFilename = nullptr;
+	}
+	if (bTestScene)
+	{
+		EditorEngine->ConfigureTestSceneWorkspace();
 	}
 #endif
 	const auto ActorCount = static_cast<unsigned int>(World->GetActors().size());
 	if (bLightingBaseline)
 	{
 		Engine_Log("Lighting baseline scene ready: %u actors.", ActorCount);
+	}
+	else if (bTestScene)
+	{
+		Engine_Log("Lighting test scene ready: %u actors (including environment and editor helpers).", ActorCount);
 	}
 	else
 	{
@@ -409,8 +470,9 @@ bool CWindowsEngine::CreateMainWindow(FWinMainCommandParameters InParameters)
 		WindowY = WorkArea.top + (WorkHeight - WindowHeight) / 2;
 	}
 
+	const wchar_t* WindowTitle = bTestScene ? GetTestSceneWindowTitle(LightingScene) : EngineWindowName;
 	MainWindowHandle = CreateWindowExW(
-		0, EngineWindowName, EngineWindowName, WindowStyle,
+		0, EngineWindowName, WindowTitle, WindowStyle,
 		WindowX, WindowY, WindowWidth, WindowHeight,
 		nullptr, nullptr, InParameters.HInstance, nullptr);
 	if (!MainWindowHandle)

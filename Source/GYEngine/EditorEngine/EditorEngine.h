@@ -40,6 +40,7 @@ public:
 public:
 #if EDITOR_ENGINE
 	void InitializeOperationHandles(CWorld& World);
+	void ConfigureTestSceneWorkspace();
 #endif
 	virtual void InitializeEditor();
 	virtual void DrawEditor(float DeltaTime);
@@ -50,5 +51,6 @@ public:
 
 protected:
 	FEditorWindowVisibility WindowVisibility;
+	bool bTestSceneWorkspace = false;
 	std::vector<std::shared_ptr<FEditorBase>> Editors;
 };
