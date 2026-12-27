@@ -1,6 +1,7 @@
 #include "ToolbarEditor.h"
 #include "../EditorEngine.h"
 #include "../MaterialEditor/MaterialEditor.h"
+#include "../../Engine/Config/EngineRenderConfig.h"
 #include "../../Engine/Debug/Log/SimpleLog.h"
 
 #include <shellapi.h>
@@ -64,6 +65,17 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			if (ImGui::MenuItem("Indoor Corner Test"))
 			{
 				OpenTestScene(L"indoor");
+			}
+			ImGui::EndMenu();
+		}
+
+		if (ImGui::BeginMenu("Lighting"))
+		{
+			FEngineRenderConfig* Config = FEngineRenderConfig::GetRenderConfig();
+			ImGui::MenuItem("Screen-Space Ambient Occlusion", nullptr, &Config->bEnableSSAO);
+			if (Config->bIndoorLightingScene)
+			{
+				ImGui::MenuItem("Indoor Diffuse Bounce", nullptr, &Config->bEnableIndoorBounce);
 			}
 			ImGui::EndMenu();
 		}

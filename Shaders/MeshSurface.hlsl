@@ -5,6 +5,9 @@
 #if defined(PRECOMPUTED_IBL)
 #include "EnvironmentLighting.hlsl"
 #endif
+#if defined(INDOOR_BOUNCE)
+#include "IndoorLighting.hlsl"
+#endif
 
 struct MeshVertexIn
 {
@@ -361,7 +364,7 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 		}
 	}
 
-	// guoyu:屏幕空间遮蔽只影响天空补光和环境反射，直射部分已使用各自的阴影。
+	// 直射光使用各自的阴影，屏幕空间遮蔽衰减间接光。
 #if defined(PRECOMPUTED_IBL)
 	if (IsPBR && UsePrecomputedEnvironment != 0)
 	{
@@ -387,6 +390,15 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 			FinalColor += Material.BaseColor.rgb * SkyDiffuse * AmbientAccessibility;
 		}
 	}
+#if defined(INDOOR_BOUNCE)
+	if (IsPBR && UseIndoorBounce != 0 && any(Metallic < 1.f))
+	{
+		const float NoV = saturate(dot(ModelNormal, ViewDirection));
+		const float3 Fresnel = FresnelSchlickRoughness(NoV, F0, Roughness);
+		const float3 Bounce = SampleIndoorBounce(MVOut.WorldPosition.xyz, ModelNormal);
+		FinalColor += Bounce * BaseColor * (1.f - Metallic) * (1.f - Fresnel) * AmbientAccessibility;
+	}
+#endif
 	MVOut.Color = float4(FinalColor, Material.BaseColor.a);
 
 	switch (MatConstBuffer.MaterialType)

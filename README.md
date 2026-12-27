@@ -74,10 +74,12 @@ Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYComp
 - 支持平行光、点光源和聚光灯，主光照最多处理 16 盏灯。平行光与聚光灯使用二维阴影图，点光源使用立方体阴影图。蒙皮模型可以投射随动画更新的阴影。
 - 平行光用单张 2048² 阴影图覆盖相机前方 100 个世界单位的视锥切片。投影中心按灯光空间的纹素对齐，并在朝向光源的一侧预留深度给画面外的投影物。
 - 场景在 `R16G16B16A16_FLOAT` 缓冲区内完成线性光照与混合。输出阶段执行曝光、色调映射和屏幕空间边缘抗锯齿，再绘制编辑器 UI。
-- 渲染管线包含屏幕空间环境光遮蔽（SSAO），当前默认关闭。相关开关位于 [EngineRenderConfig.cpp](Source/GYEngine/Engine/Config/EngineRenderConfig.cpp)。
+- 编辑器 **Lighting** 菜单可切换屏幕空间环境光遮蔽（SSAO）。普通编辑器启动时默认关闭，**Indoor Corner Test** 默认开启。
 - 默认天空的 PBR 环境光使用预烘焙漫反射辐照度、GGX 镜面反射 mip 和 BRDF 查找表。引擎从 [Content/Lighting](Content/Lighting/) 读取这三个线性浮点 DDS。自定义天空和缺少烘焙资源时继续使用普通天空贴图采样。
 
 需要重新烘焙默认天空时，在仓库根目录用已安装 NumPy 的 Python 执行 `python Tools/BakeEnvironment.py`。工具也接受线性 RGBA16F DDS 立方图，完整参数见 [BakeEnvironment.py](Tools/BakeEnvironment.py)。编辑器启动时直接读取已烘焙的 DDS。
+
+室内角落场景也默认启用一次静态漫反射反弹。**Lighting → Indoor Diffuse Bounce** 可独立切换。一次反弹烘焙和场景共用同一份墙体、阻挡物、底色与主光定义。调整这份定义后，运行 `python Tools/BakeIndoorCorner.py` 重新生成室内辐照度体积。[室内场景定义](Source/GYEngine/Engine/Core/IndoorCornerLayout.inl)
 
 #### 光照基线
 
@@ -99,7 +101,7 @@ foreach ($preset in 'material', 'outdoor', 'indoor') {
 
 - `material` 从上到下为金属与非金属，从左到右为 0.10、0.40、0.80 粗糙度，使用相同底色。
 - `outdoor` 在固定方向光下观察近、中、远三处投影。
-- `indoor` 用红墙、灰白地面和遮挡检验角落照明，为后续反弹光测量保留对照。
+- `indoor` 用红墙、灰白地面和遮挡检验角落照明。可在输出路径后追加 `off`、`ssao`、`bounce` 或 `both`，分别采集原始对照、接触遮蔽、一次反弹和两者叠加。例如 `GYEngine.exe --lighting-baseline indoor <新输出目录> both`。省略模式沿用原始对照。
 
 每组输出 `scene.png`、`gpu-frame-times.csv` 和 `summary.txt`。截图取自色调映射后的场景缓冲区。30 帧预热后，用 D3D12 时间戳采集 120 帧场景渲染及合成的 GPU 耗时，排除界面、截图回读、呈现和 CPU 等待。采集完成后最后写出摘要，包含采样数、中位数和 P95。
 

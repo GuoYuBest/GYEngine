@@ -22,53 +22,58 @@ MeshVertexOut VertexShaderMain(uint VertexID : SV_VertexID)
 	return Out;
 }
 
-float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
+float4 PixelShaderMain(MeshVertexOut MVOut) : SV_TARGET
 {
-	float3 N = SampleNormalMap.SampleLevel(TextureSampler,MVOut.TexCoord,0.0).xyz;
-	float DepthNDC = SampleDepthMap.SampleLevel(DepthSampler, MVOut.TexCoord, 0.0).r;
-	float AViewSpaceDepth = DepthNdcSpaceToViewSpace(DepthNDC);
-
-	//视口空间下
-	float3 AViewSpacePosition = (AViewSpaceDepth / MVOut.ViewPosition.z)* MVOut.ViewPosition;
-
-	//环境光方向[0,1]
-	float3 AmbientLightDirection = SampleNoiseMap.SampleLevel(TextureSampler, 4.f * MVOut.TexCoord, 0.0f);
-	
-	//[0,1]=>[-1,1]
-	AmbientLightDirection = AmbientLightDirection.rgb * 2.f - 1.f;
-
-	float OcclusionValue = 0.f;
-	for (int i = 0; i < SAMPLE_VOLUME_NUM; i++)
+	const float DepthNDC = SampleDepthMap.SampleLevel(TextureSampler, MVOut.TexCoord, 0.f).r;
+	const float3 WorldNormal = SampleNormalMap.SampleLevel(TextureSampler, MVOut.TexCoord, 0.f).xyz;
+	const float3 ViewNormal = mul(WorldNormal, (float3x3)ViewMatrix);
+	const float NormalLengthSquared = dot(ViewNormal, ViewNormal);
+	if (!(DepthNDC < 1.f) || !(NormalLengthSquared > 1.e-8f) || !(MVOut.ViewPosition.z > 0.f))
 	{
-		float3 AmbientLightReflect = reflect(SampleVolumeBuffer[i].xyz, AmbientLightDirection);
-
-		float SignValue = sign(dot(AmbientLightReflect, N));
-
-		float3 BViewSpacePosition = AViewSpacePosition + SignValue * AmbientLightReflect * OcclusionRadius;
-		
-		float4 CTexProjectionSpace = mul(float4(BViewSpacePosition, 1.0f), TexProjectionMatrix);
-		CTexProjectionSpace /= CTexProjectionSpace.w;
-
-		float CDepthNDC = SampleDepthMap.SampleLevel(DepthSampler, CTexProjectionSpace.xy, 0.0).r;
-	
-		float CViewDepth = DepthNdcSpaceToViewSpace(CDepthNDC);
-
-		float3 CViewSpacePosition = (CViewDepth / BViewSpacePosition.z) * BViewSpacePosition;
-
-		//点和遮挡物直接的距离
-		float DepthDistance = AViewSpacePosition.z - CViewSpacePosition.z;
-
-		//
-		float NoAC = max(dot(N, normalize(CViewSpacePosition - AViewSpacePosition)), 0.f);
-
-		OcclusionValue += NoAC * OcclusionFunction(DepthDistance);
+		return 1.f;
 	}
 
-	//求平均
-	OcclusionValue /= SAMPLE_VOLUME_NUM;
+	const float3 N = ViewNormal * rsqrt(NormalLengthSquared);
+	const float AViewSpaceDepth = DepthNdcSpaceToViewSpace(DepthNDC);
+	const float3 AViewSpacePosition = (AViewSpaceDepth / MVOut.ViewPosition.z) * MVOut.ViewPosition.xyz;
 
-	//可及率 有多少光线 没被遮挡
-	float Accessibility = 1.f - OcclusionValue;
+	const float3 Noise = SampleNoiseMap.SampleLevel(TextureSampler, 4.f * MVOut.TexCoord, 0.f).rgb * 2.f - 1.f;
+	const float NoiseLengthSquared = dot(Noise, Noise);
+	const float3 AmbientLightDirection = NoiseLengthSquared > 1.e-8f
+		? Noise * rsqrt(NoiseLengthSquared) : float3(0.f, 0.f, 1.f);
 
-	return saturate(pow(Accessibility, 6.0f));
+	float OcclusionValue = 0.f;
+	for (int SampleIndex = 0; SampleIndex < SAMPLE_VOLUME_NUM; ++SampleIndex)
+	{
+		const float3 Offset = reflect(SampleVolumeBuffer[SampleIndex].xyz, AmbientLightDirection);
+		const float HemisphereSign = dot(Offset, N) >= 0.f ? 1.f : -1.f;
+		const float3 BViewSpacePosition = AViewSpacePosition + HemisphereSign * Offset * OcclusionRadius;
+		const float4 Projected = mul(float4(BViewSpacePosition, 1.f), TexProjectionMatrix);
+		if (!(Projected.w > 1.e-6f))
+		{
+			continue;
+		}
+		const float2 SampleUV = Projected.xy / Projected.w;
+		if (any(SampleUV < 0.f) || any(SampleUV >= 1.f))
+		{
+			continue;
+		}
+		const float CDepthNDC = SampleDepthMap.SampleLevel(TextureSampler, SampleUV, 0.f).r;
+		if (!(CDepthNDC < 1.f))
+		{
+			continue;
+		}
+
+		const float CViewDepth = DepthNdcSpaceToViewSpace(CDepthNDC);
+		const float3 CViewSpacePosition = (CViewDepth / Projected.w) * BViewSpacePosition;
+		const float3 ToOccluder = CViewSpacePosition - AViewSpacePosition;
+		const float Attenuation = OcclusionFunction(-ToOccluder.z);
+		const float LengthSquared = dot(ToOccluder, ToOccluder);
+		if (Attenuation > 0.f && LengthSquared > 1.e-8f)
+		{
+			OcclusionValue += saturate(dot(N, ToOccluder) * rsqrt(LengthSquared)) * Attenuation;
+		}
+	}
+
+	return pow(saturate(1.f - OcclusionValue / SAMPLE_VOLUME_NUM), 6.f);
 }

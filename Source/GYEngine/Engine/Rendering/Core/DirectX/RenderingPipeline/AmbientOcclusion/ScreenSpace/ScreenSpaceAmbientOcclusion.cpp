@@ -257,6 +257,7 @@ void FScreenSpaceAmbientOcclusion::DrawViewConstantBufferViews(float DeltaTime, 
 	XMMATRIX InversiveProjectionMatrixRIX = XMMatrixInverse(&ProjectDeterminant, ProjectMatrixRIX);
 	XMStoreFloat4x4(&SSAOViewportTransformation.InversiveProjectionMatrix, XMMatrixTranspose(InversiveProjectionMatrixRIX));
 	XMStoreFloat4x4(&SSAOViewportTransformation.ProjectionMatrix, XMMatrixTranspose(ProjectMatrixRIX));
+	XMStoreFloat4x4(&SSAOViewportTransformation.ViewMatrix, XMMatrixTranspose(XMLoadFloat4x4(&ViewportInfo.ViewMatrix)));
 	
 	//纹理空间
 	//[-1.1] =>[0,1] 
@@ -286,7 +287,8 @@ void FScreenSpaceAmbientOcclusion::DrawBlurConstantBufferViews(float DeltaTime, 
 	FSSAOBlurParam SSAOBlurParam;
 	SSAOBlurParam.BlurWeights[0] = XMFLOAT4(&BlurWeights[0]);
 	SSAOBlurParam.BlurWeights[1] = XMFLOAT4(&BlurWeights[4]);
-	SSAOBlurParam.BlurWeights[2] = XMFLOAT4(&BlurWeights[8]);
+	// The radius-five kernel contains eleven weights; the last float is HLSL padding.
+	SSAOBlurParam.BlurWeights[2] = XMFLOAT4(BlurWeights[8], BlurWeights[9], BlurWeights[10], 0.f);
 
 	SSAOBlurParam.InversionSize = XMFLOAT2(1.f / BilateralBlur.GetWidth(), 1.f / BilateralBlur.GetHeight());
 	SSAOBlurParam.BlurRadius = BlurRadius;

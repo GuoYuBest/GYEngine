@@ -42,7 +42,7 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 	float4 Color = Weights * SampleAcceptMap.SampleLevel(TextureSampler, MVOut.TexCoord, 0.0f);
 	
 	float3 MatchingNormal = SampleNormalMap.SampleLevel(TextureSampler, MVOut.TexCoord, 0.0f).xyz;
-	float MatchingViewDepth = DepthNdcSpaceToViewSpace(SampleDepthMap.SampleLevel(DepthSampler, MVOut.TexCoord, 0.0f).r);
+	float MatchingViewDepth = DepthNdcSpaceToViewSpace(SampleDepthMap.SampleLevel(TextureSampler, MVOut.TexCoord, 0.f).r);
 	
 	for (float i = -BlurRadius; i <= BlurRadius; i++)
 	{
@@ -52,8 +52,12 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 		}
 
 		float2 TexCoord = MVOut.TexCoord + i * TexOffset;
+		if (any(TexCoord < 0.f) || any(TexCoord >= 1.f))
+		{
+			continue;
+		}
 		float3 Normal = SampleNormalMap.SampleLevel(TextureSampler, TexCoord, 0.0f).xyz;
-		float ViewDepth = DepthNdcSpaceToViewSpace(SampleDepthMap.SampleLevel(DepthSampler, TexCoord, 0.0f).r);
+		float ViewDepth = DepthNdcSpaceToViewSpace(SampleDepthMap.SampleLevel(TextureSampler, TexCoord, 0.f).r);
 
 		if (dot(Normal, MatchingNormal) >= 0.8f && abs(ViewDepth - MatchingViewDepth) <= 0.2f)
 		{

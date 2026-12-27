@@ -16,6 +16,7 @@ enum EDefaultDirectXRootSignatureType
 	Signature_SSAO = 10,
 	Signature_EnvironmentLighting = 11,
 	Signature_UsePrecomputedEnvironment = 12,
+	Signature_UseIndoorBounce = 13,
 	Signature_DefaultCount,
 };
 

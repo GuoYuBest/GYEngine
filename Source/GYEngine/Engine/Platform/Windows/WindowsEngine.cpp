@@ -124,22 +124,34 @@ bool CWindowsEngine::ConfigureStartupScene()
 		return true;
 	}
 
-	const int ExpectedCount = bCaptureRequested ? 4 : 3;
-	if (Count != ExpectedCount || !ParseLightingScene(Args[2], LightingScene) || (bCaptureRequested && !Args[3][0]))
+	const bool bHasLightingMode = bCaptureRequested && Count == 5;
+	const bool bHasExpectedArgs = bCaptureRequested ? Count == 4 || Count == 5 : Count == 3;
+	const std::wstring_view LightingMode = bHasLightingMode ? Args[4] : L"off";
+	const bool bValidLightingMode = LightingMode == L"off" || LightingMode == L"ssao" ||
+		LightingMode == L"bounce" || LightingMode == L"both";
+	if (!bHasExpectedArgs || !ParseLightingScene(Args[2], LightingScene) ||
+		(bCaptureRequested && !Args[3][0]) ||
+		(bHasLightingMode && (LightingScene != ELightingBaselineScene::Indoor || !bValidLightingMode)))
 	{
 		LocalFree(Args);
 		Engine_Log_Error("Usage: %s", bCaptureRequested
-			? "GYEngine.exe --lighting-baseline <material|outdoor|indoor> <new-output-directory>"
+			? "GYEngine.exe --lighting-baseline <material|outdoor|indoor> <new-output-directory> [off|ssao|bounce|both] (mode only for indoor)"
 			: "GYEngine.exe --test-scene <material|outdoor|indoor>");
 		return false;
 	}
 	if (bTestSceneRequested)
 	{
 		LocalFree(Args);
+		FEngineRenderConfig* Config = FEngineRenderConfig::GetRenderConfig();
+		Config->bIndoorLightingScene = LightingScene == ELightingBaselineScene::Indoor;
+		Config->bEnableSSAO = Config->bIndoorLightingScene;
+		Config->bEnableIndoorBounce = Config->bIndoorLightingScene;
 		bTestScene = true;
 		return true;
 	}
 
+	const bool bEnableSSAO = LightingMode == L"ssao" || LightingMode == L"both";
+	const bool bEnableIndoorBounce = LightingMode == L"bounce" || LightingMode == L"both";
 	const std::filesystem::path OutputDirectory(Args[3]);
 	LocalFree(Args);
 
@@ -153,7 +165,9 @@ bool CWindowsEngine::ConfigureStartupScene()
 	FEngineRenderConfig* Config = FEngineRenderConfig::GetRenderConfig();
 	Config->ClientWidth = LightingBaselineWidth;
 	Config->ClientHeight = LightingBaselineHeight;
-	Config->bEnableSSAO = false;
+	Config->bIndoorLightingScene = LightingScene == ELightingBaselineScene::Indoor;
+	Config->bEnableSSAO = bEnableSSAO;
+	Config->bEnableIndoorBounce = bEnableIndoorBounce;
 	bLightingBaseline = true;
 	RenderingEngine->EnableLightingBaseline(OutputDirectory);
 	return true;

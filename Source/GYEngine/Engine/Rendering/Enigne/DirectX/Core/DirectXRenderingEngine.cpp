@@ -593,6 +593,7 @@ bool CDirectXRenderingEngine::WriteLightingBaselineResults()
 		<< "width=" << Footprint.Width << "\nheight=" << Footprint.Height
 		<< "\nexposure_ev=" << LightingBaselineExposureEV
 		<< "\nssao=" << (FEngineRenderConfig::GetRenderConfig()->bEnableSSAO ? "on" : "off")
+		<< "\nindoor_bounce_requested=" << (FEngineRenderConfig::GetRenderConfig()->bEnableIndoorBounce ? "on" : "off")
 		<< "\nadapter=" << AdapterDescription
 		<< "\nadapter_vendor_id=" << AdapterDesc.VendorId << "\nadapter_device_id=" << AdapterDesc.DeviceId
 		<< "\nadapter_software=" << ((AdapterDesc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0)

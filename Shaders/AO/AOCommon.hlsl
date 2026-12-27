@@ -28,6 +28,7 @@ cbuffer CBufferSSAOView : register(b0)
 
 	//用来采样
 	float4 SampleVolumeBuffer[SAMPLE_VOLUME_NUM];
+	float4x4 ViewMatrix;
 }
 
 cbuffer CBufferBlurConstants : register(b1)

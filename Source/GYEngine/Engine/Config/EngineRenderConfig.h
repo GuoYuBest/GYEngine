@@ -9,6 +9,8 @@ struct FEngineRenderConfig
 	int RefreshRate;
 	int SwapChainCount;
 	bool bEnableSSAO;
+	bool bIndoorLightingScene = false;
+	bool bEnableIndoorBounce = false;
 
 	static FEngineRenderConfig* GetRenderConfig();
 	static void Destroy();

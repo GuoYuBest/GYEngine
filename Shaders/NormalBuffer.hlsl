@@ -30,7 +30,7 @@ MeshVertexOut VertexShaderMain(MeshVertexIn MV)
 	Out.Position = mul(Out.WorldPosition, ViewProjectionMatrix);
 
 	//转法线
-	Out.Normal = mul(MV.Normal, (float3x3)WorldMatrix);
+	Out.Normal = mul(MV.Normal, (float3x3)NormalTransformation);
 
 	//切线
 	Out.UTangent = mul(MV.UTangent, (float3x3)WorldMatrix);
@@ -44,9 +44,7 @@ MeshVertexOut VertexShaderMain(MeshVertexIn MV)
 
 float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 {
-	float3 NormalizeWorldNormal = normalize(MVOut.Normal);
-
-	float3 NormalizeViewNormal = mul(NormalizeWorldNormal, (float3x3)ViewProjectionMatrix);
-
-	return float4(NormalizeViewNormal, 0.f);
+	const float LengthSquared = dot(MVOut.Normal, MVOut.Normal);
+	const float3 WorldNormal = LengthSquared > 1.e-8f ? MVOut.Normal * rsqrt(LengthSquared) : 0.f;
+	return float4(WorldNormal, 0.f);
 }

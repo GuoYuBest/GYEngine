@@ -6,6 +6,7 @@
 #include "../../../../../../Component/Mesh/Core/MeshComponent.h"
 #include "../../../../../../Mesh/Core/ObjectTransformation.h"
 #include "../../../../../../Core/Viewport/ViewportInfo.h"
+#include "../../../../../../Config/EngineRenderConfig.h"
 #include "../../RootSignature/DirectXRootSignatureType.h"
 
 FRenderLayer::FRenderLayer()
@@ -22,6 +23,10 @@ void FRenderLayer::RegisterRenderLayer()
 void FRenderLayer::BuildShaderMacro(std::vector<ShaderType::FShaderMacro>& InMacro)
 {
 	 InMacro.push_back({ "PRECOMPUTED_IBL", "1" });
+	 if (FEngineRenderConfig::GetRenderConfig()->bIndoorLightingScene)
+	 {
+		 InMacro.push_back({ "INDOOR_BOUNCE", "1" });
+	 }
 
 	 {
 		 ShaderType::FShaderMacro ShaderMacro;

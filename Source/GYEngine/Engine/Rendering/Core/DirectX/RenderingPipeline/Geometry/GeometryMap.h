@@ -249,10 +249,12 @@ private:
 	};
 
 	void LoadEnvironmentLighting(const std::filesystem::path& Directory);
+	void LoadIndoorBounce(const std::filesystem::path& Directory);
 	void BuildEnvironmentLightingDescriptors();
 	UINT GetEnvironmentLightingDescriptorIndex() const;
 
 	std::array<FEnvironmentLightingTexture, 3> EnvironmentLightingTextures;
+	FEnvironmentLightingTexture IndoorBounceTexture;
 	static constexpr UINT InvalidCubeIndex = static_cast<UINT>(-1);
 	UINT DefaultEnvironmentCubeIndex = InvalidCubeIndex;
 	bool bEnvironmentLightingReady = false;

@@ -1255,14 +1255,16 @@ static HRESULT CreateD3DResources12(
 	switch (resDim)
 	{
 	case D3D12_RESOURCE_DIMENSION_TEXTURE2D:
+	case D3D12_RESOURCE_DIMENSION_TEXTURE3D:
 	{
+		const bool bVolume = resDim == D3D12_RESOURCE_DIMENSION_TEXTURE3D;
 		D3D12_RESOURCE_DESC texDesc;
 		ZeroMemory(&texDesc, sizeof(D3D12_RESOURCE_DESC));
-		texDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+		texDesc.Dimension = static_cast<D3D12_RESOURCE_DIMENSION>(resDim);
 		texDesc.Alignment = 0;
 		texDesc.Width = width;
 		texDesc.Height = (uint32_t)height;
-		texDesc.DepthOrArraySize = (depth > 1) ? (uint16_t)depth : (uint16_t)arraySize;
+		texDesc.DepthOrArraySize = static_cast<UINT16>(bVolume ? depth : arraySize);
 		texDesc.MipLevels = (uint16_t)mipCount;
 		texDesc.Format = format;
 		texDesc.SampleDesc.Count = 1;
@@ -1275,7 +1277,7 @@ static HRESULT CreateD3DResources12(
 			&PROPERTIES,
 			D3D12_HEAP_FLAG_NONE,
 			&texDesc,
-			D3D12_RESOURCE_STATE_COMMON,
+			D3D12_RESOURCE_STATE_COPY_DEST,
 			nullptr,
 			IID_PPV_ARGS(&texture)
 			);
@@ -1287,8 +1289,9 @@ static HRESULT CreateD3DResources12(
 		}
 		else
 		{
-			const UINT num2DSubresources = texDesc.DepthOrArraySize * texDesc.MipLevels;
-			const UINT64 uploadBufferSize = GetRequiredIntermediateSize(texture.Get(), 0, num2DSubresources);
+			// Volume depth slices share a subresource. UpdateSubresources copies them using SlicePitch.
+			const UINT SubresourceCount = bVolume ? texDesc.MipLevels : texDesc.DepthOrArraySize * texDesc.MipLevels;
+			const UINT64 uploadBufferSize = GetRequiredIntermediateSize(texture.Get(), 0, SubresourceCount);
 
             auto HEAP_PROPERTIES = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
             auto RESOURCE_DESC = CD3DX12_RESOURCE_DESC::Buffer(uploadBufferSize);
@@ -1306,16 +1309,17 @@ static HRESULT CreateD3DResources12(
 			}
 			else
 			{
-                auto RESOURCE_BARRIER1 = CD3DX12_RESOURCE_BARRIER::Transition(texture.Get(),
-                    D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
-				cmdList->ResourceBarrier(1, &RESOURCE_BARRIER1);
+				// A failed staging copy records no GPU work, so both allocations can be released here.
+				if (UpdateSubresources(cmdList, texture.Get(), textureUploadHeap.Get(), 0, 0, SubresourceCount, initData) == 0)
+				{
+					texture.Reset();
+					textureUploadHeap.Reset();
+					return E_FAIL;
+				}
 
-				// Use Heap-allocating UpdateSubresources implementation for variable number of subresources (which is the case for textures).
-				UpdateSubresources(cmdList, texture.Get(), textureUploadHeap.Get(), 0, 0, num2DSubresources, initData);
-
-                auto RESOURCE_BARRIER2 = CD3DX12_RESOURCE_BARRIER::Transition(texture.Get(),
-                    D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-				cmdList->ResourceBarrier(1, &RESOURCE_BARRIER2);
+				const auto ShaderReadBarrier = CD3DX12_RESOURCE_BARRIER::Transition(texture.Get(),
+					D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+				cmdList->ResourceBarrier(1, &ShaderReadBarrier);
 			}
 		}
 	} break;
@@ -1865,13 +1869,19 @@ static HRESULT CreateTextureFromDDS12(
 	_In_ size_t bitSize,
 	_In_ size_t maxsize,
 	ComPtr<ID3D12Resource>& texture,
-	ComPtr<ID3D12Resource>& textureUploadHeap)
+	ComPtr<ID3D12Resource>& textureUploadHeap,
+	bool bAllowVolume = false)
 {
 	FDDSTextureMetadata12 metadata{};
 	HRESULT hr = ReadDDSMetadata12(header, metadata);
 	if (FAILED(hr))
 	{
 		return hr;
+	}
+	if (metadata.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D && !bAllowVolume)
+	{
+		// The existing material and asset-preview paths address 2D textures or cubemaps.
+		return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
 	}
 
 	// Create the texture
@@ -2254,7 +2264,8 @@ HRESULT DirectX::CreateDDSTextureFromFile12(_In_ ID3D12Device* device,
 	_Out_ ComPtr<ID3D12Resource>& texture,
 	_Out_ ComPtr<ID3D12Resource>& textureUploadHeap,
 	_In_ size_t maxsize,
-	_Out_opt_ DDS_ALPHA_MODE* alphaMode)
+	_Out_opt_ DDS_ALPHA_MODE* alphaMode,
+	bool bAllowVolume)
 {
 	if (texture)
 	{
@@ -2286,7 +2297,7 @@ HRESULT DirectX::CreateDDSTextureFromFile12(_In_ ID3D12Device* device,
 	}
 
 	hr = CreateTextureFromDDS12(device, cmdList, header,
-		bitData, bitSize, maxsize, texture, textureUploadHeap);
+		bitData, bitSize, maxsize, texture, textureUploadHeap, bAllowVolume);
 
 	if (SUCCEEDED(hr))
 	{

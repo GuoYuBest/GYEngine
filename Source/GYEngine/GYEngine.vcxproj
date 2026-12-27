@@ -414,6 +414,7 @@
         <ClInclude Include="Engine\Core\Viewport\ViewportTransformation.h" />
         <ClInclude Include="Engine\Core\WinMainCommandParameters.h" />
         <ClInclude Include="Engine\Core\DefaultScene.h" />
+        <ClInclude Include="Engine\Core\IndoorCornerLayout.inl" />
         <ClInclude Include="Engine\Core\World.h" />
         <ClInclude Include="Engine\EngineFactory.h" />
         <ClInclude Include="Engine\EngineMacro.h" />

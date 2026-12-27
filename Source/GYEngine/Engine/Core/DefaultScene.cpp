@@ -246,11 +246,11 @@ namespace
 	}
 
 	void AddBaselineGround(CWorld& World, const XMFLOAT3& Center, float Width, float Depth,
-		const fvector_4d& Color)
+		const fvector_4d& Color, const char* Name = "Baseline Ground")
 	{
 		if (auto* Ground = World.CreateActorObject<GPlaneMesh>())
 		{
-			Ground->Rename("Baseline Ground");
+			Ground->Rename(Name);
 			Ground->CreateMesh(Depth, Width, 2, 2);
 			Ground->SetPosition(Center);
 			SetBaselineMaterial(*Ground, Color, 0.8f);
@@ -298,18 +298,17 @@ namespace
 
 	void PopulateBaselineIndoor(CWorld& World)
 	{
-		AddBaselineDaylight(World, 52.f, -34.f, 1.3f);
-		const fvector_4d Neutral(0.62f, 0.62f, 0.62f, 1.f);
-		const fvector_4d Red(0.61f, 0.045f, 0.035f, 1.f);
-		AddBaselineGround(World, XMFLOAT3(0.f, 0.f, 2.4f), 13.f, 12.f, Neutral);
-		AddBaselineBox(World, "Neutral Back Wall", XMFLOAT3(0.f, 3.25f, 8.6f),
-			XMFLOAT3(13.f, 6.5f, 0.4f), Neutral);
-		AddBaselineBox(World, "Red Wall", XMFLOAT3(-6.3f, 3.25f, 2.4f),
-			XMFLOAT3(0.4f, 6.5f, 12.f), Red);
-		AddBaselineBox(World, "Overhang", XMFLOAT3(-4.0f, 5.8f, 6.0f),
-			XMFLOAT3(4.2f, 0.35f, 4.8f), Neutral);
-		AddBaselineBox(World, "Contact Occluder", XMFLOAT3(-2.8f, 0.95f, 2.9f),
-			XMFLOAT3(1.5f, 1.9f, 1.5f), Neutral);
+		// Scene geometry and the offline bounce bake share this layout.
+#define GY_INDOOR_LIGHT(Pitch, Yaw, Intensity) AddBaselineDaylight(World, Pitch, Yaw, static_cast<float>(Intensity));
+#define GY_INDOOR_FLOOR(Name, X, Y, Z, Width, Depth, R, G, B) \
+		AddBaselineGround(World, XMFLOAT3{float(X), float(Y), float(Z)}, Width, Depth, fvector_4d(R, G, B, 1.0), Name);
+#define GY_INDOOR_BOX(Name, X, Y, Z, DX, DY, DZ, R, G, B) \
+		AddBaselineBox(World, Name, XMFLOAT3{float(X), float(Y), float(Z)}, XMFLOAT3{float(DX), float(DY), float(DZ)}, \
+			fvector_4d(R, G, B, 1.0));
+#include "IndoorCornerLayout.inl"
+#undef GY_INDOOR_BOX
+#undef GY_INDOOR_FLOOR
+#undef GY_INDOOR_LIGHT
 	}
 }
 

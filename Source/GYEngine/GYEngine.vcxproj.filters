@@ -1497,6 +1497,9 @@
         <ClInclude Include="Engine\Core\DefaultScene.h">
             <Filter>Engine\Core</Filter>
         </ClInclude>
+        <ClInclude Include="Engine\Core\IndoorCornerLayout.inl">
+            <Filter>Engine\Core</Filter>
+        </ClInclude>
         <ClInclude Include="Engine\Core\World.h">
             <Filter>Engine\Core</Filter>
         </ClInclude>

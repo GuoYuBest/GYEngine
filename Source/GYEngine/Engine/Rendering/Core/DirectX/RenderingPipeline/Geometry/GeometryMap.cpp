@@ -25,6 +25,7 @@
 #include "../../../../../Mesh/Core/SkinnedTransformation.h"
 #include "../../../../../Actor/Sky/Sky.h"
 #include "../../../../../Core/World.h"
+#include "../../../../../Config/EngineRenderConfig.h"
 
 namespace
 {
@@ -468,7 +469,12 @@ void FGeometryMap::LoadTexture()
 	{
 		Engine_Log_Warning("Could not scan textures under: %ls", ContentPath.c_str());
 	}
-	LoadEnvironmentLighting(ContentPath / EnvironmentLightingDirectory);
+	const auto LightingPath = ContentPath / EnvironmentLightingDirectory;
+	LoadEnvironmentLighting(LightingPath);
+	if (FEngineRenderConfig::GetRenderConfig()->bIndoorLightingScene)
+	{
+		LoadIndoorBounce(LightingPath);
+	}
 }
 
 void FGeometryMap::LoadEnvironmentLighting(const std::filesystem::path& Directory)
@@ -500,6 +506,27 @@ void FGeometryMap::LoadEnvironmentLighting(const std::filesystem::path& Director
 		[](const auto& Resource) { return Resource.bValid; });
 }
 
+void FGeometryMap::LoadIndoorBounce(const std::filesystem::path& Directory)
+{
+	const auto Filename = Directory / L"IndoorCornerBounce.dds";
+	auto Device = GetD3D12Device();
+	auto CommandList = GetGraphicsCommandList();
+	const HRESULT Result = CreateDDSTextureFromFile12(Device.Get(), CommandList.Get(), Filename.c_str(),
+		IndoorBounceTexture.Texture, IndoorBounceTexture.UploadBuffer, 0, nullptr, /*bAllowVolume=*/true);
+	if (SUCCEEDED(Result) && IndoorBounceTexture.Texture)
+	{
+		const auto Desc = IndoorBounceTexture.Texture->GetDesc();
+		// Each of the six normal directions occupies 28 adjacent depth slices.
+		IndoorBounceTexture.bValid = Desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D &&
+			Desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT && Desc.Width == 28 && Desc.Height == 16 &&
+			Desc.DepthOrArraySize == 6 * 28 && Desc.MipLevels == 1;
+	}
+	if (!IndoorBounceTexture.bValid)
+	{
+		Engine_Log_Warning("Indoor bounce lighting texture is unavailable: %ls", Filename.c_str());
+	}
+}
+
 void FGeometryMap::Build()
 {
 	//构建模型
@@ -527,6 +554,7 @@ void FGeometryMap::BuildDescriptorHeap()
 		FIMGUIPipeline::PreviewDescriptorCount + // Asset and material preview SRVs, reserved at the end.
 #endif
 		static_cast<UINT>(EnvironmentLightingTextures.size()) + // Precomputed environment lighting.
+		1 + // Indoor ambient cube volume.
 		1); //双边模糊
 }
 
@@ -645,7 +673,7 @@ UINT FGeometryMap::GetEnvironmentLightingDescriptorIndex() const
 #if EDITOR_ENGINE
 	End -= FIMGUIPipeline::PreviewDescriptorCount;
 #endif
-	return End - static_cast<UINT>(EnvironmentLightingTextures.size());
+	return End - static_cast<UINT>(EnvironmentLightingTextures.size()) - 1;
 }
 
 void FGeometryMap::BuildEnvironmentLightingDescriptors()
@@ -674,6 +702,14 @@ void FGeometryMap::BuildEnvironmentLightingDescriptors()
 		Device->CreateShaderResourceView(Resource.bValid ? Resource.Texture.Get() : nullptr, &Desc, Handle);
 		Handle.Offset(1, Increment);
 	}
+
+	D3D12_SHADER_RESOURCE_VIEW_DESC IndoorDesc{};
+	IndoorDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+	IndoorDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	IndoorDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
+	IndoorDesc.Texture3D.MipLevels = 1;
+	Device->CreateShaderResourceView(
+		IndoorBounceTexture.bValid ? IndoorBounceTexture.Texture.Get() : nullptr, &IndoorDesc, Handle);
 }
 
 void FGeometryMap::BuildViewportConstantBufferView(UINT InViewportOffset)
@@ -797,6 +833,10 @@ void FGeometryMap::DrawCubeMapTexture(float DeltaTime)
 	// Only the built-in sky has matching precomputed lighting. Custom skies retain the original sampling.
 	const UINT UsePrecomputedEnvironment = bEnvironmentLightingReady && CubeIndex == DefaultEnvironmentCubeIndex;
 	CommandList->SetGraphicsRoot32BitConstant(Signature_UsePrecomputedEnvironment, UsePrecomputedEnvironment, 0);
+	const auto* RenderConfig = FEngineRenderConfig::GetRenderConfig();
+	const UINT UseIndoorBounce = IndoorBounceTexture.bValid &&
+		RenderConfig->bIndoorLightingScene && RenderConfig->bEnableIndoorBounce;
+	CommandList->SetGraphicsRoot32BitConstant(Signature_UseIndoorBounce, UseIndoorBounce, 0);
 }
 
 void FGeometryMap::DrawFog(float DeltaTime)

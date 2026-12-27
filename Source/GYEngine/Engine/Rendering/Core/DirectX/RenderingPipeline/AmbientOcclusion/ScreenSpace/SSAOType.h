@@ -15,6 +15,7 @@ struct FSSAOViewportTransformation
 	float ObscurationThreshold;
 
 	XMFLOAT4   SampleVolumeBuffer[14];
+	XMFLOAT4X4 ViewMatrix;
 };
 
 struct FSSAOBlurParam
