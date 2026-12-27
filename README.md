@@ -2,6 +2,26 @@
 
 GYEngine 是运行在 Windows 上的 C++ 3D 引擎和场景编辑器。启动编辑器后会进入内置演示场景，可以浏览和编辑场景对象，观察材质、灯光和阴影，并查看骨骼角色的循环动画。
 
+## 编辑器截图
+
+### 材质编辑器
+
+在同一窗口调整底色、粗糙度、金属度和贴图，并在左侧实时预览 PBR 材质球。
+
+![GYEngine 材质编辑器，左侧为实时材质球，右侧为材质参数](docs/screenshots/material-editor.png)
+
+### 骨骼网格与动画预览
+
+在资源预览里查看蒙皮网格与骨骼层级，也可以播放动画或拖动时间轴。
+
+![GYEngine 骨骼网格预览，显示模型、骨骼层级和动画控制](docs/screenshots/skeletal-mesh-preview.png)
+
+### 室外阴影测试场景
+
+在固定方向光下观察近、中、远三个投影。可从编辑器的 **Scenes → Outdoor Shadow Test** 打开同一场景。
+
+![GYEngine 室外测试场景中三个不同距离的方块及其投影](docs/screenshots/outdoor-shadow-test.png)
+
 ## 基本情况
 
 | 项目 | 当前情况 |
