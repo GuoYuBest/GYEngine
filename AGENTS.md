@@ -1,5 +1,10 @@
 # GYEngine 项目规则
 
+## 单仓库开发（硬规则）
+
+- GYEngine 只在当前仓库、当前分支开发和验证。不要为任务新建 Git worktree、分支或克隆第二份仓库。
+- 保留仓库内已有的用户改动。同一任务需要子 Agent 协作时，使用同一个工作区，通过文件分工避免并改。
+
 ## C++ 命名与格式
 
 - 新增自有类型沿用现有前缀与 `PascalCase`。Actor 类型用 `G`，引擎对象、组件和实现类通常用 `C`，数据和辅助类型通常用 `F`，枚举类型用 `E`。例如 `GActorObject`、`CWorld`、`FViewportInfo`、`EMeshRenderLayerType`。接口、第三方代码和生成代码沿用各自的约定。
