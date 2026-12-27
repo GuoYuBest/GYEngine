@@ -33,6 +33,9 @@ namespace
 	constexpr UINT LightingBaselineQueryCount = LightingBaselineSampleFrames * 2;
 	constexpr UINT64 LightingBaselineTimestampBytes = LightingBaselineQueryCount * sizeof(UINT64);
 	constexpr float LightingBaselineExposureEV = 0.f;
+	constexpr UINT FrameTimestampCount = 2;
+	constexpr UINT64 FrameTimestampBytes = FrameTimestampCount * sizeof(UINT64);
+	constexpr double FrameRateWindowSeconds = 0.25;
 
 	class FScopedComInitialization
 	{
@@ -146,6 +149,10 @@ int CDirectXRenderingEngine::Initialize(FWinMainCommandParameters InParameters)
 		return 1;
 	}
 
+	if (LightingBaselineOutputDirectory.empty())
+	{
+		InitializeFrameTiming();
+	}
 	MeshManage->Initialize();
 
 	Engine_Log("DirectXRenderingEngine initialization complete.");
@@ -190,6 +197,7 @@ void CDirectXRenderingEngine::UpdateCalculations(float DeltaTime, const FViewpor
 
 void CDirectXRenderingEngine::Tick(float DeltaTime)
 {
+	const auto CpuStart = std::chrono::steady_clock::now();
 	if (bRenderFailed || !CheckRenderResult(CommandAllocator->Reset(), "CommandAllocator::Reset (frame)"))
 	{
 		return;
@@ -200,17 +208,11 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 	const bool bLastSample = bLightingBaseline && LightingBaselineFrame + 1 == LightingBaselineTotalFrames;
 	const UINT Query = bRecordTime ? 2 * (LightingBaselineFrame - LightingBaselineWarmupFrames) : 0;
 	auto* Pipeline = MeshManage->GetRenderingPipeline();
-	if (bLightingBaseline)
+	auto* TimestampHeap = bLightingBaseline
+		? (bRecordTime ? LightingBaselineQueries.Get() : nullptr) : FrameTimestampQueries.Get();
+	if (!CheckRenderResult(Pipeline->PreDraw(DeltaTime, TimestampHeap, Query), "GraphicsCommandList::Reset (frame)"))
 	{
-		auto* TimestampHeap = bRecordTime ? LightingBaselineQueries.Get() : nullptr;
-		if (!CheckRenderResult(Pipeline->PreDraw(DeltaTime, TimestampHeap, Query), "GraphicsCommandList::Reset (baseline frame)"))
-		{
-			return;
-		}
-	}
-	else
-	{
-		MeshManage->PreDraw(DeltaTime);
+		return;
 	}
 
 	StartSetMainViewportRenderTarget();
@@ -240,6 +242,13 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 	else
 	{
 		ComposeSceneColor();
+		if (TimestampHeap)
+		{
+			// 场景 GPU 计时覆盖预绘制到色调映射，编辑器 UI 在计时区间之外。
+			GraphicsCommandList->EndQuery(TimestampHeap, D3D12_QUERY_TYPE_TIMESTAMP, 1);
+			GraphicsCommandList->ResolveQueryData(TimestampHeap, D3D12_QUERY_TYPE_TIMESTAMP,
+				0, FrameTimestampCount, FrameTimestampReadback.Get(), 0);
+		}
 		Pipeline->DrawEditor(DeltaTime, GetCurrentSwapBufferView());
 	}
 	EndSetMainViewportRenderTarget();
@@ -265,11 +274,14 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 		return;
 	}
 
-
-	// guoyu:当前复用同一个命令分配器，本帧提交后等待 GPU 完成，再进入下一帧。
-	if (CheckRenderResult(SwapChain->Present(0, 0), "SwapChain::Present"))
+	// CPU 统计渲染命令录制和提交，截止于 Present 和已有的 GPU 等待之前。
+	const double CpuRenderMilliseconds = std::chrono::duration<double, std::milli>(
+		std::chrono::steady_clock::now() - CpuStart).count();
+	const HRESULT PresentResult = SwapChain->Present(0, 0);
+	// 当前复用同一个命令分配器，读取时间戳可使用原有的帧末 Fence。
+	if (CheckRenderResult(PresentResult, "SwapChain::Present") && WaitForGPUCommands() && PresentResult == S_OK)
 	{
-		WaitForGPUCommands();
+		UpdateFramePerformance(CpuRenderMilliseconds);
 	}
 }
 
@@ -298,6 +310,68 @@ void CDirectXRenderingEngine::EnableLightingBaseline(const std::filesystem::path
 int CDirectXRenderingEngine::GetLightingBaselineResult() const
 {
 	return bRenderFailed ? 1 : LightingBaselineResult;
+}
+
+void CDirectXRenderingEngine::InitializeFrameTiming()
+{
+	D3D12_QUERY_HEAP_DESC QueryDesc = {};
+	QueryDesc.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+	QueryDesc.Count = FrameTimestampCount;
+	const CD3DX12_HEAP_PROPERTIES Heap(D3D12_HEAP_TYPE_READBACK);
+	const auto ReadbackDesc = CD3DX12_RESOURCE_DESC::Buffer(FrameTimestampBytes);
+	if (FAILED(CommandQueue->GetTimestampFrequency(&FrameTimestampFrequency)) || FrameTimestampFrequency == 0 ||
+		FAILED(D3dDevice->CreateQueryHeap(&QueryDesc, IID_PPV_ARGS(&FrameTimestampQueries))) ||
+		FAILED(D3dDevice->CreateCommittedResource(&Heap, D3D12_HEAP_FLAG_NONE, &ReadbackDesc,
+			D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&FrameTimestampReadback))))
+	{
+		FrameTimestampQueries.Reset();
+		FrameTimestampReadback.Reset();
+		Engine_Log_Warning("Editor GPU scene timing is unavailable.");
+	}
+}
+
+void CDirectXRenderingEngine::UpdateFramePerformance(double CpuRenderMilliseconds)
+{
+	FramePerformance.CpuRenderMilliseconds = CpuRenderMilliseconds;
+	const auto Now = std::chrono::steady_clock::now();
+	if (FrameRateWindowStart == std::chrono::steady_clock::time_point{})
+	{
+		FrameRateWindowStart = Now;
+	}
+	else
+	{
+		++PresentedFrames;
+		const double WindowSeconds = std::chrono::duration<double>(Now - FrameRateWindowStart).count();
+		if (WindowSeconds >= FrameRateWindowSeconds)
+		{
+			FramePerformance.FramesPerSecond = PresentedFrames / WindowSeconds;
+			FrameRateWindowStart = Now;
+			PresentedFrames = 0;
+		}
+	}
+
+	if (!FrameTimestampReadback)
+	{
+		return;
+	}
+	void* TimestampBytes = nullptr;
+	const D3D12_RANGE ReadRange{ 0, FrameTimestampBytes };
+	const HRESULT Result = FrameTimestampReadback->Map(0, &ReadRange, &TimestampBytes);
+	if (FAILED(Result))
+	{
+		FramePerformance.GpuSceneMilliseconds = 0.0;
+		FrameTimestampQueries.Reset();
+		FrameTimestampReadback.Reset();
+		Engine_Log_Warning("Editor GPU scene timing readback failed (HRESULT 0x%08X).", static_cast<UINT>(Result));
+		return;
+	}
+	const auto* Timestamps = static_cast<const UINT64*>(TimestampBytes);
+	const UINT64 Start = Timestamps[0];
+	const UINT64 Finish = Timestamps[1];
+	const D3D12_RANGE NoCpuWrites{ 0, 0 };
+	FrameTimestampReadback->Unmap(0, &NoCpuWrites);
+	FramePerformance.GpuSceneMilliseconds = Finish > Start
+		? static_cast<double>(Finish - Start) * 1000.0 / static_cast<double>(FrameTimestampFrequency) : 0.0;
 }
 
 bool CDirectXRenderingEngine::InitializeLightingBaseline()

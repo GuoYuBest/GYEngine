@@ -2,6 +2,7 @@
 #include "../../Core/RenderingEngine.h"
 #include "../../../../Core/Viewport/ViewportInfo.h"
 
+#include <chrono>
 #include <filesystem>
 
 class CLightManage;
@@ -12,6 +13,13 @@ class CDirectXRenderingEngine :public CRenderingEngine
 	friend class IDirectXDeviceInterfece;
 	friend class CWindowsEngine;
 public:
+	struct FFramePerformance
+	{
+		double FramesPerSecond = 0.0;
+		double CpuRenderMilliseconds = 0.0;
+		double GpuSceneMilliseconds = 0.0;
+	};
+
 	CDirectXRenderingEngine();
 	~CDirectXRenderingEngine();
 
@@ -30,6 +38,7 @@ public:
 
 	void EnableLightingBaseline(const std::filesystem::path& OutputDirectory);
 	int GetLightingBaselineResult() const;
+	const FFramePerformance& GetFramePerformance() const { return FramePerformance; }
 public:
 	void StartSetMainViewportRenderTarget();
 	void ComposeSceneColor(float InExposureEV = 0.f);
@@ -61,9 +70,18 @@ protected:
 	bool ResizeSceneColor(int Width, int Height);
 
 private:
+	void InitializeFrameTiming();
+	void UpdateFramePerformance(double CpuRenderMilliseconds);
 	bool InitializeLightingBaseline();
 	void RecordLightingBaselineReadback();
 	bool WriteLightingBaselineResults();
+
+	FFramePerformance FramePerformance;
+	std::chrono::steady_clock::time_point FrameRateWindowStart{};
+	UINT PresentedFrames = 0;
+	ComPtr<ID3D12QueryHeap> FrameTimestampQueries;
+	ComPtr<ID3D12Resource> FrameTimestampReadback;
+	UINT64 FrameTimestampFrequency = 0;
 
 	std::filesystem::path LightingBaselineOutputDirectory;
 	ComPtr<ID3D12QueryHeap> LightingBaselineQueries;
