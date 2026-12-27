@@ -6,8 +6,10 @@
 #include "../Core/EditorCommon.h"
 #include "../../Engine/Rendering/DirectX12/DDSTextureLoader.h"
 #include "Core/MaterialAsset.h"
+#include "imgui_internal.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <filesystem>
 #include <list>
@@ -61,7 +63,6 @@ namespace
 	constexpr float DefaultDistance = 3.8f;
 
 	std::list<FMaterialDocument> Documents;
-	FMaterialDocument* ActiveDocument = nullptr;
 	FMaterialDocument* RequestedDocument = nullptr;
 	std::vector<std::string> TextureOptions;
 	const FMaterialAssetData DefaultMaterial;
@@ -75,9 +76,7 @@ namespace
 	float Pitch = DefaultPitch;
 	float Distance = DefaultDistance;
 	bool bEditorOpen = false;
-	bool bPreviewOpen = false;
 	bool bFocusEditor = false;
-	bool bFocusPreview = false;
 
 	void DrawError(const std::string& Error)
 	{
@@ -145,10 +144,11 @@ namespace
 			ValidateTextureKey("Normal Texture", Data.NormalTexture, Error);
 	}
 
-	bool DrawTexturePicker(const char* Label, std::string& Key, std::string& Error)
+	bool DrawTexturePicker(const char* Label, const char* WidgetId, std::string& Key, std::string& Error)
 	{
 		const auto PreviewLabel = Key.empty() ? std::string("None") : fs::path(Key).generic_u8string();
-		if (!ImGui::BeginCombo(Label, PreviewLabel.c_str(), ImGuiComboFlags_HeightLarge))
+		ImGui::TextUnformatted(Label);
+		if (!ImGui::BeginCombo(WidgetId, PreviewLabel.c_str(), ImGuiComboFlags_HeightLarge))
 		{
 			return false;
 		}
@@ -182,7 +182,9 @@ namespace
 
 	void DrawDocument(FMaterialDocument& Document)
 	{
-		ImGui::TextDisabled("%s", Document.Path.generic_u8string().c_str());
+		ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+		ImGui::TextWrapped("%s", Document.Path.generic_u8string().c_str());
+		ImGui::PopStyleColor();
 		if (!Document.bLoaded)
 		{
 			DrawError(Document.LoadError);
@@ -195,14 +197,20 @@ namespace
 
 		auto& Data = Document.Data;
 		const bool bHasBaseColorTexture = !Data.BaseColorTexture.empty();
+		ImGui::PushItemWidth(-FLT_MIN);
+		ImGui::Spacing();
+		ImGui::TextUnformatted("Base Color");
 		ImGui::BeginDisabled(bHasBaseColorTexture);
-		bool bChanged = ImGui::ColorEdit3("Base Color", Data.BaseColor.data(), ImGuiColorEditFlags_Float);
+		bool bChanged = ImGui::ColorEdit3("##BaseColor", Data.BaseColor.data(), ImGuiColorEditFlags_Float);
 		ImGui::EndDisabled();
-		bChanged |= ImGui::SliderFloat("Roughness", &Data.Roughness, 0.f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-		bChanged |= ImGui::SliderFloat("Metallic", &Data.Metallic, 0.f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::TextUnformatted("Roughness");
+		bChanged |= ImGui::SliderFloat("##Roughness", &Data.Roughness, 0.f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::TextUnformatted("Metallic");
+		bChanged |= ImGui::SliderFloat("##Metallic", &Data.Metallic, 0.f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 		std::string PickerError;
-		bChanged |= DrawTexturePicker("Base Color Texture", Data.BaseColorTexture, PickerError);
-		bChanged |= DrawTexturePicker("Normal Texture", Data.NormalTexture, PickerError);
+		bChanged |= DrawTexturePicker("Base Color Texture", "##BaseColorTexture", Data.BaseColorTexture, PickerError);
+		bChanged |= DrawTexturePicker("Normal Texture", "##NormalTexture", Data.NormalTexture, PickerError);
+		ImGui::PopItemWidth();
 		if (bChanged)
 		{
 			for (float& Channel : Data.BaseColor)
@@ -230,7 +238,13 @@ namespace
 			}
 		}
 		ImGui::EndDisabled();
-		ImGui::SameLine();
+		const auto& Style = ImGui::GetStyle();
+		const float ButtonsWidth = ImGui::CalcTextSize("Save").x + ImGui::CalcTextSize("Apply to Selection").x +
+			4.f * Style.FramePadding.x + Style.ItemSpacing.x;
+		if (ImGui::GetContentRegionAvail().x >= ButtonsWidth)
+		{
+			ImGui::SameLine();
+		}
 		if (ImGui::Button("Apply to Selection"))
 		{
 			Document.bStatusError = !ValidateMaterialTextures(Data, Document.Status) ||
@@ -257,14 +271,17 @@ namespace
 		}
 	}
 
-	void SetDefaultWindowPlacement(bool bEditor)
+	void DrawMaterialWorkspace(FMaterialDocument* Document);
+
+	void SetDefaultWindowPlacement()
 	{
 		const auto* Viewport = ImGui::GetMainViewport();
 		const auto WorkSize = Viewport->WorkSize;
-		const float Width = (std::min)(bEditor ? 490.f : 430.f, WorkSize.x * 0.44f);
-		const float Height = (std::min)(bEditor ? 330.f : 460.f, WorkSize.y * 0.8f);
-		const float Left = WorkSize.x * 0.5f + (bEditor ? -Width - 8.f : 8.f);
-		ImGui::SetNextWindowPos(ImVec2(Viewport->WorkPos.x + Left, Viewport->WorkPos.y + WorkSize.y * 0.12f),
+		const float Scale = ImGui::GetFontSize() / 13.f;
+		const float Width = (std::min)(860.f * Scale, WorkSize.x * 0.94f);
+		const float Height = (std::min)(500.f * Scale, WorkSize.y * 0.8f);
+		ImGui::SetNextWindowPos(ImVec2(Viewport->WorkPos.x + (WorkSize.x - Width) * 0.5f,
+			Viewport->WorkPos.y + (WorkSize.y - Height) * 0.5f),
 			ImGuiCond_FirstUseEver);
 		ImGui::SetNextWindowSize(ImVec2(Width, Height), ImGuiCond_FirstUseEver);
 	}
@@ -280,12 +297,12 @@ namespace
 			ImGui::SetNextWindowFocus();
 			bFocusEditor = false;
 		}
-		SetDefaultWindowPlacement(true);
+		SetDefaultWindowPlacement();
 		if (ImGui::Begin("Material Editor", &bEditorOpen))
 		{
 			if (Documents.empty())
 			{
-				ImGui::TextUnformatted("Open a material from Browse Editor.");
+				DrawMaterialWorkspace(nullptr);
 			}
 			else if (ImGui::BeginTabBar("Materials", ImGuiTabBarFlags_FittingPolicyScroll))
 			{
@@ -298,8 +315,7 @@ namespace
 					}
 					if (ImGui::BeginTabItem(Document.Label.c_str(), nullptr, Flags))
 					{
-						ActiveDocument = &Document;
-						DrawDocument(Document);
+						DrawMaterialWorkspace(&Document);
 						ImGui::EndTabItem();
 					}
 				}
@@ -358,6 +374,7 @@ namespace
 		}
 		const ImVec2 Min = ImGui::GetCursorScreenPos();
 		ImGui::InvisibleButton("MaterialOrbit", Size);
+		ImGui::SetItemUsingMouseWheel();
 		if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
 		{
 			const auto Delta = ImGui::GetIO().MouseDelta;
@@ -395,25 +412,32 @@ namespace
 			ImVec2(Min.x + Size.x, Min.y + Size.y));
 	}
 
-	void DrawPreview()
+	void DrawPreview(const FMaterialDocument* Document)
 	{
 		if (!PreviewCpuSrv.ptr || !PreviewGpuSrv.ptr)
 		{
 			DrawError("The material preview is unavailable.");
 			return;
 		}
-		const bool bHasMaterial = ActiveDocument && ActiveDocument->bLoaded;
-		const auto& Data = bHasMaterial ? ActiveDocument->Data : DefaultMaterial;
-		const auto MaterialName = bHasMaterial ? ActiveDocument->Path.stem().u8string() : std::string("Default Material");
-		ImGui::TextUnformatted(MaterialName.c_str());
+		const auto& Data = Document && Document->bLoaded ? Document->Data : DefaultMaterial;
 		if (ImGui::Button("Reset View"))
 		{
 			Yaw = DefaultYaw;
 			Pitch = DefaultPitch;
 			Distance = DefaultDistance;
 		}
-		ImGui::SameLine();
-		ImGui::TextDisabled("Drag to orbit, scroll to zoom");
+		const char* OrbitHint = "Drag to orbit, scroll to zoom";
+		const auto& Style = ImGui::GetStyle();
+		const float ToolbarWidth = ImGui::GetItemRectSize().x + Style.ItemSpacing.x + ImGui::CalcTextSize(OrbitHint).x;
+		if (ImGui::GetContentRegionAvail().x >= ToolbarWidth)
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("%s", OrbitHint);
+		}
+		else if (ImGui::IsItemHovered())
+		{
+			ImGui::SetTooltip("%s", OrbitHint);
+		}
 
 		const bool bRetryAvailable = !BaseColorBinding.Error.empty() || !NormalBinding.Error.empty();
 		const bool bReload = bRetryAvailable && ImGui::Button("Reload Textures");
@@ -437,24 +461,51 @@ namespace
 		DrawViewport(Shading);
 	}
 
-	void DrawPreviewWindow()
+	void DrawMaterialWorkspace(FMaterialDocument* Document)
 	{
-		if (!bPreviewOpen)
+		const ImVec2 Available = ImGui::GetContentRegionAvail();
+		if (Available.x < 4.f)
 		{
 			return;
 		}
-		if (bFocusPreview)
+		const ImVec2 Start = ImGui::GetCursorPos();
+		const ImVec2 Spacing = ImGui::GetStyle().ItemSpacing;
+		const float Scale = ImGui::GetFontSize() / 13.f;
+		const bool bStacked = Available.x < 580.f * Scale;
+		const float WorkspaceHeight = (std::max)(190.f * Scale, Available.y - Spacing.y);
+		const float PreviewHeight = bStacked ? (std::min)(WorkspaceHeight * 0.48f, Available.x) : WorkspaceHeight;
+		const float PropertiesWidth = bStacked ? Available.x : (std::min)(Available.x * 0.46f, 440.f * Scale);
+		const float PropertiesHeight = bStacked ? WorkspaceHeight - PreviewHeight - Spacing.y : WorkspaceHeight;
+		const float PreviewWidth = bStacked ? Available.x : Available.x - PropertiesWidth - Spacing.x;
+
+		// Submit the properties before the sphere so changes reach the preview in the same frame.
+		ImGui::SetCursorPos(bStacked ? ImVec2(Start.x, Start.y + PreviewHeight + Spacing.y) :
+			ImVec2(Start.x + PreviewWidth + Spacing.x, Start.y));
+		if (ImGui::BeginChild("MaterialProperties", ImVec2(PropertiesWidth, PropertiesHeight), true))
 		{
-			ImGui::SetNextWindowFocus();
-			bFocusPreview = false;
+			if (Document)
+			{
+				DrawDocument(*Document);
+			}
+			else
+			{
+				ImGui::TextWrapped("Open a material from Browse Editor.");
+			}
 		}
-		SetDefaultWindowPlacement(false);
-		if (ImGui::Begin("Material Preview", &bPreviewOpen, ImGuiWindowFlags_NoScrollWithMouse |
-			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoFocusOnAppearing))
+		ImGui::EndChild();
+		const float EndY = ImGui::GetCursorPosY();
+
+		ImGui::SetCursorPos(Start);
+		if (ImGui::BeginChild("MaterialViewport", ImVec2(PreviewWidth, PreviewHeight), true,
+			ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
 		{
-			DrawPreview();
+			DrawPreview(Document);
 		}
-		ImGui::End();
+		ImGui::EndChild();
+		if (bStacked)
+		{
+			ImGui::SetCursorPosY(EndY);
+		}
 	}
 }
 
@@ -499,8 +550,6 @@ void MaterialEditor::Open(const std::string& Path)
 		}
 		RequestedDocument = &*It;
 	}
-	ActiveDocument = RequestedDocument;
-	bPreviewOpen = true;
 	ShowEditor();
 }
 
@@ -510,16 +559,9 @@ void MaterialEditor::ShowEditor()
 	bFocusEditor = true;
 }
 
-void MaterialEditor::ShowPreview()
-{
-	bPreviewOpen = true;
-	bFocusPreview = true;
-}
-
 void MaterialEditor::Draw(float)
 {
 	DrawEditorWindow();
-	DrawPreviewWindow();
 }
 
 void MaterialEditor::Shutdown()
@@ -531,10 +573,7 @@ void MaterialEditor::Shutdown()
 	PreviewGpuSrv = {};
 	Documents.clear();
 	TextureOptions.clear();
-	ActiveDocument = nullptr;
 	RequestedDocument = nullptr;
 	bEditorOpen = false;
-	bPreviewOpen = false;
 	bFocusEditor = false;
-	bFocusPreview = false;
 }

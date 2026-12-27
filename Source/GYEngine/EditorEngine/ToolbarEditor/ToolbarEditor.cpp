@@ -21,10 +21,6 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			{
 				MaterialEditor::ShowEditor();
 			}
-			if (ImGui::MenuItem("Material Preview"))
-			{
-				MaterialEditor::ShowPreview();
-			}
 			ImGui::EndMenu();
 		}
 
