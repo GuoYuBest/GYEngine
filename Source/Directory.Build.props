@@ -10,4 +10,13 @@
             <AdditionalOptions>/source-charset:utf-8 %(AdditionalOptions)</AdditionalOptions>
         </ClCompile>
     </ItemDefinitionGroup>
+    <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+        <GYCompileJobs Condition="'$(GYCompileJobs)'==''">8</GYCompileJobs>
+    </PropertyGroup>
+    <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+        <ClCompile>
+            <MultiProcessorCompilation>true</MultiProcessorCompilation>
+            <ProcessorNumber>$(GYCompileJobs)</ProcessorNumber>
+        </ClCompile>
+    </ItemDefinitionGroup>
 </Project>

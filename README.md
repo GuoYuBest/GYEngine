@@ -31,6 +31,8 @@ GYEngine 是运行在 Windows 上的 C++ 3D 引擎和场景编辑器。启动编
 
 构建会先编译 `GYBuildTool`，再把反射声明和注册代码生成到 `Intermediate/x64/Debug/CodeReflection/`。FBX 运行库由构建复制到输出目录。运行时从可执行文件所在目录向上查找 `Content/` 和 `Shaders/`。日志和编辑器布局分别写入 `Saved/Logs/` 和 `Saved/imgui.ini`。
 
+Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYCompileJobs=4` 可调低并行数。GYEngine 主工程使用由稳定 SDK 和标准库头组成的预编译头，排查包含依赖时可用 `-p:GYUseEnginePch=false` 构建。
+
 ## 当前功能
 
 ### 场景编辑

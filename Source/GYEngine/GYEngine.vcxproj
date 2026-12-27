@@ -236,12 +236,35 @@
         <ClCompile Include="Engine\Shader\Core\Shader.cpp" />
         <ClCompile Include="Engine\Shader\Core\ShaderType.cpp" />
         <ClCompile Include="Engine\Timer.cpp" />
-        <ClCompile Include="imgui\backends\imgui_impl_dx12.cpp" />
-        <ClCompile Include="imgui\backends\imgui_impl_win32.cpp" />
-        <ClCompile Include="imgui\imgui.cpp" />
-        <ClCompile Include="imgui\imgui_draw.cpp" />
-        <ClCompile Include="imgui\imgui_tables.cpp" />
-        <ClCompile Include="imgui\imgui_widgets.cpp" />
+        <ClCompile Include="Engine\EnginePch.cpp" Condition="'$(Configuration)|$(Platform)'=='Debug|x64' and '$(GYUseEnginePch)'!='false'">
+            <PrecompiledHeader>Create</PrecompiledHeader>
+            <ForcedIncludeFiles></ForcedIncludeFiles>
+            <MultiProcessorCompilation>false</MultiProcessorCompilation>
+        </ClCompile>
+        <ClCompile Include="imgui\backends\imgui_impl_dx12.cpp">
+            <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+            <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"></ForcedIncludeFiles>
+        </ClCompile>
+        <ClCompile Include="imgui\backends\imgui_impl_win32.cpp">
+            <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+            <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"></ForcedIncludeFiles>
+        </ClCompile>
+        <ClCompile Include="imgui\imgui.cpp">
+            <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+            <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"></ForcedIncludeFiles>
+        </ClCompile>
+        <ClCompile Include="imgui\imgui_draw.cpp">
+            <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+            <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"></ForcedIncludeFiles>
+        </ClCompile>
+        <ClCompile Include="imgui\imgui_tables.cpp">
+            <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+            <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"></ForcedIncludeFiles>
+        </ClCompile>
+        <ClCompile Include="imgui\imgui_widgets.cpp">
+            <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+            <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"></ForcedIncludeFiles>
+        </ClCompile>
         <ClCompile Include="$(GYReflectionDir)\LinkCodeReflection.build.cpp" Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Debug|x64&apos;" />
     </ItemGroup>
     <ItemGroup>
@@ -395,6 +418,7 @@
         <ClInclude Include="Engine\EngineFactory.h" />
         <ClInclude Include="Engine\EngineMacro.h" />
         <ClInclude Include="Engine\EngineMinimal.h" />
+        <ClInclude Include="Engine\EnginePch.h" />
         <ClInclude Include="Engine\EngineType.h" />
         <ClInclude Include="Engine\Interface\DirectXDeviceInterfece.h" />
         <ClInclude Include="Engine\Library\Core\BlueprinFunctiontLibrary.h" />
@@ -627,6 +651,14 @@
             <OptimizeReferences>true</OptimizeReferences>
             <GenerateDebugInformation>true</GenerateDebugInformation>
         </Link>
+    </ItemDefinitionGroup>
+    <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64' and '$(GYUseEnginePch)'!='false'">
+        <ClCompile>
+            <PrecompiledHeader>Use</PrecompiledHeader>
+            <PrecompiledHeaderFile>Engine/EnginePch.h</PrecompiledHeaderFile>
+            <PrecompiledHeaderOutputFile>$(IntDir)GYEngine.pch</PrecompiledHeaderOutputFile>
+            <ForcedIncludeFiles>Engine/EnginePch.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+        </ClCompile>
     </ItemDefinitionGroup>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
     <ImportGroup Label="ExtensionTargets" />

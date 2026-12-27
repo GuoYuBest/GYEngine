@@ -1,7 +1,4 @@
 #include "Rendering.h"
-#include "../../Debug/EngineDebug.h"
-#include "../../Platform/Windows/WindowsEngine.h"
-#include "../../Rendering/Enigne/DirectX/Core/DirectXRenderingEngine.h"
 
 
 IRenderingInterface::IRenderingInterface()

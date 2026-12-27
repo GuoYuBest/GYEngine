@@ -1035,6 +1035,9 @@
         <ClCompile Include="Engine\Timer.cpp">
             <Filter>Engine</Filter>
         </ClCompile>
+        <ClCompile Include="Engine\EnginePch.cpp">
+            <Filter>Engine</Filter>
+        </ClCompile>
         <ClCompile Include="imgui\backends\imgui_impl_dx12.cpp">
             <Filter>imgui\backends</Filter>
         </ClCompile>
@@ -1501,6 +1504,9 @@
             <Filter>Engine</Filter>
         </ClInclude>
         <ClInclude Include="Engine\EngineMacro.h">
+            <Filter>Engine</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\EnginePch.h">
             <Filter>Engine</Filter>
         </ClInclude>
         <ClInclude Include="Engine\EngineMinimal.h">
