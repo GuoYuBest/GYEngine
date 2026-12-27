@@ -8,6 +8,10 @@
 #if defined(INDOOR_BOUNCE)
 #include "IndoorLighting.hlsl"
 #endif
+#if defined(EXTENDED_LIGHTING)
+#include "ExtendedMaterialLighting.hlsl"
+#include "VolumetricLighting.hlsl"
+#endif
 
 struct MeshVertexIn
 {
@@ -138,7 +142,11 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 	const float3 ModelNormal = SafeNormalize(
 		GetMaterialNormals(MatConstBuffer, MVOut.TexCoord, GeometricNormal, MVOut.UTangent), GeometricNormal);
 	const float3 ViewDirection = SafeNormalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz, ModelNormal);
-	const bool IsPBR = MatConstBuffer.MaterialType == 20;
+	const bool IsPBR = MatConstBuffer.MaterialType == 20
+#if defined(EXTENDED_LIGHTING)
+		|| MatConstBuffer.MaterialType == SubsurfaceSkinMaterial
+#endif
+		;
 	const float Roughness = clamp(MatConstBuffer.MaterialRoughness, 0.08f, 1.f);
 	const float3 Metallic = saturate(MatConstBuffer.Metallicity);
 	const float3 BaseColor = saturate(Material.BaseColor.rgb);
@@ -152,6 +160,14 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 		const Light SceneLight = SceneLights[i];
 		if (any(SceneLight.LightIntensity > 0.f))
 		{
+#if defined(EXTENDED_LIGHTING)
+			if (SceneLight.LightType == RectLightType)
+			{
+				FinalColor += EvaluateRectLight(SceneLight, MVOut.WorldPosition.xyz, MatConstBuffer.MaterialType,
+					ModelNormal, ViewDirection, MVOut.UTangent, BaseColor, Metallic, Roughness, F0, MatConstBuffer.Param0);
+				continue;
+			}
+#endif
 			const float3 LightVector = GetLightDirection(SceneLight, MVOut.WorldPosition.xyz);
 			const float DistanceSquared = dot(LightVector, LightVector);
 			if (DistanceSquared <= 1.e-8f)
@@ -165,6 +181,19 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 				continue;
 			}
 
+#if defined(EXTENDED_LIGHTING)
+			if (MatConstBuffer.MaterialType == SubsurfaceSkinMaterial || MatConstBuffer.MaterialType == KajiyaKayMaterial)
+			{
+				const float3 Direct = EvaluateExtendedSurfaceDirect(MatConstBuffer.MaterialType, ModelNormal,
+					ViewDirection, NormalizeLightDirection, MVOut.UTangent, BaseColor, Metallic, Roughness,
+					F0, MatConstBuffer.Param0);
+				if (any(Direct > 0.f))
+				{
+					FinalColor += Direct * Radiance * GetLightShadowFactor(SceneLight, MVOut.WorldPosition, ReceiverNormal);
+				}
+				continue;
+			}
+#endif
 			if (IsPBR)
 			{
 				const float3 Direct = EvaluatePBRDirectLight(
@@ -317,10 +346,6 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 				float3 LightNormalizeValue = -SafeNormalize(ModelNormal * SSSValue + NormalizeLightDirection, ModelNormal);
 				DotValue = DotValue + pow(saturate(dot(LightNormalizeValue, ViewDirection)), TransmissionScope) * TransmissionIntensity;
 			}
-			else if (MatConstBuffer.MaterialType == 10)// kajiya-kay模型
-			{
-
-			}
 			else if (MatConstBuffer.MaterialType == 11)//OrenNayar
 			{
 
@@ -368,7 +393,7 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 #if defined(PRECOMPUTED_IBL)
 	if (IsPBR && UsePrecomputedEnvironment != 0)
 	{
-		FinalColor += EvaluatePrecomputedEnvironment(
+		FinalColor += EvaluatePrecomputedEnvironment(MVOut.WorldPosition.xyz,
 			ModelNormal, ViewDirection, BaseColor, Metallic, Roughness, F0, AmbientAccessibility);
 	}
 	else
@@ -381,7 +406,11 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 			const float NoV = saturate(dot(ModelNormal, ViewDirection));
 			const float3 Fresnel = FresnelSchlickRoughness(NoV, F0, Roughness);
 			const float3 Diffuse = SkyDiffuse * BaseColor * (1.f - Metallic) * (1.f - Fresnel);
-			const float3 Reflected = SampleSkySpecular(reflect(-ViewDirection, ModelNormal), Roughness, SkyMaxMip);
+			const float3 Reflection = reflect(-ViewDirection, ModelNormal);
+			float3 Reflected = SampleSkySpecular(Reflection, Roughness, SkyMaxMip);
+#if defined(PRECOMPUTED_IBL) && defined(LOCAL_REFLECTION_PROBES)
+			Reflected = BlendLocalReflections(MVOut.WorldPosition.xyz, Reflection, Roughness, Reflected);
+#endif
 			FinalColor += Diffuse * AmbientAccessibility +
 				Reflected * Fresnel * lerp(1.f, AmbientAccessibility, Roughness);
 		}
@@ -446,6 +475,9 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 	
 	//计算雾
 	MVOut.Color = GetFogValue(MVOut.Color, MVOut.WorldPosition.xyz);
+#if defined(EXTENDED_LIGHTING)
+	MVOut.Color.rgb = IntegrateVolumetricLighting(MVOut.Color.rgb, MVOut.WorldPosition.xyz);
+#endif
 
 	return MVOut.Color;
 }

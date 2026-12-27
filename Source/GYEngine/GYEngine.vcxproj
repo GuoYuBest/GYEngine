@@ -19,6 +19,11 @@
         </ProjectConfiguration>
     </ItemGroup>
     <ItemGroup>
+        <ClCompile Include="Engine\Core\AdvancedLightingScene.cpp" />
+        <ClCompile Include="Engine\Core\IndoorBakeRecipe.cpp" />
+        <ClCompile Include="Engine\Actor\Light\RectLight.cpp" />
+        <ClCompile Include="Engine\Component\Light\RectLightComponent.cpp" />
+        <ClCompile Include="EditorEngine\Core\IndoorBakeAuthoring.cpp" />
         <ClCompile Include="Common\EngineVariableTable.cpp" />
         <ClCompile Include="Common\OperationHandleSelectManage.cpp" />
         <ClCompile Include="EditorEngine\BlueprintEditor\BlueprintCompile\BlueprintCompilerContext.cpp" />
@@ -268,6 +273,12 @@
         <ClCompile Include="$(GYReflectionDir)\LinkCodeReflection.build.cpp" Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Debug|x64&apos;" />
     </ItemGroup>
     <ItemGroup>
+        <ClInclude Include="Engine\Core\AdvancedLightingScene.h" />
+        <ClInclude Include="Engine\Core\IndoorBakeRecipe.h" />
+        <ClInclude Include="Engine\Core\IndoorAlternateLayout.inl" />
+        <ClInclude Include="Engine\Actor\Light\RectLight.h" />
+        <ClInclude Include="Engine\Component\Light\RectLightComponent.h" />
+        <ClInclude Include="EditorEngine\Core\IndoorBakeAuthoring.h" />
         <ClInclude Include="Common\EngineVariableTable.h" />
         <ClInclude Include="Common\OperationHandleSelectManage.h" />
         <ClInclude Include="EditorEngine\BlueprintEditor\BlueprintCompile\BlueprintCompiledStatement.h" />

@@ -3,7 +3,8 @@
 #include "../../Mesh/Core/MeshComponent.h"
 
 CLightComponent::CLightComponent()
-	:LightIntensity(1.f,1.f,1.f)
+	:LightMesh(nullptr)
+	,LightIntensity(1.f,1.f,1.f)
 {
 	GetLightManage()->AddLight(this);
 }

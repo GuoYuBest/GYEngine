@@ -11,5 +11,9 @@ public:
 	GPointLight();
 
 	virtual void Tick(float DeltaTime);
+	void SetAnimatePosition(bool bInAnimatePosition) { bAnimatePosition = bInAnimatePosition; }
 	float time;
+
+private:
+	bool bAnimatePosition = true;
 };

@@ -5,6 +5,10 @@ Texture3D<float4> IndoorBounceVolume : register(t3, space2);
 cbuffer IndoorLightingSettings : register(b0, space3)
 {
 	uint UseIndoorBounce;
+#if defined(INDOOR_BAKE_BOUNDS)
+	float3 IndoorBounceMin;
+	float3 IndoorBounceMax;
+#endif
 };
 
 float3 SampleIndoorBounceLobe(float3 Texel, uint Lobe)
@@ -16,8 +20,13 @@ float3 SampleIndoorBounceLobe(float3 Texel, uint Lobe)
 
 float3 SampleIndoorBounce(float3 WorldPosition, float3 Normal)
 {
+#if defined(INDOOR_BAKE_BOUNDS)
+	const float3 BoundsMin = IndoorBounceMin;
+	const float3 BoundsMax = IndoorBounceMax;
+#else
 	const float3 BoundsMin = float3(-6.1f, 0.f, -3.6f);
 	const float3 BoundsMax = float3(6.5f, 6.5f, 8.4f);
+#endif
 	const float BoundaryEpsilon = 0.001f;
 	float3 Bounce = 0.f;
 	[branch]

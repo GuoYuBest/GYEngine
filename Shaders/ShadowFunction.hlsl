@@ -16,18 +16,196 @@ float2 GetDirectionalShadowDepthGradient(float4x4 ShadowTransform, float3 Receiv
 	{
 		const float3 UAxis = ShadowAxes[0];
 		const float3 VAxis = ShadowAxes[1];
-		Gradient = (-DepthScaleSquared / DepthNormal) * float2(
-			dot(ReceiverNormal, UAxis) / dot(UAxis, UAxis),
-			dot(ReceiverNormal, VAxis) / dot(VAxis, VAxis));
+		const float InverseDepthNormal = sign(DepthNormal) / max(abs(DepthNormal), 1.e-10f);
+		Gradient = (-DepthScaleSquared * InverseDepthNormal) * float2(
+			dot(ReceiverNormal, UAxis) / max(dot(UAxis, UAxis), 1.e-16f),
+			dot(ReceiverNormal, VAxis) / max(dot(VAxis, VAxis), 1.e-16f));
 	}
 	return Gradient;
 }
+
+#if defined(ADVANCED_SHADOWS)
+struct CascadeShadowView
+{
+	float4x4 Transform;
+	float4 Transition;
+};
+
+cbuffer AdvancedShadowBuffer : register(b1, space3)
+{
+	float4 ShadowCameraDepth;
+	CascadeShadowView CascadeViews[6];
+};
+
+float GetPlanarPenumbra(Light L, float4x4 ShadowTransform, int Slice,
+	float3 Receiver, float2 Gradient, float2 Texel)
+{
+	const float2 MinUV = Texel * 0.5f;
+	const float SearchRadius = 3.f;
+	float BlockerDepthSum = 0.f;
+	int BlockerCount = 0;
+	[unroll]
+	for (int Row = -1; Row <= 1; ++Row)
+	{
+		[unroll]
+		for (int Column = -1; Column <= 1; ++Column)
+		{
+			const float2 UV = clamp(Receiver.xy + float2(Column, Row) * Texel * SearchRadius, MinUV, 1.f - MinUV);
+			const float Blocker = SimpleShadowMap.SampleLevel(TextureSampler, float3(UV, Slice), 0.f) -
+				dot(Gradient, UV - Receiver.xy);
+			if (Blocker < Receiver.z)
+			{
+				BlockerDepthSum += Blocker;
+				++BlockerCount;
+			}
+		}
+	}
+
+	float Radius = 1.f;
+	if (BlockerCount > 0)
+	{
+		const float Blocker = BlockerDepthSum / BlockerCount;
+		if (L.LightType == 0)
+		{
+			const float3x3 Axes = transpose((float3x3)ShadowTransform);
+			const float WorldSeparation = (Receiver.z - Blocker) / max(length(Axes[2]), 1.e-6f);
+			const float TexelsPerUnit = length(Axes[0]) / Texel.x;
+			// Directional emitter angular radius is fixed for this opt-in filter.
+			Radius += WorldSeparation * 0.05f * TexelsPerUnit;
+		}
+		else
+		{
+			const float Far = L.EndAttenuation;
+			const float Near = min(0.1f, Far * 0.05f);
+			const float Span = Far - Near;
+			const float ReceiverDistance = Near * Far / max(Far - Receiver.z * Span, 1.e-5f);
+			const float BlockerDistance = Near * Far / max(Far - Blocker * Span, 1.e-5f);
+			Radius += 6.f * (ReceiverDistance - BlockerDistance) / max(BlockerDistance, Near);
+		}
+	}
+	return clamp(Radius, 1.f, 8.f);
+}
+
+float FilterAdvancedPlanarShadow(Light L, float4 WorldPosition, float3 ReceiverNormal,
+	float4x4 ShadowTransform, int Slice, bool UseSoftShadows)
+{
+	float Visibility = 1.f;
+	const float4 Clip = mul(WorldPosition, ShadowTransform);
+	if (Clip.w > 0.f)
+	{
+		const float3 Projected = Clip.xyz / Clip.w;
+		if (all(Projected >= 0.f) && all(Projected <= 1.f))
+		{
+			uint Width, Height, Slices, Mips;
+			SimpleShadowMap.GetDimensions(0, Width, Height, Slices, Mips);
+			const float2 Texel = 1.f / float2(Width, Height);
+			const float2 MinUV = Texel * 0.5f;
+			const bool IsDirectional = L.LightType == 0;
+			const float2 Gradient = IsDirectional ? GetDirectionalShadowDepthGradient(ShadowTransform, ReceiverNormal) : 0.f;
+			const float Depth = Projected.z - (IsDirectional ? 0.00002f : 0.0001f);
+			float Radius = 1.f;
+			[branch]
+			if (UseSoftShadows)
+			{
+				Radius = GetPlanarPenumbra(L, ShadowTransform, Slice, float3(Projected.xy, Depth), Gradient, Texel);
+			}
+			const int TapRadius = Radius > 1.f ? 2 : 1;
+			const float2 Step = Texel * (Radius / TapRadius);
+			float Sum = 0.f;
+			[loop]
+			for (int Row = -TapRadius; Row <= TapRadius; ++Row)
+			{
+				[loop]
+				for (int Column = -TapRadius; Column <= TapRadius; ++Column)
+				{
+					const float2 UV = clamp(Projected.xy + float2(Column, Row) * Step, MinUV, 1.f - MinUV);
+					const float SampleDepth = Depth + dot(Gradient, UV - Projected.xy);
+					Sum += SimpleShadowMap.SampleCmpLevelZero(ShadowSampler, float3(UV, Slice), SampleDepth);
+				}
+			}
+			const int Diameter = 2 * TapRadius + 1;
+			Visibility = Sum / (Diameter * Diameter);
+		}
+	}
+	return Visibility;
+}
+
+float GetCascadedShadow(Light L, float4 WorldPosition, float3 ReceiverNormal, bool UseSoftShadows)
+{
+	const float ViewDepth = dot(WorldPosition, ShadowCameraDepth);
+	const int First = L.ShadowIndex;
+	const int Last = First + 2;
+	float Visibility = 1.f;
+	if (ViewDepth < CascadeViews[Last].Transition.x)
+	{
+		int Slice = First;
+		if (ViewDepth > CascadeViews[First].Transition.x)
+		{
+			++Slice;
+		}
+		if (ViewDepth > CascadeViews[First + 1].Transition.x)
+		{
+			++Slice;
+		}
+		Visibility = FilterAdvancedPlanarShadow(L, WorldPosition, ReceiverNormal,
+			CascadeViews[Slice].Transform, Slice, UseSoftShadows);
+		const float2 Transition = CascadeViews[Slice].Transition.xy;
+		if (ViewDepth > Transition.y)
+		{
+			float Next = 1.f;
+			if (Slice < Last)
+			{
+				Next = FilterAdvancedPlanarShadow(L, WorldPosition, ReceiverNormal,
+					CascadeViews[Slice + 1].Transform, Slice + 1, UseSoftShadows);
+			}
+			Visibility = lerp(Visibility, Next, smoothstep(Transition.y, Transition.x, ViewDepth));
+		}
+	}
+	return Visibility;
+}
+
+float FilterPointShadow(float3 Direction, int Slice, float Depth)
+{
+	uint Width, Height, Cubes, Mips;
+	SimpleShadowCubeMap.GetDimensions(0, Width, Height, Cubes, Mips);
+	const float3 Axis = SafeNormalize(Direction, float3(0.f, 0.f, 1.f));
+	const float3 Reference = abs(Axis.y) < 0.99f ? float3(0.f, 1.f, 0.f) : float3(1.f, 0.f, 0.f);
+	const float3 Tangent = SafeNormalize(cross(Reference, Axis), float3(0.f, 0.f, 1.f));
+	const float3 Bitangent = cross(Axis, Tangent);
+	const float Radius = 2.5f / max(Width, 1u);
+	float Sum = 0.f;
+	[unroll]
+	for (int Row = -1; Row <= 1; ++Row)
+	{
+		[unroll]
+		for (int Column = -1; Column <= 1; ++Column)
+		{
+			const float3 Offset = (Tangent * Column + Bitangent * Row) * Radius;
+			const float Occluder = SimpleShadowCubeMap.SampleLevel(TextureSampler, float4(Axis + Offset, Slice), 0.f);
+			Sum += Depth <= Occluder ? 1.f : 0.f;
+		}
+	}
+	return Sum / 9.f;
+}
+#endif
 
 float GetLightShadowFactor(Light L, float4 WorldPosition, float3 ReceiverNormal)
 {
 	float Result = 1.f;
 	if (L.ShadowIndex >= 0)
 	{
+#if defined(ADVANCED_SHADOWS)
+		const uint ShadowFlags = (uint)L.xx2;
+		if ((ShadowFlags & 1u) != 0u && L.LightType == 0)
+		{
+			Result = GetCascadedShadow(L, WorldPosition, ReceiverNormal, (ShadowFlags & 2u) != 0u);
+		}
+		else if ((ShadowFlags & 2u) != 0u && L.LightType != 1)
+		{
+			Result = FilterAdvancedPlanarShadow(L, WorldPosition, ReceiverNormal, L.ShadowTransform, L.ShadowIndex, true);
+		}
+		else
+#endif
 		if (L.LightType == 1)
 		{
 			const float3 Direction = WorldPosition.xyz - L.Position;
@@ -39,6 +217,12 @@ float GetLightShadowFactor(Light L, float4 WorldPosition, float3 ReceiverNormal)
 				const float Occluder = SimpleShadowCubeMap.SampleLevel(TextureSampler, float4(Direction, L.ShadowIndex), 0.f);
 				const float Bias = max(0.02f, 0.002f * Distance);
 				Result = (Distance - Bias) / Range <= Occluder ? 1.f : 0.f;
+#if defined(ADVANCED_SHADOWS)
+				if ((ShadowFlags & 4u) != 0u)
+				{
+					Result = FilterPointShadow(Direction, L.ShadowIndex, (Distance - Bias) / Range);
+				}
+#endif
 			}
 		}
 		else

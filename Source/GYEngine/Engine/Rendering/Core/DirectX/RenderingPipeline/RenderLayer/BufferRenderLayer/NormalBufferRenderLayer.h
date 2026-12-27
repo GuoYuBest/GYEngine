@@ -14,4 +14,5 @@ public:
 	virtual int GetRenderLayerType() const { return 20; }
 
 	virtual void ResetPSO();
+	virtual void ResetPSO(EPipelineState InPipelineState) override;
 };

@@ -13,7 +13,9 @@ enum class ELightingBaselineScene
 {
 	Material,
 	Outdoor,
-	Indoor
+	Indoor,
+	IndoorAlternate,
+	Advanced
 };
 
 void PopulateLightingBaselineScene(CWorld& World, ELightingBaselineScene Scene,

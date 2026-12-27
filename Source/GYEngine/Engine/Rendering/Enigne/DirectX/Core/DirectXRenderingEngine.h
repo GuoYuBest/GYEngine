@@ -149,6 +149,9 @@ protected:
 	ComPtr<ID3D12DescriptorHeap> SceneColorSRVHeap;
 	ComPtr<ID3D12RootSignature> ToneMapRootSignature;
 	ComPtr<ID3D12PipelineState> ToneMapPipeline;
+	ComPtr<ID3D12PipelineState> ScreenLightingPipeline;
+	FViewportInfo SceneViewport{};
+	ID3D12Resource* ScreenLightingNormalTexture = nullptr;
 protected:
 	UINT M4XQualityLevels;
 	bool bMSAA4XEnabled;

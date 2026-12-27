@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
 #include "../../../../../Component/Sky/SkyConstantBuffer.h"
 #include "../../../../../Component/Mesh/SkinnedMeshComponent.h"
@@ -26,6 +27,8 @@
 #include "../../../../../Actor/Sky/Sky.h"
 #include "../../../../../Core/World.h"
 #include "../../../../../Config/EngineRenderConfig.h"
+#include "../../../../../Component/Light/RectLightComponent.h"
+#include "../../../../../Core/IndoorBakeRecipe.h"
 
 namespace
 {
@@ -74,6 +77,17 @@ FGeometryMap::~FGeometryMap()
 
 void FGeometryMap::PreDraw(float DeltaTime)
 {
+	RejectedIndoorBounceTexture = {};
+	const auto* Config = FEngineRenderConfig::GetRenderConfig();
+	if (LoadedIndoorBakeRevision != Config->IndoorBakeRevision)
+	{
+		LoadedIndoorBakeRevision = Config->IndoorBakeRevision;
+		if (!Config->IndoorBouncePath.empty() && LoadIndoorBounce(Config->IndoorBouncePath, true))
+		{
+			// The previous frame has completed. Replace SRVs before recording draws that use them.
+			BuildEnvironmentLightingDescriptors();
+		}
+	}
 	DescriptorHeap.PreDraw(DeltaTime);
 }
 
@@ -239,6 +253,8 @@ void FGeometryMap::UpdateMaterialShaderResourceView(float DeltaTime, const FView
 void FGeometryMap::UpdateLight(float DeltaTime, const FViewportInfo& ViewportInfo)
 {
 	FLightConstantBuffer LightConstantBuffer;
+	VolumetricLightIndices.fill(static_cast<UINT>(std::size(LightConstantBuffer.SceneLights)));
+	std::array<float, 2> VolumetricLightStrength{};
 	DynamicShadowMap.BeginFrame();
 	DynamicShadowCubeMap.BeginFrame();
 
@@ -278,10 +294,27 @@ void FGeometryMap::UpdateLight(float DeltaTime, const FViewportInfo& ViewportInf
 			Light.ConicalInnerCorner = std::isfinite(Inner)
 				? std::clamp(XMConvertToRadians(Inner), 0.f, Light.ConicalOuterCorner) : 0.f;
 		}
+		if (auto* Rect = dynamic_cast<CRectLightComponent*>(Component))
+		{
+			Light.ConicalInnerCorner = Rect->GetHalfWidth();
+			Light.ConicalOuterCorner = Rect->GetHalfHeight();
+			Light.EndAttenuation = Rect->GetEndAttenuation();
+			Light.Padding = Rect->GetRollRadians();
+		}
 
 		// guoyu:先登记实际占用的阴影切片，再把同一索引交给该灯的像素着色器。
 		if (Intensity.x > 0.f || Intensity.y > 0.f || Intensity.z > 0.f)
 		{
+			if (Light.LightType == ELightType::DirectionalLight || Light.LightType == ELightType::PointLight)
+			{
+				const size_t Slot = Light.LightType == ELightType::DirectionalLight ? 0 : 1;
+				const float Strength = (std::max)({Light.LightIntensity.x, Light.LightIntensity.y, Light.LightIntensity.z});
+				if (Strength > VolumetricLightStrength[Slot])
+				{
+					VolumetricLightIndices[Slot] = static_cast<UINT>(Index);
+					VolumetricLightStrength[Slot] = Strength;
+				}
+			}
 			if (Light.LightType == ELightType::PointLight)
 			{
 				DynamicShadowCubeMap.RegisterLight(DeltaTime, Light);
@@ -470,22 +503,48 @@ void FGeometryMap::LoadTexture()
 		Engine_Log_Warning("Could not scan textures under: %ls", ContentPath.c_str());
 	}
 	const auto LightingPath = ContentPath / EnvironmentLightingDirectory;
-	LoadEnvironmentLighting(LightingPath);
-	if (FEngineRenderConfig::GetRenderConfig()->bIndoorLightingScene)
+	LoadEnvironmentLighting(LightingPath, DefaultEnvironmentCube);
+	std::error_code ProfileError;
+	for (fs::directory_iterator Entry(LightingPath / L"Skies", ProfileError), End;
+		!ProfileError && Entry != End && EnvironmentLightingSets.size() < 16; Entry.increment(ProfileError))
 	{
-		LoadIndoorBounce(LightingPath);
+		if (!Entry->is_directory(ProfileError))
+		{
+			continue;
+		}
+		std::ifstream Manifest(Entry->path() / L"sky-key.txt");
+		std::string SkyKey;
+		if (std::getline(Manifest, SkyKey) && !SkyKey.empty() && SkyKey.size() < 512 &&
+			RenderingCubeMapResources->FindRenderingTexture(SkyKey) &&
+			std::none_of(EnvironmentLightingSets.begin(), EnvironmentLightingSets.end(),
+				[&](const auto& Set) { return Set.SkyKey == SkyKey; }))
+		{
+			LoadEnvironmentLighting(Entry->path(), SkyKey);
+		}
+	}
+	LoadLocalReflectionProbes(LightingPath / L"Probes");
+	const auto* Config = FEngineRenderConfig::GetRenderConfig();
+	LoadedIndoorBakeRevision = Config->IndoorBakeRevision;
+	if (Config->bIndoorLightingScene)
+	{
+		const bool bAuthored = !Config->IndoorBouncePath.empty();
+		const auto BuiltInName = Config->bUseAlternateIndoorLayout
+			? L"IndoorAlternateBounce.dds" : L"IndoorCornerBounce.dds";
+		LoadIndoorBounce(bAuthored ? Config->IndoorBouncePath : LightingPath / BuiltInName, bAuthored);
 	}
 }
 
-void FGeometryMap::LoadEnvironmentLighting(const std::filesystem::path& Directory)
+void FGeometryMap::LoadEnvironmentLighting(const std::filesystem::path& Directory, const std::string& SkyKey)
 {
-	static_assert(std::tuple_size_v<decltype(EnvironmentLightingTextures)> == std::size(EnvironmentLightingAssets));
+	FEnvironmentLightingSet Set;
+	Set.SkyKey = SkyKey;
+	static_assert(std::tuple_size_v<decltype(Set.Textures)> == std::size(EnvironmentLightingAssets));
 	auto Device = GetD3D12Device();
 	auto CommandList = GetGraphicsCommandList();
-	for (size_t Index = 0; Index < EnvironmentLightingTextures.size(); ++Index)
+	for (size_t Index = 0; Index < Set.Textures.size(); ++Index)
 	{
 		const auto& Asset = EnvironmentLightingAssets[Index];
-		auto& Resource = EnvironmentLightingTextures[Index];
+		auto& Resource = Set.Textures[Index];
 		const auto Filename = Directory / Asset.Filename;
 		const HRESULT Result = CreateDDSTextureFromFile12(Device.Get(), CommandList.Get(),
 			Filename.c_str(), Resource.Texture, Resource.UploadBuffer);
@@ -502,29 +561,97 @@ void FGeometryMap::LoadEnvironmentLighting(const std::filesystem::path& Director
 			Engine_Log_Warning("Precomputed environment lighting texture is unavailable: %ls", Filename.c_str());
 		}
 	}
-	bEnvironmentLightingReady = std::all_of(EnvironmentLightingTextures.begin(), EnvironmentLightingTextures.end(),
+	Set.bReady = std::all_of(Set.Textures.begin(), Set.Textures.end(),
 		[](const auto& Resource) { return Resource.bValid; });
+	EnvironmentLightingSets.push_back(std::move(Set));
 }
 
-void FGeometryMap::LoadIndoorBounce(const std::filesystem::path& Directory)
+void FGeometryMap::LoadLocalReflectionProbes(const std::filesystem::path& Directory)
 {
-	const auto Filename = Directory / L"IndoorCornerBounce.dds";
+	for (size_t Index = 0; Index < LocalReflectionTextures.size(); ++Index)
+	{
+		const auto ProbePath = Directory / std::to_wstring(Index);
+		std::ifstream Manifest(ProbePath / L"probe.txt");
+		XMFLOAT4 Bounds{};
+		if (!(Manifest >> Bounds.x >> Bounds.y >> Bounds.z >> Bounds.w) ||
+			!std::isfinite(Bounds.x) || !std::isfinite(Bounds.y) || !std::isfinite(Bounds.z) ||
+			!std::isfinite(Bounds.w) || Bounds.w <= 0.f)
+		{
+			continue;
+		}
+		auto& Probe = LocalReflectionTextures[Index];
+		const auto Filename = ProbePath / L"SkySpecular_CubeMap.dds";
+		const HRESULT Result = CreateDDSTextureFromFile12(GetD3D12Device().Get(), GetGraphicsCommandList().Get(),
+			Filename.c_str(), Probe.Texture, Probe.UploadBuffer);
+		if (SUCCEEDED(Result) && Probe.Texture)
+		{
+			const auto Desc = Probe.Texture->GetDesc();
+			Probe.bValid = Desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D &&
+				Desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT && Desc.Width == Desc.Height &&
+				Desc.DepthOrArraySize == 6 && Desc.MipLevels > 1;
+		}
+		if (Probe.bValid)
+		{
+			LocalReflectionBounds[Index] = Bounds;
+		}
+		else
+		{
+			Engine_Log_Warning("Local reflection probe texture is unavailable: %ls", Filename.c_str());
+		}
+	}
+}
+
+bool FGeometryMap::LoadIndoorBounce(const std::filesystem::path& Filename, bool bValidateScene)
+{
+	FIndoorBakeBounds Bounds;
+	const bool bReadBounds = bValidateScene || Filename.filename() == L"IndoorAlternateBounce.dds";
+	if (bValidateScene)
+	{
+		std::string Error;
+		const auto* World = GetWorld();
+		if (!World || !FIndoorBakeRecipe::ValidateBundle(*World, Filename, Bounds, Error))
+		{
+			Engine_Log_Warning("Indoor bounce does not match the current scene: %s", Error.c_str());
+			return false;
+		}
+	}
+	else if (bReadBounds)
+	{
+		std::string Error;
+		if (!FIndoorBakeRecipe::ReadBundleBounds(Filename, Bounds, Error))
+		{
+			Engine_Log_Warning("Indoor bounce bounds are unavailable: %s", Error.c_str());
+			return false;
+		}
+	}
+
+	FEnvironmentLightingTexture Candidate;
 	auto Device = GetD3D12Device();
 	auto CommandList = GetGraphicsCommandList();
 	const HRESULT Result = CreateDDSTextureFromFile12(Device.Get(), CommandList.Get(), Filename.c_str(),
-		IndoorBounceTexture.Texture, IndoorBounceTexture.UploadBuffer, 0, nullptr, /*bAllowVolume=*/true);
-	if (SUCCEEDED(Result) && IndoorBounceTexture.Texture)
+		Candidate.Texture, Candidate.UploadBuffer, 0, nullptr, /*bAllowVolume=*/true);
+	if (SUCCEEDED(Result) && Candidate.Texture)
 	{
-		const auto Desc = IndoorBounceTexture.Texture->GetDesc();
+		const auto Desc = Candidate.Texture->GetDesc();
 		// Each of the six normal directions occupies 28 adjacent depth slices.
-		IndoorBounceTexture.bValid = Desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D &&
+		Candidate.bValid = Desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D &&
 			Desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT && Desc.Width == 28 && Desc.Height == 16 &&
 			Desc.DepthOrArraySize == 6 * 28 && Desc.MipLevels == 1;
 	}
-	if (!IndoorBounceTexture.bValid)
+	if (!Candidate.bValid)
 	{
+		// An upload may already be recorded. Keep a validly created allocation until the next fence.
+		RejectedIndoorBounceTexture = std::move(Candidate);
 		Engine_Log_Warning("Indoor bounce lighting texture is unavailable: %ls", Filename.c_str());
+		return false;
 	}
+	IndoorBounceTexture = std::move(Candidate);
+	if (bReadBounds)
+	{
+		IndoorBounceMin = Bounds.Min;
+		IndoorBounceMax = Bounds.Max;
+	}
+	return true;
 }
 
 void FGeometryMap::Build()
@@ -553,8 +680,7 @@ void FGeometryMap::BuildDescriptorHeap()
 #if EDITOR_ENGINE
 		FIMGUIPipeline::PreviewDescriptorCount + // Asset and material preview SRVs, reserved at the end.
 #endif
-		static_cast<UINT>(EnvironmentLightingTextures.size()) + // Precomputed environment lighting.
-		1 + // Indoor ambient cube volume.
+		static_cast<UINT>(EnvironmentLightingSets.size()) * EnvironmentDescriptorStride +
 		1); //双边模糊
 }
 
@@ -664,6 +790,13 @@ void FGeometryMap::BuildTextureConstantBuffer()
 	{
 		DefaultEnvironmentCubeIndex = (*DefaultCube)->RenderingTextureID;
 	}
+	for (auto& Set : EnvironmentLightingSets)
+	{
+		if (const auto* Cube = RenderingCubeMapResources->FindRenderingTexture(Set.SkyKey))
+		{
+			Set.CubeIndex = (*Cube)->RenderingTextureID;
+		}
+	}
 	BuildEnvironmentLightingDescriptors();
 }
 
@@ -673,7 +806,7 @@ UINT FGeometryMap::GetEnvironmentLightingDescriptorIndex() const
 #if EDITOR_ENGINE
 	End -= FIMGUIPipeline::PreviewDescriptorCount;
 #endif
-	return End - static_cast<UINT>(EnvironmentLightingTextures.size()) - 1;
+	return End - static_cast<UINT>(EnvironmentLightingSets.size()) * EnvironmentDescriptorStride;
 }
 
 void FGeometryMap::BuildEnvironmentLightingDescriptors()
@@ -682,34 +815,42 @@ void FGeometryMap::BuildEnvironmentLightingDescriptors()
 	const UINT Increment = GetDescriptorHandleIncrementSizeByCBV_SRV_UAV();
 	CD3DX12_CPU_DESCRIPTOR_HANDLE Handle(GetHeap()->GetCPUDescriptorHandleForHeapStart(),
 		GetEnvironmentLightingDescriptorIndex(), Increment);
-	for (size_t Index = 0; Index < EnvironmentLightingTextures.size(); ++Index)
+	const auto CreateCube = [&](const FEnvironmentLightingTexture& Resource)
 	{
-		const auto& Asset = EnvironmentLightingAssets[Index];
-		const auto& Resource = EnvironmentLightingTextures[Index];
 		D3D12_SHADER_RESOURCE_VIEW_DESC Desc{};
-		Desc.Format = Asset.Format;
+		Desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
 		Desc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-		if (Asset.bCube)
-		{
-			Desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
-			Desc.TextureCube.MipLevels = Resource.bValid ? Resource.Texture->GetDesc().MipLevels : 1;
-		}
-		else
-		{
-			Desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-			Desc.Texture2D.MipLevels = 1;
-		}
+		Desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+		Desc.TextureCube.MipLevels = Resource.bValid ? Resource.Texture->GetDesc().MipLevels : 1;
 		Device->CreateShaderResourceView(Resource.bValid ? Resource.Texture.Get() : nullptr, &Desc, Handle);
 		Handle.Offset(1, Increment);
-	}
+	};
 
 	D3D12_SHADER_RESOURCE_VIEW_DESC IndoorDesc{};
 	IndoorDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
 	IndoorDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
 	IndoorDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
 	IndoorDesc.Texture3D.MipLevels = 1;
-	Device->CreateShaderResourceView(
-		IndoorBounceTexture.bValid ? IndoorBounceTexture.Texture.Get() : nullptr, &IndoorDesc, Handle);
+	for (const auto& Set : EnvironmentLightingSets)
+	{
+		CreateCube(Set.Textures[0]);
+		CreateCube(Set.Textures[1]);
+		D3D12_SHADER_RESOURCE_VIEW_DESC BrdfDesc{};
+		BrdfDesc.Format = DXGI_FORMAT_R16G16_FLOAT;
+		BrdfDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+		BrdfDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+		BrdfDesc.Texture2D.MipLevels = 1;
+		const auto& Brdf = Set.Textures[2];
+		Device->CreateShaderResourceView(Brdf.bValid ? Brdf.Texture.Get() : nullptr, &BrdfDesc, Handle);
+		Handle.Offset(1, Increment);
+		Device->CreateShaderResourceView(
+			IndoorBounceTexture.bValid ? IndoorBounceTexture.Texture.Get() : nullptr, &IndoorDesc, Handle);
+		Handle.Offset(1, Increment);
+		for (const auto& Probe : LocalReflectionTextures)
+		{
+			CreateCube(Probe);
+		}
+	}
 }
 
 void FGeometryMap::BuildViewportConstantBufferView(UINT InViewportOffset)
@@ -718,7 +859,7 @@ void FGeometryMap::BuildViewportConstantBufferView(UINT InViewportOffset)
 	ViewportConstantBufferViews.CreateConstant(sizeof(FViewportTransformation),
 		1 + //主视口 摄像机
 		GetDynamicReflectionViewportNum() + //这个是动态反射的视口
-		FDynamicShadowMap::MaxLights +
+		FDynamicShadowMap::MaxViews +
 		FDynamicShadowCubeMap::MaxLights * FDynamicShadowCubeMap::FaceCount +
 		InViewportOffset);
 
@@ -799,6 +940,7 @@ void FGeometryMap::Draw2DTexture(float DeltaTime)
 
 void FGeometryMap::DrawCubeMapTexture(float DeltaTime)
 {
+	const auto* RenderConfig = FEngineRenderConfig::GetRenderConfig();
 	UINT DescriptorOffset = GetDescriptorHandleIncrementSizeByCBV_SRV_UAV();
 
 	auto DesHandle = CD3DX12_GPU_DESCRIPTOR_HANDLE(GetHeap()->GetGPUDescriptorHandleForHeapStart());
@@ -823,20 +965,45 @@ void FGeometryMap::DrawCubeMapTexture(float DeltaTime)
 			}
 		}
 	}
+	if (!RenderConfig->SkyTextureKey.empty())
+	{
+		if (const auto* Selected = RenderingCubeMapResources->FindRenderingTexture(RenderConfig->SkyTextureKey))
+		{
+			CubeIndex = (*Selected)->RenderingTextureID;
+		}
+	}
 	DesHandle.Offset(GetDrawTexture2DResourcesNumber() + CubeIndex, DescriptorOffset);
 
 	auto CommandList = GetGraphicsCommandList();
 	CommandList->SetGraphicsRootDescriptorTable(Signature_CubeMapTexture, DesHandle);
+	const auto Set = std::find_if(EnvironmentLightingSets.begin(), EnvironmentLightingSets.end(),
+		[CubeIndex](const auto& Entry) { return Entry.CubeIndex == CubeIndex && Entry.bReady; });
+	const UINT UsePrecomputedEnvironment = Set != EnvironmentLightingSets.end();
+	const UINT SetOffset = UsePrecomputedEnvironment
+		? static_cast<UINT>(Set - EnvironmentLightingSets.begin()) * EnvironmentDescriptorStride : 0;
 	const CD3DX12_GPU_DESCRIPTOR_HANDLE EnvironmentHandle(GetHeap()->GetGPUDescriptorHandleForHeapStart(),
-		GetEnvironmentLightingDescriptorIndex(), DescriptorOffset);
+		GetEnvironmentLightingDescriptorIndex() + SetOffset, DescriptorOffset);
 	CommandList->SetGraphicsRootDescriptorTable(Signature_EnvironmentLighting, EnvironmentHandle);
-	// Only the built-in sky has matching precomputed lighting. Custom skies retain the original sampling.
-	const UINT UsePrecomputedEnvironment = bEnvironmentLightingReady && CubeIndex == DefaultEnvironmentCubeIndex;
 	CommandList->SetGraphicsRoot32BitConstant(Signature_UsePrecomputedEnvironment, UsePrecomputedEnvironment, 0);
-	const auto* RenderConfig = FEngineRenderConfig::GetRenderConfig();
-	const UINT UseIndoorBounce = IndoorBounceTexture.bValid &&
-		RenderConfig->bIndoorLightingScene && RenderConfig->bEnableIndoorBounce;
-	CommandList->SetGraphicsRoot32BitConstant(Signature_UseIndoorBounce, UseIndoorBounce, 0);
+	const struct
+	{
+		UINT Enabled;
+		XMFLOAT3 Min;
+		XMFLOAT3 Max;
+	} IndoorConstants = {
+		IndoorBounceTexture.bValid && RenderConfig->bIndoorLightingScene && RenderConfig->bEnableIndoorBounce,
+		IndoorBounceMin, IndoorBounceMax
+	};
+	static_assert(sizeof(IndoorConstants) == 7 * sizeof(UINT));
+	CommandList->SetGraphicsRoot32BitConstants(Signature_UseIndoorBounce, 7, &IndoorConstants, 0);
+	const UINT VolumetricSettings[] = {
+		RenderConfig->bEnableVolumetricLighting, VolumetricLightIndices[0], VolumetricLightIndices[1]
+	};
+	CommandList->SetGraphicsRoot32BitConstants(Signature_UseVolumetricLighting, _countof(VolumetricSettings),
+		VolumetricSettings, 0);
+	const std::array<XMFLOAT4, 2> EmptyProbes{};
+	CommandList->SetGraphicsRoot32BitConstants(Signature_LocalReflectionProbes, 8,
+		RenderConfig->bEnableLocalReflectionProbes ? LocalReflectionBounds.data() : EmptyProbes.data(), 0);
 }
 
 void FGeometryMap::DrawFog(float DeltaTime)

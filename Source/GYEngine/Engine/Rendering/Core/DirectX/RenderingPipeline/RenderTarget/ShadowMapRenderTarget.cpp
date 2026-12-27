@@ -4,49 +4,69 @@
 void FShadowMapRenderTarget::Initialize(UINT InWidth, UINT InHeight, DXGI_FORMAT InFormat)
 {
 	FRenderTarget::Initialize(InWidth, InHeight, InFormat);
-	if (RenderTargetMap)
-	{
-		BuildDSVDescriptors();
-	}
 }
 
 void FShadowMapRenderTarget::BuildRenderTargetMap()
 {
-	const auto Desc = CD3DX12_RESOURCE_DESC::Tex2D(Format, Width, Height, static_cast<UINT16>(SliceCount), 1,
+	CreateResources(SliceCount);
+}
+
+bool FShadowMapRenderTarget::SetSliceCount(UINT Count)
+{
+	if (Count == SliceCount && IsReady())
+	{
+		return true;
+	}
+	if (!CreateResources(Count))
+	{
+		return false;
+	}
+	BuildSRVDescriptors();
+	return true;
+}
+
+bool FShadowMapRenderTarget::CreateResources(UINT Count)
+{
+	const auto Desc = CD3DX12_RESOURCE_DESC::Tex2D(Format, Width, Height, static_cast<UINT16>(Count), 1,
 		1, 0, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL);
 	const CD3DX12_HEAP_PROPERTIES Heap(D3D12_HEAP_TYPE_DEFAULT);
 	const CD3DX12_CLEAR_VALUE Clear(DXGI_FORMAT_D24_UNORM_S8_UINT, 1.f, 0);
-	const HRESULT Result = GetD3D12Device()->CreateCommittedResource(&Heap, D3D12_HEAP_FLAG_NONE, &Desc,
-		D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &Clear, IID_PPV_ARGS(RenderTargetMap.ReleaseAndGetAddressOf()));
+	auto Device = GetD3D12Device();
+	ComPtr<ID3D12Resource> NewMap;
+	const HRESULT Result = Device->CreateCommittedResource(&Heap, D3D12_HEAP_FLAG_NONE, &Desc,
+		D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &Clear, IID_PPV_ARGS(NewMap.GetAddressOf()));
 	if (FAILED(Result))
 	{
 		Engine_Log_Warning("Could not allocate planar shadow maps (0x%08X).", static_cast<UINT>(Result));
+		return false;
 	}
-}
 
-void FShadowMapRenderTarget::BuildDSVDescriptors()
-{
 	const D3D12_DESCRIPTOR_HEAP_DESC HeapDesc = {
-		D3D12_DESCRIPTOR_HEAP_TYPE_DSV, SliceCount, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0
+		D3D12_DESCRIPTOR_HEAP_TYPE_DSV, Count, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0
 	};
-	auto Device = GetD3D12Device();
-	const HRESULT Result = Device->CreateDescriptorHeap(&HeapDesc, IID_PPV_ARGS(DepthViews.ReleaseAndGetAddressOf()));
-	if (FAILED(Result))
+	ComPtr<ID3D12DescriptorHeap> NewDepthViews;
+	const HRESULT ViewResult = Device->CreateDescriptorHeap(&HeapDesc, IID_PPV_ARGS(NewDepthViews.GetAddressOf()));
+	if (FAILED(ViewResult))
 	{
-		Engine_Log_Warning("Could not allocate planar shadow views (0x%08X).", static_cast<UINT>(Result));
-		return;
+		Engine_Log_Warning("Could not allocate planar shadow views (0x%08X).", static_cast<UINT>(ViewResult));
+		return false;
 	}
 
-	// guoyu:每盏投影灯独占一个深度切片，清除当前切片时保留其他灯光的深度。
-	D3D12_DEPTH_STENCIL_VIEW_DESC Desc = {};
-	Desc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
-	Desc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DARRAY;
-	Desc.Texture2DArray.ArraySize = 1;
+	// Publish the replacement only after both allocations succeed.
+	RenderTargetMap = std::move(NewMap);
+	DepthViews = std::move(NewDepthViews);
+	SliceCount = Count;
+
+	D3D12_DEPTH_STENCIL_VIEW_DESC ViewDesc = {};
+	ViewDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	ViewDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DARRAY;
+	ViewDesc.Texture2DArray.ArraySize = 1;
 	for (UINT Slice = 0; Slice < SliceCount; ++Slice)
 	{
-		Desc.Texture2DArray.FirstArraySlice = Slice;
-		Device->CreateDepthStencilView(RenderTargetMap.Get(), &Desc, GetDepthView(Slice));
+		ViewDesc.Texture2DArray.FirstArraySlice = Slice;
+		Device->CreateDepthStencilView(RenderTargetMap.Get(), &ViewDesc, GetDepthView(Slice));
 	}
+	return true;
 }
 
 D3D12_CPU_DESCRIPTOR_HANDLE FShadowMapRenderTarget::GetDepthView(UINT Slice) const

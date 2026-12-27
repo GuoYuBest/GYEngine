@@ -4,6 +4,7 @@
 #include "../../RenderLayer/RenderLayer/OpaqueShadowRenderLayer.h"
 #include "../../RootSignature/DirectXRootSignatureType.h"
 #include "../../../../../../Component/Light/Core/LightConstantBuffer.h"
+#include "../../../../../../Config/EngineRenderConfig.h"
 #include "../../../../../../Debug/Log/SimpleLog.h"
 #include <algorithm>
 
@@ -14,7 +15,7 @@ FDynamicShadowCubeMap::FDynamicShadowCubeMap()
 
 UINT FDynamicShadowCubeMap::GetFirstView() const
 {
-	return 1 + GeometryMap->GetDynamicReflectionViewportNum() + FDynamicShadowMap::MaxLights;
+	return 1 + GeometryMap->GetDynamicReflectionViewportNum() + FDynamicShadowMap::MaxViews;
 }
 
 void FDynamicShadowCubeMap::BuildRenderTargetDescriptor()
@@ -96,6 +97,7 @@ void FDynamicShadowCubeMap::RegisterLight(float DeltaTime, FLight& Light)
 		GeometryMap->UpdateViewportConstants(DeltaTime, Viewport, GetFirstView() + LightCount * FaceCount + Face);
 	}
 	Light.ShadowIndex = static_cast<int>(LightCount++);
+	Light.Padding = FEngineRenderConfig::GetRenderConfig()->bEnablePointShadowFiltering ? 4.f : 0.f;
 }
 
 void FDynamicShadowCubeMap::PreDraw(float DeltaTime)

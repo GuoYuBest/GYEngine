@@ -17,6 +17,9 @@ enum EDefaultDirectXRootSignatureType
 	Signature_EnvironmentLighting = 11,
 	Signature_UsePrecomputedEnvironment = 12,
 	Signature_UseIndoorBounce = 13,
+	Signature_AdvancedShadows = 14,
+	Signature_UseVolumetricLighting = 15,
+	Signature_LocalReflectionProbes = 16,
 	Signature_DefaultCount,
 };
 

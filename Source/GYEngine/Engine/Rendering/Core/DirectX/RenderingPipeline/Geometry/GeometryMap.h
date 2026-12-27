@@ -248,14 +248,30 @@ private:
 		bool bValid = false;
 	};
 
-	void LoadEnvironmentLighting(const std::filesystem::path& Directory);
-	void LoadIndoorBounce(const std::filesystem::path& Directory);
+	struct FEnvironmentLightingSet
+	{
+		std::string SkyKey;
+		std::array<FEnvironmentLightingTexture, 3> Textures;
+		UINT CubeIndex = static_cast<UINT>(-1);
+		bool bReady = false;
+	};
+
+	void LoadEnvironmentLighting(const std::filesystem::path& Directory, const std::string& SkyKey);
+	bool LoadIndoorBounce(const std::filesystem::path& Filename, bool bValidateScene);
+	void LoadLocalReflectionProbes(const std::filesystem::path& Directory);
 	void BuildEnvironmentLightingDescriptors();
 	UINT GetEnvironmentLightingDescriptorIndex() const;
 
-	std::array<FEnvironmentLightingTexture, 3> EnvironmentLightingTextures;
+	static constexpr UINT EnvironmentDescriptorStride = 6;
+	std::vector<FEnvironmentLightingSet> EnvironmentLightingSets;
+	std::array<FEnvironmentLightingTexture, 2> LocalReflectionTextures;
+	std::array<XMFLOAT4, 2> LocalReflectionBounds{};
+	std::array<UINT, 2> VolumetricLightIndices{16, 16};
 	FEnvironmentLightingTexture IndoorBounceTexture;
+	FEnvironmentLightingTexture RejectedIndoorBounceTexture;
+	XMFLOAT3 IndoorBounceMin{-6.1f, 0.f, -3.6f};
+	XMFLOAT3 IndoorBounceMax{6.5f, 6.5f, 8.4f};
+	unsigned int LoadedIndoorBakeRevision = 0;
 	static constexpr UINT InvalidCubeIndex = static_cast<UINT>(-1);
 	UINT DefaultEnvironmentCubeIndex = InvalidCubeIndex;
-	bool bEnvironmentLightingReady = false;
 };

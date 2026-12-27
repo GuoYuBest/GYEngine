@@ -51,6 +51,7 @@ public:
 public:
 	FRenderLayerManage* GetRenderLayer() const { return const_cast<FRenderLayerManage*>(&RenderLayer); }
 	const FSceneDrawStatistics& GetSceneDrawStatistics() const { return RenderLayer.GetSceneDrawStatistics(); }
+	ID3D12Resource* GetNormalTexture() const { return SSAO.GetNormalTexture(); }
 protected:
 
 	//渲染层级

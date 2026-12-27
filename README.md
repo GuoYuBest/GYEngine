@@ -35,6 +35,8 @@ GYEngine 是运行在 Windows 上的 C++ 3D 引擎和场景编辑器。启动编
 
 ## 构建与运行
 
+启动时编译的着色器字节码会缓存在 `Saved/ShaderBytecode/`。着色器源文件、宏、入口或编译选项变化时会生成新的缓存项。
+
 1. 安装 Visual Studio 或 Visual Studio Build Tools，启用「使用 C++ 的桌面开发」，并安装 MSVC x64 工具集和 Windows 10 或 11 SDK。`Debug | x64` 使用当前环境的默认 MSVC 工具集，Visual Studio 2022 对应 v143。
 2. 首次检出时使用 Git LFS 下载工程所需的 FBX SDK 库。在仓库根目录执行 `git lfs pull`。
 3. 在 Visual Studio 打开 [GYEngine.sln](GYEngine.sln)，选择 **Debug** 和 **x64**，生成解决方案。也可以在 Developer PowerShell 中运行以下命令。
@@ -71,19 +73,25 @@ Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYComp
 ### 渲染与光照
 
 - 绘制静态网格、蒙皮网格、天空盒和透明材质。内置 PBR、Lambert、Half-Lambert 等着色模式，支持法线贴图、天空环境光、反射和折射。
-- 支持平行光、点光源和聚光灯，主光照最多处理 16 盏灯。平行光与聚光灯使用二维阴影图，点光源使用立方体阴影图。蒙皮模型可以投射随动画更新的阴影。
+- 支持平行光、点光源、聚光灯和矩形面光源，主光照最多处理 16 盏灯。平行光与聚光灯使用二维阴影图，点光源使用立方体阴影图。蒙皮模型可以投射随动画更新的阴影。
 - 平行光用单张 2048² 阴影图覆盖相机前方 100 个世界单位的视锥切片。投影中心按灯光空间的纹素对齐，并在朝向光源的一侧预留深度给画面外的投影物。
 - 场景在 `R16G16B16A16_FLOAT` 缓冲区内完成线性光照与混合。输出阶段执行曝光、色调映射和屏幕空间边缘抗锯齿，再绘制编辑器 UI。
 - 编辑器 **Lighting** 菜单可切换屏幕空间环境光遮蔽（SSAO）。普通编辑器启动时默认关闭，**Indoor Corner Test** 默认开启。
-- 默认天空的 PBR 环境光使用预烘焙漫反射辐照度、GGX 镜面反射 mip 和 BRDF 查找表。引擎从 [Content/Lighting](Content/Lighting/) 读取这三个线性浮点 DDS。自定义天空和缺少烘焙资源时继续使用普通天空贴图采样。
+- 有完整预烘焙资源的天空使用漫反射辐照度、GGX 镜面反射 mip 和 BRDF 查找表。引擎从 [Content/Lighting](Content/Lighting/) 读取这些线性浮点 DDS。缺少对应烘焙资源时使用普通天空贴图采样。
 
 需要重新烘焙默认天空时，在仓库根目录用已安装 NumPy 的 Python 执行 `python Tools/BakeEnvironment.py`。工具也接受线性 RGBA16F DDS 立方图，完整参数见 [BakeEnvironment.py](Tools/BakeEnvironment.py)。编辑器启动时直接读取已烘焙的 DDS。
 
 室内角落场景也默认启用一次静态漫反射反弹。**Lighting → Indoor Diffuse Bounce** 可独立切换。一次反弹烘焙和场景共用同一份墙体、阻挡物、底色与主光定义。调整这份定义后，运行 `python Tools/BakeIndoorCorner.py` 重新生成室内辐照度体积。[室内场景定义](Source/GYEngine/Engine/Core/IndoorCornerLayout.inl)
 
+**Lighting → Indoor Bake** 为当前场景导出受支持的轴对齐盒体、地面和主方向光，并可设置体积范围、烘焙和应用结果。保存的 DDS 和同名配方记录场景指纹。通过 `--test-scene indoor <已保存的DDS>` 可恢复匹配的布局和烘焙结果。编辑器需要能从 PATH 启动带 NumPy 的 Python 才能直接烘焙。**Screen-Space Diffuse Bounce** 则从当前帧可见表面估算动态间接光。
+
+**Lighting → Environment and Reflections** 可选天空、局部反射探针和屏幕空间反射。新天空用 `BakeEnvironment.py --input <cubemap.dds> --sky-key <资产键> --output Content/Lighting/Skies/<名称>` 烘焙。最多两个本地探针，输出到 `Content/Lighting/Probes/0` 或 `1`，烘焙时用 `--probe X Y Z RADIUS` 指定球形影响范围。屏幕空间反射和间接光使用当前帧屏幕内的深度、法线与颜色。
+
+**Lighting** 也可独立启用三级方向光阴影、平面软阴影、点光源多点阴影过滤和体积散射。**Scenes → Advanced Lighting Test** 提供矩形面光源、点光源、皮肤近似散射、Kajiya–Kay 头发、反射和体积光的固定测试布置。
+
 #### 光照基线
 
-在编辑器顶部的 **Scenes** 菜单可打开 **Material Test**、**Outdoor Shadow Test** 和 **Indoor Corner Test**。每项会在独立的编辑器窗口中加载同一套基线场景，可以移动相机、选择对象和调整参数。测试窗口的场景对象改动和停靠布局在当前会话中有效。
+在编辑器顶部的 **Scenes** 菜单可打开材质、室外阴影、两套室内布局和扩展光照场景。每项会在独立的编辑器窗口中加载对应的基线场景，可以移动相机、选择对象和调整参数。测试窗口的场景对象改动和停靠布局在当前会话中有效。
 
 在仓库根目录运行以下 PowerShell 命令。每组在独立进程中采集并自动退出，使用固定相机、灯光、1280 × 720、0 EV 和默认关闭的 SSAO。
 
@@ -102,6 +110,7 @@ foreach ($preset in 'material', 'outdoor', 'indoor') {
 - `material` 从上到下为金属与非金属，从左到右为 0.10、0.40、0.80 粗糙度，使用相同底色。
 - `outdoor` 在固定方向光下观察近、中、远三处投影。
 - `indoor` 用红墙、灰白地面和遮挡检验角落照明。可在输出路径后追加 `off`、`ssao`、`bounce` 或 `both`，分别采集原始对照、接触遮蔽、一次反弹和两者叠加。例如 `GYEngine.exe --lighting-baseline indoor <新输出目录> both`。省略模式沿用原始对照。
+- `indoor-alt` 和 `advanced` 可分别采集第二套室内布局与扩展光照场景。光照选项可逗号连接，包含 `csm`、`soft`、`point-filter`、`volume`、`ssr`、`ssgi`、`probes`、`sky=<资产键>` 和测试用的 `no-area`。带室内烘焙 DDS 的采集可在选项之后传入保存路径。
 
 每组输出 `scene.png`、`gpu-frame-times.csv` 和 `summary.txt`。截图取自色调映射后的场景缓冲区。30 帧预热后，用 D3D12 时间戳采集 120 帧场景渲染及合成的 GPU 耗时，排除界面、截图回读、呈现和 CPU 等待。采集完成后最后写出摘要，包含采样数、中位数和 P95。
 

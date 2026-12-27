@@ -45,14 +45,18 @@ void FScreenSpaceAmbientOcclusion::OnResize(int InWidth, int InHeight)
 
 void FScreenSpaceAmbientOcclusion::Draw(float DeltaTime)
 {
-	if (!FEngineRenderConfig::GetRenderConfig()->bEnableSSAO)
+	const auto* Config = FEngineRenderConfig::GetRenderConfig();
+	if (Config->bEnableSSAO || Config->bEnableScreenSpaceReflections || Config->bEnableScreenSpaceIndirectLighting)
+	{
+		NormalBuffer.Draw(DeltaTime);
+	}
+	if (!Config->bEnableSSAO)
 	{
 		// The main pass still samples the ambient buffer.
 		DrawSSAO(DeltaTime);
 		return;
 	}
 
-	NormalBuffer.Draw(DeltaTime);
 	AmbientBuffer.Draw(DeltaTime);
 	NoiseBuffer.Draw(DeltaTime);
 	BilateralBlur.Draw(DeltaTime);

@@ -311,11 +311,18 @@ def main():
     source_options.add_argument("--fixture", choices=("hdr", "constant"), help="synthetic linear HDR input")
     parser.add_argument("--output", type=Path, help="directory for the three products")
     parser.add_argument("--write-fixture-source", type=Path, help="optional synthetic source DDS path")
+    parser.add_argument("--sky-key", help="sky cubemap asset key for a profile under Content/Lighting/Skies")
+    parser.add_argument("--probe", type=float, nargs=4, metavar=("X", "Y", "Z", "RADIUS"),
+                        help="metadata for a local reflection profile under Content/Lighting/Probes/0 or /1")
     args = parser.parse_args()
     if args.fixture and not args.output:
         parser.error("synthetic fixtures require an explicit --output directory")
     if args.write_fixture_source and not args.fixture:
         parser.error("--write-fixture-source requires --fixture")
+    if args.sky_key and (not args.output or len(args.sky_key) >= 512 or not args.sky_key.isprintable()):
+        parser.error("--sky-key requires an explicit output directory and a printable asset key")
+    if args.probe and (not args.output or not np.all(np.isfinite(args.probe)) or args.probe[-1] <= 0):
+        parser.error("--probe requires an explicit output directory and a finite positive radius")
     default_source = ROOT / "Content" / "Texture" / "x1_CubeMap.dds"
     output = args.output or ROOT / "Content" / "Lighting"
     source = make_fixture(args.fixture) if args.fixture else read_cube(args.input or default_source)
@@ -342,6 +349,10 @@ def main():
     write_dds(output / "SkyIrradiance_CubeMap.dds", [irradiance], cube=True)
     write_dds(output / "SkySpecular_CubeMap.dds", specular, cube=True)
     write_dds(output / "EnvironmentBRDF.dds", [brdf], cube=False)
+    if args.sky_key:
+        (output / "sky-key.txt").write_text(args.sky_key + "\n", encoding="utf-8")
+    if args.probe:
+        (output / "probe.txt").write_text(" ".join(str(value) for value in args.probe) + "\n", encoding="ascii")
     print(f"Baked environment maps into {output}")
 
 

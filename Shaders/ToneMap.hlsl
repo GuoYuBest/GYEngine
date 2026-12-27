@@ -92,3 +92,44 @@ float4 PixelShaderAntiAlias(float4 Position : SV_POSITION) : SV_TARGET
     const float3 Mapped = FilterSceneEdges(Position.xy, Center, Exposure);
     return float4(LinearToSRGB(Mapped), 1.f);
 }
+
+#if defined(SCREEN_SPACE_REFLECTIONS)
+#include "ScreenReflection.hlsl"
+#include "ScreenIndirectLighting.hlsl"
+
+float4 PixelShaderScreenReflections(float4 Position : SV_POSITION) : SV_TARGET
+{
+    const uint2 Pixel = uint2(Position.xy);
+    uint2 Size;
+    SceneColor.GetDimensions(Size.x, Size.y);
+
+    const float Exposure = exp2(ExposureEV);
+    const float3 Original = SceneColor.Load(int3(Pixel, 0)).rgb;
+    const float3 BaseMapped = MapSceneColor(Original, Exposure);
+    const float3 Filtered = FilterSceneEdges(Position.xy, BaseMapped, Exposure);
+    const float Depth = ScreenDepth.Load(int3(Pixel, 0));
+    const float4 Normal = ScreenNormals.Load(int3(Pixel, 0));
+    if (Depth >= 1.f || !IsScreenLightingSurface(Normal))
+    {
+        return float4(LinearToSRGB(Filtered), 1.f);
+    }
+
+    const float2 UV = Position.xy / Size;
+    const float3 ViewPosition = ReconstructScreenPosition(UV, Depth);
+    const float3 ViewNormal = normalize(mul(Normal.xyz, (float3x3)ReflectionView));
+    const uint PackedWeights = uint(Normal.w);
+    const float ReflectionWeight = float(PackedWeights >> 5u) / 63.f;
+    const float DiffuseWeight = float(PackedWeights & 31u) / 31.f;
+    float3 Lit = Original;
+    if ((ScreenEffectsFlags & 1u) != 0u)
+    {
+        Lit = EvaluateScreenReflection(Lit, Pixel, Size, ViewPosition, ViewNormal, ReflectionWeight);
+    }
+    if ((ScreenEffectsFlags & 2u) != 0u && DiffuseWeight > 0.f)
+    {
+        Lit += DiffuseWeight * EvaluateScreenIndirectLighting(int2(Pixel), UV, Depth, ViewPosition, ViewNormal);
+    }
+    const float3 Mapped = saturate(Filtered + MapSceneColor(Lit, Exposure) - BaseMapped);
+    return float4(LinearToSRGB(Mapped), 1.f);
+}
+#endif

@@ -32,7 +32,7 @@ void FDefaultDirectXRootSignature::BuildRootSignature(UINT InTextureNum)
     DescriptorShadowCubeMapSRV.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 1);
 
     CD3DX12_DESCRIPTOR_RANGE EnvironmentLightingSRV;
-    EnvironmentLightingSRV.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 4, 0, 2);
+    EnvironmentLightingSRV.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 6, 0, 2);
 
     RootParam[Signature_Object].InitAsConstantBufferView(0);//对象
     RootParam[Signature_ObjectSkinned].InitAsConstantBufferView(1);//蒙皮
@@ -59,7 +59,10 @@ void FDefaultDirectXRootSignature::BuildRootSignature(UINT InTextureNum)
     RootParam[Signature_SSAO].InitAsDescriptorTable(1, &DescriptorSSAOMapSRV, D3D12_SHADER_VISIBILITY_PIXEL);
     RootParam[Signature_EnvironmentLighting].InitAsDescriptorTable(1, &EnvironmentLightingSRV, D3D12_SHADER_VISIBILITY_PIXEL);
     RootParam[Signature_UsePrecomputedEnvironment].InitAsConstants(1, 0, 2, D3D12_SHADER_VISIBILITY_PIXEL);
-    RootParam[Signature_UseIndoorBounce].InitAsConstants(1, 0, 3, D3D12_SHADER_VISIBILITY_PIXEL);
+    RootParam[Signature_UseIndoorBounce].InitAsConstants(7, 0, 3, D3D12_SHADER_VISIBILITY_PIXEL);
+    RootParam[Signature_AdvancedShadows].InitAsConstantBufferView(1, 3, D3D12_SHADER_VISIBILITY_PIXEL);
+    RootParam[Signature_UseVolumetricLighting].InitAsConstants(3, 2, 3, D3D12_SHADER_VISIBILITY_PIXEL);
+    RootParam[Signature_LocalReflectionProbes].InitAsConstants(8, 3, 3, D3D12_SHADER_VISIBILITY_PIXEL);
     
     //构建静态采样
     StaticSamplerObject.BuildStaticSampler();

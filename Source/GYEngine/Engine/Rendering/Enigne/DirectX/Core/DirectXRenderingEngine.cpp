@@ -38,6 +38,19 @@ namespace
 	constexpr double FrameRateWindowSeconds = 0.25;
 	constexpr auto VideoMemorySampleInterval = std::chrono::seconds(1);
 
+	constexpr UINT ScreenReflectionFlag = 1;
+	constexpr UINT ScreenIndirectLightingFlag = 2;
+
+	struct FScreenLightingConstants
+	{
+		XMFLOAT4X4 Projection;
+		XMFLOAT4X4 InverseProjection;
+		XMFLOAT4X4 View;
+		UINT Flags;
+	};
+
+	static_assert(sizeof(FScreenLightingConstants) == sizeof(UINT) * 49);
+
 	class FScopedComInitialization
 	{
 	public:
@@ -194,6 +207,7 @@ void CDirectXRenderingEngine::UpdateCalculations(float DeltaTime, const FViewpor
 {
 	if (!bRenderFailed)
 	{
+		SceneViewport = ViewportInfo;
 		MeshManage->UpdateCalculations(DeltaTime, ViewportInfo);
 	}
 }
@@ -593,6 +607,8 @@ bool CDirectXRenderingEngine::WriteLightingBaselineResults()
 		<< "width=" << Footprint.Width << "\nheight=" << Footprint.Height
 		<< "\nexposure_ev=" << LightingBaselineExposureEV
 		<< "\nssao=" << (FEngineRenderConfig::GetRenderConfig()->bEnableSSAO ? "on" : "off")
+		<< "\nssr=" << (FEngineRenderConfig::GetRenderConfig()->bEnableScreenSpaceReflections ? "on" : "off")
+		<< "\nssgi=" << (FEngineRenderConfig::GetRenderConfig()->bEnableScreenSpaceIndirectLighting ? "on" : "off")
 		<< "\nindoor_bounce_requested=" << (FEngineRenderConfig::GetRenderConfig()->bEnableIndoorBounce ? "on" : "off")
 		<< "\nadapter=" << AdapterDescription
 		<< "\nadapter_vendor_id=" << AdapterDesc.VendorId << "\nadapter_device_id=" << AdapterDesc.DeviceId
@@ -624,6 +640,7 @@ bool CDirectXRenderingEngine::ResizeBackBuffers(int Width, int Height)
 		Buffer.Reset();
 	}
 	DepthStencilBuffer.Reset();
+	ScreenLightingNormalTexture = nullptr;
 
 	if (!CheckRenderResult(SwapChain->ResizeBuffers(
 		static_cast<UINT>(SwapChainBuffer.size()), Width, Height, BackBufferFormat,
@@ -721,7 +738,7 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 	RTVDesc.NumDescriptors = 1;
 	D3D12_DESCRIPTOR_HEAP_DESC SRVDesc = {};
 	SRVDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-	SRVDesc.NumDescriptors = 1;
+	SRVDesc.NumDescriptors = 3;
 	SRVDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
 	if (!CheckRenderResult(D3dDevice->CreateDescriptorHeap(&RTVDesc, IID_PPV_ARGS(&SceneColorRTVHeap)),
 		"Device::CreateDescriptorHeap (scene color RTV)") ||
@@ -732,10 +749,11 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 	}
 
 	CD3DX12_DESCRIPTOR_RANGE SceneColorRange;
-	SceneColorRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0);
-	CD3DX12_ROOT_PARAMETER Parameters[2];
+	SceneColorRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, SRVDesc.NumDescriptors, 0);
+	CD3DX12_ROOT_PARAMETER Parameters[3];
 	Parameters[0].InitAsDescriptorTable(1, &SceneColorRange, D3D12_SHADER_VISIBILITY_PIXEL);
 	Parameters[1].InitAsConstants(1, 0, 0, D3D12_SHADER_VISIBILITY_PIXEL);
+	Parameters[2].InitAsConstants(sizeof(FScreenLightingConstants) / sizeof(UINT), 1, 0, D3D12_SHADER_VISIBILITY_PIXEL);
 	// guoyu:钳制画面边缘的抗锯齿采样，避免读到屏幕另一侧的颜色。
 	CD3DX12_STATIC_SAMPLER_DESC SceneSampler(0, D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT,
 		D3D12_TEXTURE_ADDRESS_MODE_CLAMP, D3D12_TEXTURE_ADDRESS_MODE_CLAMP, D3D12_TEXTURE_ADDRESS_MODE_CLAMP);
@@ -777,8 +795,22 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 	Desc.NumRenderTargets = 1;
 	Desc.RTVFormats[0] = BackBufferFormat;
 	Desc.SampleDesc.Count = 1;
-	return CheckRenderResult(D3dDevice->CreateGraphicsPipelineState(&Desc, IID_PPV_ARGS(&ToneMapPipeline)),
-		"Device::CreateGraphicsPipelineState (tone map)");
+	if (!CheckRenderResult(D3dDevice->CreateGraphicsPipelineState(&Desc, IID_PPV_ARGS(&ToneMapPipeline)),
+		"Device::CreateGraphicsPipelineState (tone map)"))
+	{
+		return false;
+	}
+
+	const D3D_SHADER_MACRO ScreenReflectionMacros[] = { {"SCREEN_SPACE_REFLECTIONS", "1"}, {nullptr, nullptr} };
+	FShader ScreenReflectionShader;
+	if (!CheckRenderResult(ScreenReflectionShader.CompileShaders(
+		ShaderPath, "PixelShaderScreenReflections", "ps_5_1", ScreenReflectionMacros), "Compile screen reflection shader"))
+	{
+		return false;
+	}
+	Desc.PS = { ScreenReflectionShader.GetBufferPointer(), ScreenReflectionShader.GetBufferSize() };
+	return CheckRenderResult(D3dDevice->CreateGraphicsPipelineState(&Desc, IID_PPV_ARGS(&ScreenLightingPipeline)),
+		"Device::CreateGraphicsPipelineState (screen-space lighting)");
 }
 
 bool CDirectXRenderingEngine::ResizeSceneColor(int Width, int Height)
@@ -802,7 +834,15 @@ bool CDirectXRenderingEngine::ResizeSceneColor(int Width, int Height)
 	SRVDesc.Format = SceneColorFormat;
 	SRVDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
 	SRVDesc.Texture2D.MipLevels = 1;
-	D3dDevice->CreateShaderResourceView(SceneColorBuffer.Get(), &SRVDesc, SceneColorSRVHeap->GetCPUDescriptorHandleForHeapStart());
+	const UINT DescriptorStride = D3dDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+	CD3DX12_CPU_DESCRIPTOR_HANDLE ShaderView(SceneColorSRVHeap->GetCPUDescriptorHandleForHeapStart());
+	D3dDevice->CreateShaderResourceView(SceneColorBuffer.Get(), &SRVDesc, ShaderView);
+	ShaderView.Offset(1, DescriptorStride);
+	SRVDesc.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+	D3dDevice->CreateShaderResourceView(DepthStencilBuffer.Get(), &SRVDesc, ShaderView);
+	ShaderView.Offset(1, DescriptorStride);
+	SRVDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+	D3dDevice->CreateShaderResourceView(nullptr, &SRVDesc, ShaderView);
 	return true;
 }
 
@@ -841,14 +881,54 @@ void CDirectXRenderingEngine::StartSetMainViewportRenderTarget()
 
 void CDirectXRenderingEngine::ComposeSceneColor(float InExposureEV)
 {
+	ID3D12Resource* NormalTexture = nullptr;
+	FScreenLightingConstants ScreenLighting{};
+	const auto* Config = FEngineRenderConfig::GetRenderConfig();
+	const UINT RequestedEffects = (Config->bEnableScreenSpaceReflections ? ScreenReflectionFlag : 0) |
+		(Config->bEnableScreenSpaceIndirectLighting ? ScreenIndirectLightingFlag : 0);
+	if (RequestedEffects != 0)
+	{
+		NormalTexture = MeshManage->GetRenderingPipeline()->GetNormalTexture();
+		if (NormalTexture)
+		{
+			const D3D12_RESOURCE_DESC NormalDesc = NormalTexture->GetDesc();
+			const XMMATRIX InverseProjection = XMMatrixInverse(nullptr, XMLoadFloat4x4(&SceneViewport.ProjectMatrix));
+			if (!XMMatrixIsNaN(InverseProjection) && !XMMatrixIsInfinite(InverseProjection) &&
+				NormalDesc.Width == static_cast<UINT64>(BackBufferWidth) &&
+				NormalDesc.Height == static_cast<UINT>(BackBufferHeight) &&
+				DepthStencilBuffer->GetDesc().SampleDesc.Count == 1)
+			{
+				ScreenLighting = { SceneViewport.ProjectMatrix, {}, SceneViewport.ViewMatrix, RequestedEffects };
+				XMStoreFloat4x4(&ScreenLighting.InverseProjection, InverseProjection);
+			}
+		}
+	}
+	const bool bScreenLighting = ScreenLighting.Flags != 0;
+
 	// guoyu:场景以线性浮点格式完成混合，呈现前才做曝光和色调映射。
 	const D3D12_RESOURCE_BARRIER Barriers[] = {
 		CD3DX12_RESOURCE_BARRIER::Transition(SceneColorBuffer.Get(),
 			D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
 		CD3DX12_RESOURCE_BARRIER::Transition(GetCurrentSwapBuff(),
-			D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET)
+			D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET),
+		CD3DX12_RESOURCE_BARRIER::Transition(DepthStencilBuffer.Get(),
+			D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)
 	};
-	GraphicsCommandList->ResourceBarrier(2, Barriers);
+	GraphicsCommandList->ResourceBarrier(bScreenLighting ? 3 : 2, Barriers);
+
+	if (bScreenLighting && ScreenLightingNormalTexture != NormalTexture)
+	{
+		// The render loop waits on the prior frame before reusing this descriptor heap.
+		const UINT DescriptorStride = D3dDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		const CD3DX12_CPU_DESCRIPTOR_HANDLE NormalView(SceneColorSRVHeap->GetCPUDescriptorHandleForHeapStart(), 2, DescriptorStride);
+		D3D12_SHADER_RESOURCE_VIEW_DESC SRVDesc = {};
+		SRVDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+		SRVDesc.Format = NormalTexture->GetDesc().Format;
+		SRVDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+		SRVDesc.Texture2D.MipLevels = 1;
+		D3dDevice->CreateShaderResourceView(NormalTexture, &SRVDesc, NormalView);
+		ScreenLightingNormalTexture = NormalTexture;
+	}
 
 	const D3D12_VIEWPORT Viewport = { 0.f, 0.f, static_cast<float>(BackBufferWidth),
 		static_cast<float>(BackBufferHeight), 0.f, 1.f };
@@ -864,13 +944,21 @@ void CDirectXRenderingEngine::ComposeSceneColor(float InExposureEV)
 	GraphicsCommandList->SetGraphicsRootDescriptorTable(0, Heap->GetGPUDescriptorHandleForHeapStart());
 	const float ExposureEV = std::isfinite(InExposureEV) ? std::clamp(InExposureEV, -16.f, 16.f) : 0.f;
 	GraphicsCommandList->SetGraphicsRoot32BitConstants(1, 1, &ExposureEV, 0);
-	GraphicsCommandList->SetPipelineState(ToneMapPipeline.Get());
+	if (bScreenLighting)
+	{
+		GraphicsCommandList->SetGraphicsRoot32BitConstants(2, sizeof(FScreenLightingConstants) / sizeof(UINT), &ScreenLighting, 0);
+	}
+	GraphicsCommandList->SetPipelineState(bScreenLighting ? ScreenLightingPipeline.Get() : ToneMapPipeline.Get());
 	GraphicsCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	GraphicsCommandList->DrawInstanced(3, 1, 0, 0);
 
-	const auto RestoreSceneColor = CD3DX12_RESOURCE_BARRIER::Transition(SceneColorBuffer.Get(),
-		D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-	GraphicsCommandList->ResourceBarrier(1, &RestoreSceneColor);
+	const D3D12_RESOURCE_BARRIER Restore[] = {
+		CD3DX12_RESOURCE_BARRIER::Transition(SceneColorBuffer.Get(),
+			D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET),
+		CD3DX12_RESOURCE_BARRIER::Transition(DepthStencilBuffer.Get(),
+			D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE)
+	};
+	GraphicsCommandList->ResourceBarrier(bScreenLighting ? 2 : 1, Restore);
 }
 
 void CDirectXRenderingEngine::EndSetMainViewportRenderTarget()

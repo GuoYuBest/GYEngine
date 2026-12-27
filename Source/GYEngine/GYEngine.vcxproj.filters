@@ -384,6 +384,21 @@
         </Filter>
     </ItemGroup>
     <ItemGroup>
+        <ClCompile Include="Engine\Core\AdvancedLightingScene.cpp">
+            <Filter>Engine\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Core\IndoorBakeRecipe.cpp">
+            <Filter>Engine\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Actor\Light\RectLight.cpp">
+            <Filter>Engine\Actor\Light</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\Light\RectLightComponent.cpp">
+            <Filter>Engine\Component\Light</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\Core\IndoorBakeAuthoring.cpp">
+            <Filter>EditorEngine\Core</Filter>
+        </ClCompile>
         <ClCompile Include="Common\EngineVariableTable.cpp">
             <Filter>Common</Filter>
         </ClCompile>
@@ -1059,6 +1074,24 @@
         <ClCompile Include="$(GYReflectionDir)\LinkCodeReflection.build.cpp" />
     </ItemGroup>
     <ItemGroup>
+        <ClInclude Include="Engine\Core\AdvancedLightingScene.h">
+            <Filter>Engine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\IndoorBakeRecipe.h">
+            <Filter>Engine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\IndoorAlternateLayout.inl">
+            <Filter>Engine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Actor\Light\RectLight.h">
+            <Filter>Engine\Actor\Light</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\Light\RectLightComponent.h">
+            <Filter>Engine\Component\Light</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\Core\IndoorBakeAuthoring.h">
+            <Filter>EditorEngine\Core</Filter>
+        </ClInclude>
         <ClInclude Include="Common\EngineVariableTable.h">
             <Filter>Common</Filter>
         </ClInclude>

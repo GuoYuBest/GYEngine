@@ -52,9 +52,34 @@ void FNormalBufferRenderLayer::BuildPSO()
 	GPSDesc.DSVFormat = DXGI_FORMAT_D24_UNORM_S8_UINT;
 
 	DirectXPipelineState->Build(State_Normal);
+
+	std::vector<ShaderType::FShaderMacro> ShaderMacro;
+	BuildShaderMacro(ShaderMacro);
+	ShaderMacro.push_back({"SCREEN_LIGHTING_NORMALS", "1"});
+	std::vector<D3D_SHADER_MACRO> NativeMacro;
+	ShaderType::ToD3DShaderMacro(ShaderMacro, NativeMacro);
+	const std::wstring ShaderPath = BuildShadersPaths(L"NormalBuffer");
+	PixelShader.BuildShaders(ShaderPath, "PixelShaderMain", "ps_5_1", NativeMacro.data());
+	DirectXPipelineState->BindShader(VertexShader, PixelShader);
+	DirectXPipelineState->Build(State_NormalScreenLighting);
+
+	ShaderMacro.push_back({"SKINNED", "1"});
+	NativeMacro.clear();
+	ShaderType::ToD3DShaderMacro(ShaderMacro, NativeMacro);
+	VertexShader.BuildShaders(ShaderPath, "VertexShaderMain", "vs_5_1", NativeMacro.data());
+	DirectXPipelineState->BindShader(VertexShader, PixelShader);
+	InputElementDesc.push_back({"WEIGHTS", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 60, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0});
+	InputElementDesc.push_back({"BONEINDICES", 0, DXGI_FORMAT_R32G32B32A32_UINT, 0, 72, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0});
+	DirectXPipelineState->BindInputLayout(InputElementDesc.data(), static_cast<UINT>(InputElementDesc.size()));
+	DirectXPipelineState->Build(State_NormalSkinned);
 }
 
 void FNormalBufferRenderLayer::ResetPSO()
 {
 	DirectXPipelineState->ResetPSO(State_Normal);
+}
+
+void FNormalBufferRenderLayer::ResetPSO(EPipelineState InPipelineState)
+{
+	DirectXPipelineState->ResetPSO(InPipelineState);
 }

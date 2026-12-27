@@ -12,6 +12,10 @@ GPointLight::GPointLight()
 
 void GPointLight::Tick(float DeltaTime)
 {
+	if (!bAnimatePosition)
+	{
+		return;
+	}
 	time += DeltaTime;
 
 	XMFLOAT3 v3 = GetPosition();

@@ -39,7 +39,7 @@ void FNormalBuffer::Draw(float DeltaTime)
 
 		auto DepthStencilView = GetDSVHeap()->GetCPUDescriptorHandleForHeapStart();
 
-		const float NormalColor[] = { 0.f,0.f,1.f,0.f };
+		const float NormalColor[] = { 0.f,0.f,0.f,0.f };
 		GetGraphicsCommandList()->ClearRenderTargetView(
 			InRenderTarget->GetCPURenderTargetView(), 
 			NormalColor, 0, nullptr);
@@ -57,11 +57,25 @@ void FNormalBuffer::Draw(float DeltaTime)
 		GeometryMap->DrawViewport(DeltaTime);
 
 		//设置NorPSO
-		RenderLayer->ResetPSO(EMeshRenderLayerType::RENDERLAYER_NORMAL);
-
-		RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_OPAQUE, ERenderingConditions::RC_Shadow);
-		RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_TRANSPARENT, ERenderingConditions::RC_Shadow);
-		RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_OPAQUE_REFLECTOR, ERenderingConditions::RC_Shadow);
+		const FEngineRenderConfig* Config = FEngineRenderConfig::GetRenderConfig();
+		if (Config->bEnableScreenSpaceReflections || Config->bEnableScreenSpaceIndirectLighting)
+		{
+			// Match the main pass visibility and current bone transforms.
+			RenderLayer->ResetPSO(RENDERLAYER_NORMAL, State_NormalScreenLighting);
+			RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_OPAQUE_REFLECTOR, RC_None);
+			RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_OPAQUE, RC_None);
+			RenderLayer->ResetPSO(RENDERLAYER_NORMAL, State_NormalSkinned);
+			RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_SKINNED_OPAQUE, RC_None);
+			RenderLayer->ResetPSO(RENDERLAYER_NORMAL, State_NormalScreenLighting);
+			RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_TRANSPARENT, RC_None);
+		}
+		else
+		{
+			RenderLayer->ResetPSO(RENDERLAYER_NORMAL);
+			RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_OPAQUE, RC_Shadow);
+			RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_TRANSPARENT, RC_Shadow);
+			RenderLayer->DrawMesh(DeltaTime, RENDERLAYER_OPAQUE_REFLECTOR, RC_Shadow);
+		}
 
 		CD3DX12_RESOURCE_BARRIER ResourceBarrierPresentRenderTarget = CD3DX12_RESOURCE_BARRIER::Transition(
 			RenderTarget->GetRenderTarget(),
@@ -134,7 +148,7 @@ void FNormalBuffer::BuildRenderTargetBuffer(ComPtr<ID3D12Resource>& OutResource)
 
 	CD3DX12_HEAP_PROPERTIES BufferProperties = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
 
-	const float NormalColor[] = { 0.f,0.f,1.f,0.f };
+	const float NormalColor[] = { 0.f,0.f,0.f,0.f };
 	CD3DX12_CLEAR_VALUE ClearValue(Format, NormalColor);
 
 	ANALYSIS_HRESULT(GetD3D12Device()->CreateCommittedResource(

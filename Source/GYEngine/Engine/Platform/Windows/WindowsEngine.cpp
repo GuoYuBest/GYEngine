@@ -26,6 +26,9 @@
 
 #pragma comment(lib, "Shell32.lib")
 
+#include "../../Core/AdvancedLightingScene.h"
+#include "../../Core/IndoorBakeRecipe.h"
+
 namespace
 {
 	constexpr int LightingBaselineWidth = 1280;
@@ -48,7 +51,67 @@ namespace
 			Scene = ELightingBaselineScene::Indoor;
 			return true;
 		}
+		if (Preset == L"indoor-alt")
+		{
+			Scene = ELightingBaselineScene::IndoorAlternate;
+			return true;
+		}
+		if (Preset == L"advanced")
+		{
+			Scene = ELightingBaselineScene::Advanced;
+			return true;
+		}
 		return false;
+	}
+
+	bool IsIndoorScene(ELightingBaselineScene Scene)
+	{
+		return Scene == ELightingBaselineScene::Indoor || Scene == ELightingBaselineScene::IndoorAlternate;
+	}
+
+	bool ApplyLightingOptions(std::wstring_view Options, FEngineRenderConfig& Config)
+	{
+		while (!Options.empty())
+		{
+			const auto Separator = Options.find(L',');
+			const auto Option = Options.substr(0, Separator);
+			if (Option == L"off" || Option == L"ssao" || Option == L"bounce" || Option == L"both")
+			{
+				if (!Config.bIndoorLightingScene)
+				{
+					return false;
+				}
+				Config.bEnableSSAO = Option == L"ssao" || Option == L"both";
+				Config.bEnableIndoorBounce = Option == L"bounce" || Option == L"both";
+			}
+			else if (Option == L"csm") Config.bEnableCascadedShadows = true;
+			else if (Option == L"soft") Config.bEnableSoftShadows = true;
+			else if (Option == L"point-filter") Config.bEnablePointShadowFiltering = true;
+			else if (Option == L"volume") Config.bEnableVolumetricLighting = true;
+			else if (Option == L"ssr") Config.bEnableScreenSpaceReflections = true;
+			else if (Option == L"ssgi") Config.bEnableScreenSpaceIndirectLighting = true;
+			else if (Option == L"probes") Config.bEnableLocalReflectionProbes = true;
+			else if (Option == L"no-area") Config.bEnableTestAreaLight = false;
+			else if (Option.size() > 4 && Option.substr(0, 4) == L"sky=")
+			{
+				const auto Key = std::filesystem::path(Option.substr(4)).generic_u8string();
+				Config.SkyTextureKey.assign(Key.begin(), Key.end());
+			}
+			else
+			{
+				return false;
+			}
+			if (Separator == std::wstring_view::npos)
+			{
+				return true;
+			}
+			Options.remove_prefix(Separator + 1);
+			if (Options.empty())
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 
 	const wchar_t* GetTestSceneWindowTitle(ELightingBaselineScene Scene)
@@ -58,6 +121,8 @@ namespace
 		case ELightingBaselineScene::Material: return L"GYEngine - Material Test Scene";
 		case ELightingBaselineScene::Outdoor: return L"GYEngine - Outdoor Shadow Test Scene";
 		case ELightingBaselineScene::Indoor: return L"GYEngine - Indoor Corner Test Scene";
+		case ELightingBaselineScene::IndoorAlternate: return L"GYEngine - Alternate Indoor Test Scene";
+		case ELightingBaselineScene::Advanced: return L"GYEngine - Advanced Lighting Test Scene";
 		}
 		return L"GYEngine - Test Scene";
 	}
@@ -124,34 +189,50 @@ bool CWindowsEngine::ConfigureStartupScene()
 		return true;
 	}
 
-	const bool bHasLightingMode = bCaptureRequested && Count == 5;
-	const bool bHasExpectedArgs = bCaptureRequested ? Count == 4 || Count == 5 : Count == 3;
-	const std::wstring_view LightingMode = bHasLightingMode ? Args[4] : L"off";
-	const bool bValidLightingMode = LightingMode == L"off" || LightingMode == L"ssao" ||
-		LightingMode == L"bounce" || LightingMode == L"both";
-	if (!bHasExpectedArgs || !ParseLightingScene(Args[2], LightingScene) ||
-		(bCaptureRequested && !Args[3][0]) ||
-		(bHasLightingMode && (LightingScene != ELightingBaselineScene::Indoor || !bValidLightingMode)))
-	{
+	const int RequiredCount = bCaptureRequested ? 4 : 3;
+	const auto ExplainUsage = [&]() {
 		LocalFree(Args);
 		Engine_Log_Error("Usage: %s", bCaptureRequested
-			? "GYEngine.exe --lighting-baseline <material|outdoor|indoor> <new-output-directory> [off|ssao|bounce|both] (mode only for indoor)"
-			: "GYEngine.exe --test-scene <material|outdoor|indoor>");
+			? "GYEngine.exe --lighting-baseline <scene> <new-output-directory> [lighting-options] [indoor-bake.dds]"
+			: "GYEngine.exe --test-scene <scene> [lighting-options] [indoor-bake.dds]");
 		return false;
+	};
+	if (Count < RequiredCount || Count > RequiredCount + 2 ||
+		!ParseLightingScene(Args[2], LightingScene) || (bCaptureRequested && !Args[3][0]))
+	{
+		return ExplainUsage();
+	}
+	auto* Config = FEngineRenderConfig::GetRenderConfig();
+	Config->bIndoorLightingScene = IsIndoorScene(LightingScene);
+	Config->bUseAlternateIndoorLayout = LightingScene == ELightingBaselineScene::IndoorAlternate;
+	Config->bEnableSSAO = bTestSceneRequested && Config->bIndoorLightingScene;
+	Config->bEnableIndoorBounce = Config->bEnableSSAO;
+	Config->bEnableVolumetricLighting = bTestSceneRequested && LightingScene == ELightingBaselineScene::Advanced;
+	int ArgumentIndex = RequiredCount;
+	if (ArgumentIndex < Count && std::filesystem::path(Args[ArgumentIndex]).extension() != L".dds")
+	{
+		const std::wstring_view Options = Args[ArgumentIndex++];
+		if (Options.empty() || !ApplyLightingOptions(Options, *Config))
+		{
+			return ExplainUsage();
+		}
+	}
+	if (ArgumentIndex < Count)
+	{
+		const std::filesystem::path BakePath(Args[ArgumentIndex++]);
+		if (!Config->bIndoorLightingScene || BakePath.extension() != L".dds" || ArgumentIndex != Count)
+		{
+			return ExplainUsage();
+		}
+		Config->IndoorBouncePath = BakePath;
 	}
 	if (bTestSceneRequested)
 	{
 		LocalFree(Args);
-		FEngineRenderConfig* Config = FEngineRenderConfig::GetRenderConfig();
-		Config->bIndoorLightingScene = LightingScene == ELightingBaselineScene::Indoor;
-		Config->bEnableSSAO = Config->bIndoorLightingScene;
-		Config->bEnableIndoorBounce = Config->bIndoorLightingScene;
 		bTestScene = true;
 		return true;
 	}
 
-	const bool bEnableSSAO = LightingMode == L"ssao" || LightingMode == L"both";
-	const bool bEnableIndoorBounce = LightingMode == L"bounce" || LightingMode == L"both";
 	const std::filesystem::path OutputDirectory(Args[3]);
 	LocalFree(Args);
 
@@ -162,12 +243,8 @@ bool CWindowsEngine::ConfigureStartupScene()
 		return false;
 	}
 
-	FEngineRenderConfig* Config = FEngineRenderConfig::GetRenderConfig();
 	Config->ClientWidth = LightingBaselineWidth;
 	Config->ClientHeight = LightingBaselineHeight;
-	Config->bIndoorLightingScene = LightingScene == ELightingBaselineScene::Indoor;
-	Config->bEnableSSAO = bEnableSSAO;
-	Config->bEnableIndoorBounce = bEnableIndoorBounce;
 	bLightingBaseline = true;
 	RenderingEngine->EnableLightingBaseline(OutputDirectory);
 	return true;
@@ -216,7 +293,29 @@ int CWindowsEngine::PostInitialize()
 	if (bLightingBaseline || bTestScene)
 	{
 		XMFLOAT3 Eye{}, Target{};
-		PopulateLightingBaselineScene(*World, LightingScene, Eye, Target);
+		const auto* Config = FEngineRenderConfig::GetRenderConfig();
+		if (LightingScene == ELightingBaselineScene::Advanced)
+		{
+			PopulateAdvancedLightingScene(*World, Eye, Target, Config->bEnableTestAreaLight);
+		}
+		else if (Config->bIndoorLightingScene && !Config->IndoorBouncePath.empty())
+		{
+			std::string Error;
+			FIndoorBakeBounds Bounds;
+			if (!FIndoorBakeRecipe::PopulateBundleScene(*World, Config->IndoorBouncePath, Bounds, Error))
+			{
+				Engine_Log_Error("Could not load indoor bake scene: %s", Error.c_str());
+				return 1;
+			}
+			Target = XMFLOAT3((Bounds.Min.x + Bounds.Max.x) * .5f,
+				(Bounds.Min.y + Bounds.Max.y) * .5f, (Bounds.Min.z + Bounds.Max.z) * .5f);
+			const float Depth = (std::max)(Bounds.Max.z - Bounds.Min.z, 4.f);
+			Eye = XMFLOAT3(Target.x + Depth * .65f, Target.y + Depth * .18f, Bounds.Min.z - Depth * .8f);
+		}
+		else
+		{
+			PopulateLightingBaselineScene(*World, LightingScene, Eye, Target);
+		}
 		auto* Camera = World->GetCamera();
 		Camera->SetPosition(Eye);
 		if (bLightingBaseline)

@@ -23,10 +23,11 @@ void FRenderLayer::RegisterRenderLayer()
 void FRenderLayer::BuildShaderMacro(std::vector<ShaderType::FShaderMacro>& InMacro)
 {
 	 InMacro.push_back({ "PRECOMPUTED_IBL", "1" });
-	 if (FEngineRenderConfig::GetRenderConfig()->bIndoorLightingScene)
-	 {
-		 InMacro.push_back({ "INDOOR_BOUNCE", "1" });
-	 }
+	 InMacro.push_back({ "ADVANCED_SHADOWS", "1" });
+	 InMacro.push_back({ "EXTENDED_LIGHTING", "1" });
+	 InMacro.push_back({ "INDOOR_BOUNCE", "1" });
+	 InMacro.push_back({ "INDOOR_BAKE_BOUNDS", "1" });
+	 InMacro.push_back({ "LOCAL_REFLECTION_PROBES", "1" });
 
 	 {
 		 ShaderType::FShaderMacro ShaderMacro;

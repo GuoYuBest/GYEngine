@@ -21,6 +21,8 @@ enum EPipelineState
 	OrthogonalShadowSkinned = 24,
 	PerspectiveShadowSkinned = 25,
 	PointLightShadowSkinned = 26,
+	State_NormalSkinned = 27,
+	State_NormalScreenLighting = 28,
 };
 
 enum ERenderingConditions

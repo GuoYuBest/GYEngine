@@ -296,19 +296,28 @@ namespace
 			XMFLOAT3(4.4f, 9.f, 4.4f), CasterColor);
 	}
 
-	void PopulateBaselineIndoor(CWorld& World)
+	void PopulateBaselineIndoor(CWorld& World, bool bAlternate)
 	{
 		// Scene geometry and the offline bounce bake share this layout.
+#define GY_INDOOR_BOUNDS(MinX, MinY, MinZ, MaxX, MaxY, MaxZ)
 #define GY_INDOOR_LIGHT(Pitch, Yaw, Intensity) AddBaselineDaylight(World, Pitch, Yaw, static_cast<float>(Intensity));
 #define GY_INDOOR_FLOOR(Name, X, Y, Z, Width, Depth, R, G, B) \
 		AddBaselineGround(World, XMFLOAT3{float(X), float(Y), float(Z)}, Width, Depth, fvector_4d(R, G, B, 1.0), Name);
 #define GY_INDOOR_BOX(Name, X, Y, Z, DX, DY, DZ, R, G, B) \
 		AddBaselineBox(World, Name, XMFLOAT3{float(X), float(Y), float(Z)}, XMFLOAT3{float(DX), float(DY), float(DZ)}, \
 			fvector_4d(R, G, B, 1.0));
+		if (bAlternate)
+		{
+#include "IndoorAlternateLayout.inl"
+		}
+		else
+		{
 #include "IndoorCornerLayout.inl"
+		}
 #undef GY_INDOOR_BOX
 #undef GY_INDOOR_FLOOR
 #undef GY_INDOOR_LIGHT
+#undef GY_INDOOR_BOUNDS
 	}
 }
 
@@ -330,7 +339,12 @@ void PopulateLightingBaselineScene(CWorld& World, ELightingBaselineScene Scene,
 		case ELightingBaselineScene::Indoor:
 			Eye = XMFLOAT3(8.f, 4.7f, -13.f);
 			Target = XMFLOAT3(-1.2f, 2.4f, 4.3f);
-			PopulateBaselineIndoor(World);
+			PopulateBaselineIndoor(World, false);
+			break;
+		case ELightingBaselineScene::IndoorAlternate:
+			Eye = XMFLOAT3(8.5f, 5.f, -14.3f);
+			Target = XMFLOAT3(-0.8f, 2.4f, 4.8f);
+			PopulateBaselineIndoor(World, true);
 			break;
 	}
 }

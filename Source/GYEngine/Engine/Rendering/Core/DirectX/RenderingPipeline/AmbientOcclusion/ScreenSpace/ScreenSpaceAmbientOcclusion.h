@@ -22,6 +22,11 @@ public:
 	virtual void DrawBilateralBlur(float DeltaTime,UINT InDrawNum = 1);
 	virtual void DrawResources(float DeltaTime);
 	virtual void UpdateCalculations(float DeltaTime, const FViewportInfo& ViewportInfo);
+	ID3D12Resource* GetNormalTexture() const
+	{
+		const auto Target = NormalBuffer.GetRenderTarget();
+		return Target ? Target->GetRenderTarget() : nullptr;
+	}
 
 public:
 	void DrawViewConstantBufferViews(float DeltaTime, const FViewportInfo& ViewportInfo);
