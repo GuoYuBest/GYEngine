@@ -10,6 +10,7 @@ struct FDirectXPipelineState;
 struct FGeometryMap;
 struct FRenderingData;
 struct FViewportInfo;
+class FRenderLayerManage;
 
 DEFINITION_SIMPLE_SINGLE_DELEGATE(FBuildPSODelegate, void, D3D12_GRAPHICS_PIPELINE_STATE_DESC&);
 
@@ -19,6 +20,7 @@ class FRenderLayer
 {
 	friend struct FGeometry;
 	friend struct FGeometryMap;
+	friend class FRenderLayerManage;
 
 public:
 	FBuildPSODelegate BuildPSODelegate;
@@ -63,6 +65,8 @@ public:
 	virtual void BuildShader() {};
 	virtual int GetRenderLayerType()const = 0;
 protected:
+	void RecordDrawCall(UINT TriangleCount);
+
 	UINT RenderPriority;
 
 protected:
@@ -74,4 +78,7 @@ protected:
 
 	FGeometryMap* GeometryMap;
 	FDirectXPipelineState* DirectXPipelineState;
+
+private:
+	FRenderLayerManage* RenderLayerManage = nullptr;
 };

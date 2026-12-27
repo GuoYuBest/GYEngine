@@ -5,6 +5,13 @@
 class GActorObject;
 class CComponent;
 struct FRenderingData;
+
+struct FSceneDrawStatistics
+{
+	UINT64 DrawCalls = 0;
+	UINT64 Triangles = 0;
+};
+
 class FRenderLayerManage :public IDirectXDeviceInterfece
 {
 	friend class FRenderLayer;
@@ -21,6 +28,10 @@ public:
 	virtual void PreDraw(float DeltaTime);
 	virtual void Draw(float DeltaTime);
 	virtual void PostDraw(float DeltaTime);
+
+	void BeginSceneDrawStatistics(bool bEnabled);
+	void EndSceneDrawStatistics();
+	const FSceneDrawStatistics& GetSceneDrawStatistics() const { return SceneDrawStatistics; }
 
 	//需要渲染哪个层
 	virtual void Draw(int InLayer,float DeltaTime);
@@ -51,6 +62,12 @@ public:
 	void Clear(int InLayer);
 protected:
 	static std::vector<std::shared_ptr<FRenderLayer>> RenderLayers;
+
+private:
+	void RecordDrawCall(UINT TriangleCount);
+
+	FSceneDrawStatistics SceneDrawStatistics;
+	bool bRecordSceneDrawStatistics = false;
 };
 
 //注册渲染层级

@@ -157,11 +157,14 @@ void FRenderingPipeline::PreDraw(float DeltaTime)
 	PreDraw(DeltaTime, nullptr, 0);
 }
 
-HRESULT FRenderingPipeline::PreDraw(float DeltaTime, ID3D12QueryHeap* TimestampHeap, UINT StartQuery)
+HRESULT FRenderingPipeline::PreDraw(float DeltaTime, ID3D12QueryHeap* TimestampHeap, UINT StartQuery,
+	bool bRecordFrameDetails)
 {
+	RenderLayer.BeginSceneDrawStatistics(bRecordFrameDetails);
 	const HRESULT Result = DirectXPipelineState.PreDraw(DeltaTime);
 	if (FAILED(Result))
 	{
+		RenderLayer.EndSceneDrawStatistics();
 		return Result;
 	}
 	if (TimestampHeap)
@@ -169,6 +172,14 @@ HRESULT FRenderingPipeline::PreDraw(float DeltaTime, ID3D12QueryHeap* TimestampH
 		// The command list must be reset before recording the first GPU timestamp.
 		GetGraphicsCommandList()->EndQuery(TimestampHeap, D3D12_QUERY_TYPE_TIMESTAMP, StartQuery);
 	}
+	const auto WriteFrameMarker = [&](EFrameGpuMarker Marker)
+	{
+		if (bRecordFrameDetails && TimestampHeap)
+		{
+			GetGraphicsCommandList()->EndQuery(TimestampHeap, D3D12_QUERY_TYPE_TIMESTAMP,
+				StartQuery + static_cast<UINT>(Marker));
+		}
+	};
 	GeometryMap.PreDraw(DeltaTime);
 	RootSignature.PreDraw(DeltaTime);
 
@@ -187,10 +198,12 @@ HRESULT FRenderingPipeline::PreDraw(float DeltaTime, ID3D12QueryHeap* TimestampH
 	ClearMainSwapChainCanvas();
 
 	// guoyu:先更新阴影和动态反射，再由主视口的场景绘制采样这些纹理。
+	WriteFrameMarker(EFrameGpuMarker::ShadowsStart);
 	GeometryMap.DynamicShadowCubeMap.PreDraw(DeltaTime);
 
 	//渲染阴影
 	GeometryMap.DrawShadow(DeltaTime);
+	WriteFrameMarker(EFrameGpuMarker::ReflectionsStart);
 
 	//动态反射
 	if (DynamicCubeMap.HasDynamicReflectionMeshes())
@@ -198,6 +211,7 @@ HRESULT FRenderingPipeline::PreDraw(float DeltaTime, ID3D12QueryHeap* TimestampH
 		DynamicCubeMap.PreDraw(DeltaTime);
 	}
 
+	WriteFrameMarker(EFrameGpuMarker::MainSceneStart);
 	RenderLayer.PreDraw(DeltaTime);
 	return S_OK;
 }
@@ -238,6 +252,7 @@ void FRenderingPipeline::PostDraw(float DeltaTime)
 	GeometryMap.PostDraw(DeltaTime);
 	RenderLayer.PostDraw(DeltaTime);
 	DirectXPipelineState.PostDraw(DeltaTime);
+	RenderLayer.EndSceneDrawStatistics();
 }
 
 void FRenderingPipeline::DrawEditor(float DeltaTime, D3D12_CPU_DESCRIPTOR_HANDLE EditorTarget)

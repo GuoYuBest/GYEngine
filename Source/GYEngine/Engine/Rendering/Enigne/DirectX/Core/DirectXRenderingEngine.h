@@ -2,6 +2,7 @@
 #include "../../Core/RenderingEngine.h"
 #include "../../../../Core/Viewport/ViewportInfo.h"
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 
@@ -16,8 +17,21 @@ public:
 	struct FFramePerformance
 	{
 		double FramesPerSecond = 0.0;
+		double P95FrameMilliseconds = 0.0;
 		double CpuRenderMilliseconds = 0.0;
 		double GpuSceneMilliseconds = 0.0;
+		double GpuPreparationMilliseconds = 0.0;
+		double GpuShadowsMilliseconds = 0.0;
+		double GpuReflectionsMilliseconds = 0.0;
+		double GpuMainSceneMilliseconds = 0.0;
+		double GpuToneMapMilliseconds = 0.0;
+		double GpuEditorMilliseconds = 0.0;
+		UINT64 SceneDrawCalls = 0;
+		UINT64 SceneTriangles = 0;
+		UINT64 LocalVideoMemoryUsageBytes = 0;
+		UINT64 LocalVideoMemoryBudgetBytes = 0;
+		bool bGpuTimingAvailable = false;
+		bool bVideoMemoryAvailable = false;
 	};
 
 	CDirectXRenderingEngine();
@@ -71,16 +85,27 @@ protected:
 
 private:
 	void InitializeFrameTiming();
+	void SuspendFramePerformance();
 	void UpdateFramePerformance(double CpuRenderMilliseconds);
+	void UpdateFrameRate(std::chrono::steady_clock::time_point Now);
+	void UpdateGpuTiming();
+	void UpdateVideoMemory(std::chrono::steady_clock::time_point Now);
 	bool InitializeLightingBaseline();
 	void RecordLightingBaselineReadback();
 	bool WriteLightingBaselineResults();
 
 	FFramePerformance FramePerformance;
+	static constexpr size_t FrameDurationSampleCapacity = 120;
+	std::array<double, FrameDurationSampleCapacity> FrameDurationsMilliseconds{};
 	std::chrono::steady_clock::time_point FrameRateWindowStart{};
+	std::chrono::steady_clock::time_point LastPresentedFrameTime{};
+	std::chrono::steady_clock::time_point NextVideoMemorySampleTime{};
+	size_t FrameDurationSampleIndex = 0;
+	size_t FrameDurationSampleCount = 0;
 	UINT PresentedFrames = 0;
 	ComPtr<ID3D12QueryHeap> FrameTimestampQueries;
 	ComPtr<ID3D12Resource> FrameTimestampReadback;
+	ComPtr<IDXGIAdapter3> VideoMemoryAdapter;
 	UINT64 FrameTimestampFrequency = 0;
 
 	std::filesystem::path LightingBaselineOutputDirectory;

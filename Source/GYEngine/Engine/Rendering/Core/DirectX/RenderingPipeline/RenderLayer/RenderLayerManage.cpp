@@ -53,7 +53,28 @@ void FRenderLayerManage::Initialize(FGeometryMap* InGeometryMap, FDirectXPipelin
 {
 	for (auto &Tmp : RenderLayers)
 	{
+		Tmp->RenderLayerManage = this;
 		Tmp->Initialize(InGeometryMap, InDirectXPipelineState);
+	}
+}
+
+void FRenderLayerManage::BeginSceneDrawStatistics(bool bEnabled)
+{
+	SceneDrawStatistics = {};
+	bRecordSceneDrawStatistics = bEnabled;
+}
+
+void FRenderLayerManage::EndSceneDrawStatistics()
+{
+	bRecordSceneDrawStatistics = false;
+}
+
+void FRenderLayerManage::RecordDrawCall(UINT TriangleCount)
+{
+	if (bRecordSceneDrawStatistics)
+	{
+		++SceneDrawStatistics.DrawCalls;
+		SceneDrawStatistics.Triangles += TriangleCount;
 	}
 }
 

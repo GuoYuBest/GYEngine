@@ -11,6 +11,19 @@
 #include "AmbientOcclusion/ScreenSpace/ScreenSpaceAmbientOcclusion.h"
 
 class CMeshComponent;
+
+enum class EFrameGpuMarker : UINT
+{
+	SceneStart,
+	ShadowsStart,
+	ReflectionsStart,
+	MainSceneStart,
+	ToneMapStart,
+	SceneEnd,
+	EditorEnd,
+	Count
+};
+
 //提供渲染内容的接口
 class FRenderingPipeline :public IDirectXDeviceInterfece
 {
@@ -28,7 +41,8 @@ public:
 	void BuildPipeline();
 
 	virtual void PreDraw(float DeltaTime);
-	HRESULT PreDraw(float DeltaTime, ID3D12QueryHeap* TimestampHeap, UINT StartQuery);
+	HRESULT PreDraw(float DeltaTime, ID3D12QueryHeap* TimestampHeap, UINT StartQuery,
+		bool bRecordFrameDetails = false);
 	virtual void Draw(float DeltaTime);
 	void DrawScene(float DeltaTime);
 	virtual void PostDraw(float DeltaTime);
@@ -36,6 +50,7 @@ public:
 
 public:
 	FRenderLayerManage* GetRenderLayer() const { return const_cast<FRenderLayerManage*>(&RenderLayer); }
+	const FSceneDrawStatistics& GetSceneDrawStatistics() const { return RenderLayer.GetSceneDrawStatistics(); }
 protected:
 
 	//渲染层级

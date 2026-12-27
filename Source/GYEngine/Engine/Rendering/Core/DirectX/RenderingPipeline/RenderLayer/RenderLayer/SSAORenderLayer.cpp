@@ -44,5 +44,7 @@ void FSSAORenderLayer::Draw(float DeltaTime)
 	GetGraphicsCommandList()->IASetIndexBuffer(nullptr);
 	GetGraphicsCommandList()->IASetVertexBuffers(0, 0, nullptr);
 	GetGraphicsCommandList()->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-	GetGraphicsCommandList()->DrawInstanced(6, 1, 0, 0);
+	constexpr UINT VertexCount = 6;
+	GetGraphicsCommandList()->DrawInstanced(VertexCount, 1, 0, 0);
+	RecordDrawCall(VertexCount / 3);
 }

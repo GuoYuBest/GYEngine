@@ -33,9 +33,10 @@ namespace
 	constexpr UINT LightingBaselineQueryCount = LightingBaselineSampleFrames * 2;
 	constexpr UINT64 LightingBaselineTimestampBytes = LightingBaselineQueryCount * sizeof(UINT64);
 	constexpr float LightingBaselineExposureEV = 0.f;
-	constexpr UINT FrameTimestampCount = 2;
+	constexpr UINT FrameTimestampCount = static_cast<UINT>(EFrameGpuMarker::Count);
 	constexpr UINT64 FrameTimestampBytes = FrameTimestampCount * sizeof(UINT64);
 	constexpr double FrameRateWindowSeconds = 0.25;
+	constexpr auto VideoMemorySampleInterval = std::chrono::seconds(1);
 
 	class FScopedComInitialization
 	{
@@ -152,6 +153,8 @@ int CDirectXRenderingEngine::Initialize(FWinMainCommandParameters InParameters)
 	if (LightingBaselineOutputDirectory.empty())
 	{
 		InitializeFrameTiming();
+		// 查询设备所在适配器的 DXGI 本地内存段，包含当前进程的用量与预算。
+		DXGIFactory->EnumAdapterByLuid(D3dDevice->GetAdapterLuid(), IID_PPV_ARGS(&VideoMemoryAdapter));
 	}
 	MeshManage->Initialize();
 
@@ -210,7 +213,8 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 	auto* Pipeline = MeshManage->GetRenderingPipeline();
 	auto* TimestampHeap = bLightingBaseline
 		? (bRecordTime ? LightingBaselineQueries.Get() : nullptr) : FrameTimestampQueries.Get();
-	if (!CheckRenderResult(Pipeline->PreDraw(DeltaTime, TimestampHeap, Query), "GraphicsCommandList::Reset (frame)"))
+	if (!CheckRenderResult(Pipeline->PreDraw(DeltaTime, TimestampHeap, Query, !bLightingBaseline),
+		"GraphicsCommandList::Reset (frame)"))
 	{
 		return;
 	}
@@ -241,15 +245,23 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 	}
 	else
 	{
+		const auto RecordMarker = [&](EFrameGpuMarker Marker)
+		{
+			if (TimestampHeap)
+			{
+				GraphicsCommandList->EndQuery(TimestampHeap, D3D12_QUERY_TYPE_TIMESTAMP, static_cast<UINT>(Marker));
+			}
+		};
+		RecordMarker(EFrameGpuMarker::ToneMapStart);
 		ComposeSceneColor();
+		RecordMarker(EFrameGpuMarker::SceneEnd);
+		Pipeline->DrawEditor(DeltaTime, GetCurrentSwapBufferView());
+		RecordMarker(EFrameGpuMarker::EditorEnd);
 		if (TimestampHeap)
 		{
-			// 场景 GPU 计时覆盖预绘制到色调映射，编辑器 UI 在计时区间之外。
-			GraphicsCommandList->EndQuery(TimestampHeap, D3D12_QUERY_TYPE_TIMESTAMP, 1);
 			GraphicsCommandList->ResolveQueryData(TimestampHeap, D3D12_QUERY_TYPE_TIMESTAMP,
 				0, FrameTimestampCount, FrameTimestampReadback.Get(), 0);
 		}
-		Pipeline->DrawEditor(DeltaTime, GetCurrentSwapBufferView());
 	}
 	EndSetMainViewportRenderTarget();
 
@@ -279,8 +291,20 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 		std::chrono::steady_clock::now() - CpuStart).count();
 	const HRESULT PresentResult = SwapChain->Present(0, 0);
 	// 当前复用同一个命令分配器，读取时间戳可使用原有的帧末 Fence。
-	if (CheckRenderResult(PresentResult, "SwapChain::Present") && WaitForGPUCommands() && PresentResult == S_OK)
+	if (!CheckRenderResult(PresentResult, "SwapChain::Present") || !WaitForGPUCommands())
 	{
+		return;
+	}
+	if (PresentResult == DXGI_STATUS_OCCLUDED)
+	{
+		SuspendFramePerformance();
+	}
+	else if (PresentResult == S_OK)
+	{
+		const auto& DrawStatistics = Pipeline->GetSceneDrawStatistics();
+		// 加上色调映射使用的单次全屏三角形绘制，编辑器 UI 不计入场景提交量。
+		FramePerformance.SceneDrawCalls = DrawStatistics.DrawCalls + 1;
+		FramePerformance.SceneTriangles = DrawStatistics.Triangles + 1;
 		UpdateFramePerformance(CpuRenderMilliseconds);
 	}
 }
@@ -330,26 +354,61 @@ void CDirectXRenderingEngine::InitializeFrameTiming()
 	}
 }
 
+void CDirectXRenderingEngine::SuspendFramePerformance()
+{
+	LastPresentedFrameTime = {};
+	FramePerformance.FramesPerSecond = 0.0;
+	FramePerformance.P95FrameMilliseconds = 0.0;
+}
+
 void CDirectXRenderingEngine::UpdateFramePerformance(double CpuRenderMilliseconds)
 {
 	FramePerformance.CpuRenderMilliseconds = CpuRenderMilliseconds;
 	const auto Now = std::chrono::steady_clock::now();
-	if (FrameRateWindowStart == std::chrono::steady_clock::time_point{})
-	{
-		FrameRateWindowStart = Now;
-	}
-	else
-	{
-		++PresentedFrames;
-		const double WindowSeconds = std::chrono::duration<double>(Now - FrameRateWindowStart).count();
-		if (WindowSeconds >= FrameRateWindowSeconds)
-		{
-			FramePerformance.FramesPerSecond = PresentedFrames / WindowSeconds;
-			FrameRateWindowStart = Now;
-			PresentedFrames = 0;
-		}
-	}
+	UpdateFrameRate(Now);
+	UpdateGpuTiming();
+	UpdateVideoMemory(Now);
+}
 
+void CDirectXRenderingEngine::UpdateFrameRate(std::chrono::steady_clock::time_point Now)
+{
+	if (LastPresentedFrameTime == std::chrono::steady_clock::time_point{})
+	{
+		// 首帧及窗口从最小化或遮挡恢复后的首帧只是统计起点。
+		LastPresentedFrameTime = Now;
+		FrameRateWindowStart = Now;
+		PresentedFrames = 0;
+		FrameDurationSampleCount = 0;
+		FrameDurationSampleIndex = 0;
+		FramePerformance.FramesPerSecond = 0.0;
+		FramePerformance.P95FrameMilliseconds = 0.0;
+		return;
+	}
+	const auto FrameDuration = Now - LastPresentedFrameTime;
+	LastPresentedFrameTime = Now;
+	FrameDurationsMilliseconds[FrameDurationSampleIndex] = std::chrono::duration<double, std::milli>(FrameDuration).count();
+	FrameDurationSampleIndex = (FrameDurationSampleIndex + 1) % FrameDurationsMilliseconds.size();
+	FrameDurationSampleCount = (std::min)(FrameDurationSampleCount + 1, FrameDurationsMilliseconds.size());
+
+	++PresentedFrames;
+	const double WindowSeconds = std::chrono::duration<double>(Now - FrameRateWindowStart).count();
+	if (WindowSeconds >= FrameRateWindowSeconds)
+	{
+		FramePerformance.FramesPerSecond = PresentedFrames / WindowSeconds;
+		FrameRateWindowStart = Now;
+		PresentedFrames = 0;
+
+		// P95 使用最近样本的最近秩，有效样本不足 120 个时仍可计算。
+		auto Samples = FrameDurationsMilliseconds;
+		const size_t P95Index = (95 * FrameDurationSampleCount + 99) / 100 - 1;
+		std::nth_element(Samples.begin(), Samples.begin() + P95Index, Samples.begin() + FrameDurationSampleCount);
+		FramePerformance.P95FrameMilliseconds = Samples[P95Index];
+	}
+}
+
+void CDirectXRenderingEngine::UpdateGpuTiming()
+{
+	FramePerformance.bGpuTimingAvailable = false;
 	if (!FrameTimestampReadback)
 	{
 		return;
@@ -359,19 +418,48 @@ void CDirectXRenderingEngine::UpdateFramePerformance(double CpuRenderMillisecond
 	const HRESULT Result = FrameTimestampReadback->Map(0, &ReadRange, &TimestampBytes);
 	if (FAILED(Result))
 	{
-		FramePerformance.GpuSceneMilliseconds = 0.0;
 		FrameTimestampQueries.Reset();
 		FrameTimestampReadback.Reset();
 		Engine_Log_Warning("Editor GPU scene timing readback failed (HRESULT 0x%08X).", static_cast<UINT>(Result));
 		return;
 	}
-	const auto* Timestamps = static_cast<const UINT64*>(TimestampBytes);
-	const UINT64 Start = Timestamps[0];
-	const UINT64 Finish = Timestamps[1];
+	std::array<UINT64, FrameTimestampCount> Timestamps;
+	std::copy_n(static_cast<const UINT64*>(TimestampBytes), Timestamps.size(), Timestamps.begin());
 	const D3D12_RANGE NoCpuWrites{ 0, 0 };
 	FrameTimestampReadback->Unmap(0, &NoCpuWrites);
-	FramePerformance.GpuSceneMilliseconds = Finish > Start
-		? static_cast<double>(Finish - Start) * 1000.0 / static_cast<double>(FrameTimestampFrequency) : 0.0;
+	if (!std::is_sorted(Timestamps.begin(), Timestamps.end()) || Timestamps.front() == Timestamps.back())
+	{
+		return;
+	}
+
+	const auto ElapsedMilliseconds = [&](EFrameGpuMarker Start, EFrameGpuMarker End)
+	{
+		return static_cast<double>(Timestamps[static_cast<UINT>(End)] - Timestamps[static_cast<UINT>(Start)]) *
+			1000.0 / static_cast<double>(FrameTimestampFrequency);
+	};
+	FramePerformance.GpuPreparationMilliseconds = ElapsedMilliseconds(EFrameGpuMarker::SceneStart, EFrameGpuMarker::ShadowsStart);
+	FramePerformance.GpuShadowsMilliseconds = ElapsedMilliseconds(EFrameGpuMarker::ShadowsStart, EFrameGpuMarker::ReflectionsStart);
+	FramePerformance.GpuReflectionsMilliseconds = ElapsedMilliseconds(EFrameGpuMarker::ReflectionsStart, EFrameGpuMarker::MainSceneStart);
+	FramePerformance.GpuMainSceneMilliseconds = ElapsedMilliseconds(EFrameGpuMarker::MainSceneStart, EFrameGpuMarker::ToneMapStart);
+	FramePerformance.GpuToneMapMilliseconds = ElapsedMilliseconds(EFrameGpuMarker::ToneMapStart, EFrameGpuMarker::SceneEnd);
+	FramePerformance.GpuEditorMilliseconds = ElapsedMilliseconds(EFrameGpuMarker::SceneEnd, EFrameGpuMarker::EditorEnd);
+	FramePerformance.GpuSceneMilliseconds = ElapsedMilliseconds(EFrameGpuMarker::SceneStart, EFrameGpuMarker::SceneEnd);
+	FramePerformance.bGpuTimingAvailable = true;
+}
+
+void CDirectXRenderingEngine::UpdateVideoMemory(std::chrono::steady_clock::time_point Now)
+{
+	if (!VideoMemoryAdapter || Now < NextVideoMemorySampleTime)
+	{
+		return;
+	}
+	NextVideoMemorySampleTime = Now + VideoMemorySampleInterval;
+
+	DXGI_QUERY_VIDEO_MEMORY_INFO MemoryInfo{};
+	const HRESULT Result = VideoMemoryAdapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &MemoryInfo);
+	FramePerformance.bVideoMemoryAvailable = SUCCEEDED(Result) && MemoryInfo.Budget != 0;
+	FramePerformance.LocalVideoMemoryUsageBytes = MemoryInfo.CurrentUsage;
+	FramePerformance.LocalVideoMemoryBudgetBytes = MemoryInfo.Budget;
 }
 
 bool CDirectXRenderingEngine::InitializeLightingBaseline()

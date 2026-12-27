@@ -10,6 +10,7 @@ struct FEditorWindowVisibility
 	bool bDetails = true;
 	bool bBrowse = true;
 	bool bLog = true;
+	bool bPerformanceDetails = false;
 };
 
 class CEditorEngine :public CEngine,public FEditorBase

@@ -283,6 +283,7 @@ void CWindowsEngine::Tick(float DeltaTime)
 	if (IsIconic(MainWindowHandle))
 	{
 		// Keep pumping window messages while drawing is suspended.
+		RenderingEngine->SuspendFramePerformance();
 		Sleep(16);
 		return;
 	}

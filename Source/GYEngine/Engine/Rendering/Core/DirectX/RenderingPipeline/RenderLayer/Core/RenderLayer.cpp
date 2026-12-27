@@ -67,6 +67,14 @@ void FRenderLayer::Draw(float DeltaTime)
 	DrawMesh(DeltaTime);
 }
 
+void FRenderLayer::RecordDrawCall(UINT TriangleCount)
+{
+	if (RenderLayerManage)
+	{
+		RenderLayerManage->RecordDrawCall(TriangleCount);
+	}
+}
+
 void FRenderLayer::PostDraw(float DeltaTime)
 {
 	//删除RenderData弱指针的过程
@@ -160,6 +168,7 @@ void FRenderLayer::DrawObject(float DeltaTime,std::weak_ptr<FRenderingData>& InW
 				GetGraphicsCommandList()->SetGraphicsRootConstantBufferView(Signature_Object, VAddress);
 
 				//真正的绘制
+				RecordDrawCall(DisplayStatus == TriangleDisplay ? Tmp.IndexSize / 3 : 0);
 				GetGraphicsCommandList()->DrawIndexedInstanced(
 					Tmp.IndexSize,//顶点数量
 					1,//绘制实例数量

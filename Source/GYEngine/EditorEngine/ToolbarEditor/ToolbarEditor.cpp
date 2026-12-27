@@ -43,6 +43,7 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			ImGui::MenuItem("DetailsEditor", nullptr, &WindowVisibility.bDetails);
 			ImGui::MenuItem("Browse Editor", nullptr, &WindowVisibility.bBrowse);
 			ImGui::MenuItem("Log", nullptr, &WindowVisibility.bLog);
+			ImGui::MenuItem("Performance Details", nullptr, &WindowVisibility.bPerformanceDetails);
 			if (ImGui::MenuItem("Material Editor"))
 			{
 				MaterialEditor::ShowEditor();
