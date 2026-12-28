@@ -88,6 +88,16 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageGam
 
 游戏包按关卡收集网格、材质、贴图与烘焙光照等资源，着色器根据 [运行时入口](Tools/GameShaderRoots.txt) 收集包含文件。已保存的引用资源可以直接随包发布，自定义光照烘焙文件会保留原有的项目相对路径。对于代码或脚本在运行中动态加载的资源，使用 `-AssetManifest` 传入 UTF-8 文本，每行填写一个 `Content/` 相对路径，允许空行和 `#` 注释。清单列出的额外 `.gylevel` 也会递归收集关卡依赖，启动关卡仍由 `-Level` 指定。
 
+## 用 TypeScript 编写游戏逻辑
+
+新项目包含 `tsconfig.json` 和 `Scripts/`。已有项目可用 **Project → Enable TypeScript…** 添加配置，也可用 **Project → Compile TypeScript** 单独检查和编译脚本。开发机需要 Node.js 和 npm，编译器使用固定版本的 TypeScript 5.9.3。
+
+- `Scripts/main.ts` 用 `GYEngine.registerGame` 注册 `beginPlay()` 和 `tick(deltaSeconds)`，两个回调可按需定义。
+- `Scripts/engine.d.ts` 提供编辑器类型提示。使用 `GYEngine.setActorRotation(name, pitch, yaw, roll)` 按关卡对象名设置角度，单位是度。
+- **Play** 和 **Package Game…** 会先运行类型检查和编译，各自使用本次生成的脚本。手动编译结果写入 `Saved/ScriptBuild/Game.js`，独立游戏包带上 `Scripts/Game.js`。Windows 游戏使用系统的 JavaScript 运行时，玩家无需安装 Node.js 或 TypeScript。
+
+项目的第一版脚本按 ES5 目标编译成单一脚本。逻辑可以拆成多个 `.ts` 文件，通过同一份 `tsconfig.json` 编译。编译失败时编辑器显示 TypeScript 文件和行号，Play 与打包会保留在失败前的状态。
+
 ## 打包 Windows 编辑器
 
 在安装了 C++ 桌面开发工作负载、Windows SDK 和 Git LFS 的 Windows 开发机上，使用 MSBuild 17.8 或更新版本执行以下命令。

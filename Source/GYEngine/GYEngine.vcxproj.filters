@@ -810,6 +810,9 @@
         <ClCompile Include="Engine\Core\World.cpp">
             <Filter>Engine\Core</Filter>
         </ClCompile>
+        <ClCompile Include="Engine\Core\ProjectScript.cpp">
+            <Filter>Engine\Core</Filter>
+        </ClCompile>
         <ClCompile Include="Engine\EngineFactory.cpp">
             <Filter>Engine</Filter>
         </ClCompile>
@@ -1555,6 +1558,9 @@
             <Filter>Engine\Core</Filter>
         </ClInclude>
         <ClInclude Include="Engine\Core\World.h">
+            <Filter>Engine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\ProjectScript.h">
             <Filter>Engine\Core</Filter>
         </ClInclude>
         <ClInclude Include="Engine\EngineFactory.h">

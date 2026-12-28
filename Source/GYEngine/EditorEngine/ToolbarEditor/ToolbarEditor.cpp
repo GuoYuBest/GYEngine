@@ -454,6 +454,23 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			if (Project)
 			{
 				ImGui::Separator();
+				if (FGameProject::HasTypeScript())
+				{
+					if (ImGui::MenuItem("Compile TypeScript"))
+					{
+						std::filesystem::path Script;
+						if (FGameProject::CompileTypeScript(Script, LevelMessage) && !Script.empty())
+						{
+							LevelMessage = "TypeScript compiled to Saved/ScriptBuild/Game.js.";
+						}
+					}
+				}
+				else if (ImGui::MenuItem("Enable TypeScript...") &&
+					FGameProject::EnableTypeScript(Project->FilePath, LevelMessage))
+				{
+					LevelMessage = "TypeScript is ready in Scripts/main.ts.";
+				}
+				ImGui::Separator();
 				ImGui::TextDisabled("Startup Level: %s", Project->StartupLevel.filename().u8string().c_str());
 				if (ImGui::MenuItem("Set Current Level as Startup", nullptr, false, World && !World->GetLevelPath().empty()))
 				{

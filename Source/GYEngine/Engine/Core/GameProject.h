@@ -15,6 +15,9 @@ struct FGameProject
 	static const FGameProject* GetActive();
 	static bool SetStartupLevel(const std::filesystem::path& Level, std::string& Error);
 	static bool IsProjectLevel(const std::filesystem::path& Level, bool bExisting);
+	static bool EnableTypeScript(const std::filesystem::path& ProjectFile, std::string& Error);
+	static bool HasTypeScript();
+	static bool CompileTypeScript(std::filesystem::path& CompiledScript, std::string& Error, bool bPlaySnapshot = false);
 
 	std::filesystem::path FilePath;
 	std::filesystem::path StartupLevel;

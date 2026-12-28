@@ -96,6 +96,16 @@ function Invoke-ProjectCooker([string]$Description, [scriptblock]$Arguments) {
 if ($bGamePackage -and $ResultFile -and (Test-Path -LiteralPath $ResultFile)) {
     throw 'The packaging result file already exists.'
 }
+$GameScriptBytes = $null
+if ($ProjectFile -and (Test-Path -LiteralPath (Join-Path $AssetProjectRoot 'tsconfig.json'))) {
+    $ScriptSnapshot = Join-Path ([IO.Path]::GetTempPath()) ('GYGameScript-' + [Guid]::NewGuid().ToString('N') + '.js')
+    try {
+        $null = & (Join-Path $PSScriptRoot 'BuildGameScripts.ps1') -Project $ProjectFile.FullName -OutputFile $ScriptSnapshot
+        $GameScriptBytes = [IO.File]::ReadAllBytes($ScriptSnapshot)
+    } finally {
+        if (Test-Path -LiteralPath $ScriptSnapshot -PathType Leaf) { Remove-Item -LiteralPath $ScriptSnapshot }
+    }
+}
 $GameAssetPath = if ($GameLevel) { Get-LevelAssetPath $GameLevel } else { $null }
 $VsWhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 if (-not (Test-Path -LiteralPath $VsWhere -PathType Leaf)) {
@@ -215,6 +225,14 @@ try {
             $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Archive, (Join-Path $SourceRoot $Name), $Name)
         }
         if ($GameAssetPath) {
+            if ($null -ne $GameScriptBytes) {
+                $ScriptEntry = $Archive.CreateEntry('Scripts/Game.js').Open()
+                try {
+                    $ScriptEntry.Write($GameScriptBytes, 0, $GameScriptBytes.Length)
+                } finally {
+                    $ScriptEntry.Dispose()
+                }
+            }
             $Startup = $Archive.CreateEntry('GameStartup.txt').Open()
             try {
                 $StartupBytes = [Text.Encoding]::UTF8.GetBytes($GameAssetPath + "`n")
@@ -223,8 +241,11 @@ try {
                 $Startup.Dispose()
             }
         } else {
-            $BakeTool = 'Tools/BakeIndoorCorner.py'
-            $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Archive, (Join-Path $Repository $BakeTool), $BakeTool)
+            $EditorTools = @('Tools/BakeIndoorCorner.py', 'Tools/BuildGameScripts.ps1', 'Tools/TypeScript/tsconfig.json',
+                'Tools/TypeScript/engine.d.ts', 'Tools/TypeScript/main.ts')
+            foreach ($Tool in $EditorTools) {
+                $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Archive, (Join-Path $Repository $Tool), $Tool)
+            }
             $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Archive, (Join-Path $PSScriptRoot 'PackageNotices.txt'), 'EditorNotices.txt')
         }
         $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Archive, (Join-Path $PSScriptRoot 'PackageRuntimeNotices.txt'), 'ThirdPartyNotices.txt')

@@ -523,6 +523,14 @@ int CWindowsEngine::PostInitialize()
 		}
 #if !EDITOR_ENGINE
 		World->StartGameplay();
+		const auto Script = std::filesystem::path(FEnginePathHelper::GetEngineShadersPath()).parent_path() / L"Scripts/Game.js";
+		std::error_code ScriptError;
+		const bool bHasScript = std::filesystem::exists(Script, ScriptError);
+		if (ScriptError || (bHasScript && !World->StartProjectScript(Script, Error)))
+		{
+			Engine_Log_Error("Could not start game scripts: %s", ScriptError ? ScriptError.message().c_str() : Error.c_str());
+			return 1;
+		}
 #endif
 		if (bLightingBaseline)
 		{
@@ -899,6 +907,22 @@ bool CWindowsEngine::BeginPlay(std::string& Error)
 	try
 	{
 		EngineDebug::FScopedRenderErrorRecovery RecoverRenderErrors;
+		struct FPlayScriptFile
+		{
+			std::filesystem::path Path;
+			~FPlayScriptFile()
+			{
+				if (!Path.empty())
+				{
+					std::error_code Ignored;
+					std::filesystem::remove(Path, Ignored);
+				}
+			}
+		} CompiledScript;
+		if (!FGameProject::CompileTypeScript(CompiledScript.Path, Error, true))
+		{
+			return false;
+		}
 		CLevel Snapshot;
 		if (!PreviousWorld->CapturePlayLevel(Snapshot, Error))
 		{
@@ -924,6 +948,11 @@ bool CWindowsEngine::BeginPlay(std::string& Error)
 			return false;
 		}
 		World->StartGameplay();
+		if (!CompiledScript.Path.empty() && !World->StartProjectScript(CompiledScript.Path, Error))
+		{
+			RestoreEditor();
+			return false;
+		}
 		World->GetCamera()->OnResize(Config.ClientWidth, Config.ClientHeight);
 		if (!RenderingEngine->CommitSceneReplacementForPlay())
 		{
@@ -1261,6 +1290,9 @@ void CWindowsEngine::Tick(float DeltaTime)
 	if (bLightingBaseline)
 	{
 		constexpr float FixedDelta = 1.f / 60.f;
+#if !EDITOR_ENGINE
+		World->TickProjectScript(FixedDelta);
+#endif
 		RenderingEngine->UpdateCalculations(FixedDelta, LightingBaselineViewport);
 		RenderingEngine->Tick(FixedDelta);
 #if EDITOR_ENGINE
@@ -1316,6 +1348,10 @@ void CWindowsEngine::Tick(float DeltaTime)
 
 void CWindowsEngine::TickSceneObjects(float DeltaTime)
 {
+	if (World)
+	{
+		World->TickProjectScript(DeltaTime);
+	}
 	for (auto* Object : GObjects)
 	{
 		if (!Object->IsTick())

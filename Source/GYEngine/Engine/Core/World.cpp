@@ -64,6 +64,7 @@ CWorld::CWorld()
 
 CWorld::~CWorld()
 {
+	ProjectScript.reset();
 	const auto Objects = CollectLevelObjects();
 	for (auto It = Objects.rbegin(); It != Objects.rend(); ++It)
 	{
@@ -158,6 +159,52 @@ void CWorld::MoveStartupPawn(float ForwardInput, float RightInput, float DeltaTi
 	{
 		StartupPawn->Move(ForwardInput, RightInput, DeltaTime);
 	}
+}
+
+bool CWorld::StartProjectScript(const std::filesystem::path& ScriptPath, std::string& Error)
+{
+	if (ProjectScript)
+	{
+		Error = "A game script is already running in this world.";
+		return false;
+	}
+	try
+	{
+		auto Script = std::make_unique<FProjectScript>();
+		if (!Script->Start(*this, ScriptPath, Error))
+		{
+			return false;
+		}
+		ProjectScript = std::move(Script);
+		return true;
+	}
+	catch (const std::exception& Exception)
+	{
+		Error = "Could not start the game script: " + std::string(Exception.what());
+		return false;
+	}
+}
+
+void CWorld::TickProjectScript(float DeltaSeconds)
+{
+	if (!ProjectScript || !(DeltaSeconds > 0.f))
+	{
+		return;
+	}
+	std::string Error;
+	try
+	{
+		if (ProjectScript->Tick(DeltaSeconds, Error))
+		{
+			return;
+		}
+	}
+	catch (const std::exception& Exception)
+	{
+		Error = Exception.what();
+	}
+	ProjectScript.reset();
+	Engine_Log_Error("Game script stopped: %s", Error.c_str());
 }
 
 #if EDITOR_ENGINE

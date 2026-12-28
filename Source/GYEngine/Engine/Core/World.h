@@ -4,6 +4,8 @@
 #include "CodeReflection/CodeReflectionMacroTag.h"
 #include "../EngineType.h"
 #include "Level.h"
+#include "ProjectScript.h"
+#include <memory>
 #include "World.CodeReflection.h"
 
 struct FInputKey;
@@ -32,6 +34,8 @@ public:
 	bool SetStartupActor(GActorObject* Actor, bool bEnabled);
 	void StartGameplay();
 	void MoveStartupPawn(float ForwardInput, float RightInput, float DeltaTime);
+	bool StartProjectScript(const std::filesystem::path& ScriptPath, std::string& Error);
+	void TickProjectScript(float DeltaSeconds);
 #if EDITOR_ENGINE
 	bool LoadProjectStarter(std::string& Error);
 	bool CapturePlayLevel(CLevel& Snapshot, std::string& Error) const;
@@ -80,6 +84,7 @@ private:
 #endif
 	CLevel ActiveLevel;
 	GPawn* StartupPawn = nullptr;
+	std::unique_ptr<FProjectScript> ProjectScript;
 	std::filesystem::path LevelPath;
 	std::string SavedSceneState;
 };

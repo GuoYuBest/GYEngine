@@ -5,6 +5,7 @@
 #include "../EngineMinimal.h"
 #include <ShObjIdl.h>
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <iomanip>
 #include <optional>
@@ -20,6 +21,64 @@ namespace
 	constexpr auto ShortcutName = L"Open in GYEngine.lnk";
 	constexpr auto ProjectVersion = 1;
 	constexpr auto MaximumProjectFileBytes = 65536;
+	constexpr const wchar_t* TypeScriptTemplates[][2] = {
+		{L"tsconfig.json", L"tsconfig.json"},
+		{L"engine.d.ts", L"Scripts/engine.d.ts"},
+		{L"main.ts", L"Scripts/main.ts"}
+	};
+
+	bool CreateTypeScriptFiles(const fs::path& Root, std::string& Error)
+	{
+		const auto Templates = fs::path(FEnginePathHelper::GetEngineShadersPath()).parent_path() / L"Tools/TypeScript";
+		const auto Scripts = Root / L"Scripts";
+		const DWORD Attributes = GetFileAttributesW(Scripts.c_str());
+		if (Attributes != INVALID_FILE_ATTRIBUTES &&
+			(!(Attributes & FILE_ATTRIBUTE_DIRECTORY) || (Attributes & FILE_ATTRIBUTE_REPARSE_POINT)))
+		{
+			Error = "Scripts must be a project directory.";
+			return false;
+		}
+		std::error_code FileError;
+		for (const auto& Entry : TypeScriptTemplates)
+		{
+			if (!fs::is_regular_file(Templates / Entry[0], FileError) || FileError)
+			{
+				Error = "The GYEngine TypeScript templates are missing from Tools/TypeScript.";
+				return false;
+			}
+			if (fs::exists(Root / Entry[1], FileError) || FileError)
+			{
+				Error = "The project already contains " + fs::path(Entry[1]).generic_u8string() + ".";
+				return false;
+			}
+		}
+		const bool bCreatedDirectory = fs::create_directory(Scripts, FileError);
+		if (FileError)
+		{
+			Error = "Could not create the project's Scripts folder.";
+			return false;
+		}
+		size_t Copied = 0;
+		for (const auto& Entry : TypeScriptTemplates)
+		{
+			if (!fs::copy_file(Templates / Entry[0], Root / Entry[1], FileError))
+			{
+				std::error_code Ignored;
+				for (size_t Index = 0; Index < Copied; ++Index)
+				{
+					fs::remove(Root / TypeScriptTemplates[Index][1], Ignored);
+				}
+				if (bCreatedDirectory)
+				{
+					fs::remove(Scripts, Ignored);
+				}
+				Error = "Could not create the TypeScript project files.";
+				return false;
+			}
+			++Copied;
+		}
+		return true;
+	}
 
 	bool HasProjectExtension(const fs::path& Path)
 	{
@@ -160,11 +219,14 @@ bool FGameProject::Create(const fs::path& ProjectFile, std::string& Error)
 		}
 		else if (CLevel::MakeProjectStarter().Save(Project.StartupLevel, Error, false) && WriteProject(Project, false, Error))
 		{
-			if (WriteShortcut(Project, Shortcut))
+			if (!WriteShortcut(Project, Shortcut))
+			{
+				Error = "Could not create the project shortcut to GYEngine.";
+			}
+			else if (CreateTypeScriptFiles(Root, Error))
 			{
 				return true;
 			}
-			Error = "Could not create the project shortcut to GYEngine.";
 		}
 	}
 	catch (const std::exception& Exception)
@@ -278,5 +340,90 @@ bool FGameProject::IsProjectLevel(const fs::path& Level, bool bExisting)
 	const auto Absolute = fs::absolute(Level, FileError);
 	fs::path Resolved;
 	return !FileError && ResolveProjectLevel(ActiveProject->FilePath.parent_path(), Absolute, bExisting, Resolved);
+}
+
+bool FGameProject::EnableTypeScript(const fs::path& ProjectFile, std::string& Error)
+{
+	FGameProject Project;
+	return Read(ProjectFile, Project, Error) && CreateTypeScriptFiles(Project.FilePath.parent_path(), Error);
+}
+
+bool FGameProject::HasTypeScript()
+{
+	std::error_code Error;
+	return ActiveProject && fs::exists(ActiveProject->FilePath.parent_path() / L"tsconfig.json", Error);
+}
+
+bool FGameProject::CompileTypeScript(fs::path& CompiledScript, std::string& Error, bool bPlaySnapshot)
+{
+	CompiledScript.clear();
+	Error.clear();
+	if (!ActiveProject)
+	{
+		return true;
+	}
+	const auto ProjectRoot = ActiveProject->FilePath.parent_path();
+	std::error_code FileError;
+	const bool bConfigured = fs::exists(ProjectRoot / L"tsconfig.json", FileError);
+	if (FileError || !bConfigured)
+	{
+		if (FileError)
+		{
+			Error = "Could not inspect the project's tsconfig.json.";
+		}
+		return !FileError;
+	}
+
+	const auto EngineRoot = fs::path(FEnginePathHelper::GetEngineShadersPath()).parent_path();
+	const auto Tool = EngineRoot / L"Tools/BuildGameScripts.ps1";
+	const auto OutputDirectory = ProjectRoot / L"Saved/ScriptBuild";
+	fs::create_directories(OutputDirectory, FileError);
+	if (FileError || !fs::is_regular_file(Tool, FileError))
+	{
+		Error = "Could not access the TypeScript compiler script or Saved/ScriptBuild.";
+		return false;
+	}
+	const auto BuildId = std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
+	const auto Diagnostics = OutputDirectory / (L"compile-" + BuildId + L".txt");
+	const auto Bundle = OutputDirectory / (bPlaySnapshot ? L"Play-" + BuildId + L".js" : L"Game.js");
+	wchar_t SystemDirectory[MAX_PATH]{};
+	const UINT SystemPathLength = GetSystemDirectoryW(SystemDirectory, _countof(SystemDirectory));
+	if (!SystemPathLength || SystemPathLength >= _countof(SystemDirectory))
+	{
+		Error = "Could not locate Windows PowerShell for TypeScript compilation.";
+		return false;
+	}
+	const auto PowerShell = fs::path(SystemDirectory) / L"WindowsPowerShell/v1.0/powershell.exe";
+	std::wstring Command = L"\"" + PowerShell.native() + L"\" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File \"" +
+		Tool.native() + L"\" -Project \"" + ActiveProject->FilePath.native() + L"\" -OutputFile \"" + Bundle.native() +
+		L"\" -DiagnosticsFile \"" + Diagnostics.native() + L"\"";
+	STARTUPINFOW Startup{};
+	Startup.cb = sizeof(Startup);
+	PROCESS_INFORMATION Process{};
+	if (!CreateProcessW(PowerShell.c_str(), Command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+		nullptr, ProjectRoot.c_str(), &Startup, &Process))
+	{
+		Error = "Could not start the TypeScript compiler (Windows error " + std::to_string(GetLastError()) + ").";
+		return false;
+	}
+	CloseHandle(Process.hThread);
+	DWORD ExitCode = 1;
+	const bool bCompiled = WaitForSingleObject(Process.hProcess, INFINITE) == WAIT_OBJECT_0 &&
+		GetExitCodeProcess(Process.hProcess, &ExitCode) && ExitCode == 0;
+	CloseHandle(Process.hProcess);
+	if (!bCompiled || !fs::is_regular_file(Bundle, FileError))
+	{
+		std::ifstream Input(Diagnostics, std::ios::binary);
+		std::array<char, 4096> Text{};
+		Input.read(Text.data(), Text.size());
+		Error.assign(Text.data(), static_cast<size_t>(Input.gcount()));
+		if (Error.empty())
+		{
+			Error = "TypeScript compilation did not produce " + Bundle.filename().u8string() + ".";
+		}
+		return false;
+	}
+	CompiledScript = Bundle;
+	return true;
 }
 #endif

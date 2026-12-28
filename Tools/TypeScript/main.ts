@@ -1,0 +1,1 @@
+GYEngine.registerGame({});
