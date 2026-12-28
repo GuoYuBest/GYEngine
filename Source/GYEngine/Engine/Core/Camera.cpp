@@ -1,4 +1,5 @@
 #include "Camera.h"
+#include "../Actor/CameraActor.h"
 #include "../Component/Input/Input.h"
 #include "../Component/InputComponent.h"
 #include "../Config/EngineRenderConfig.h"
@@ -39,7 +40,11 @@ void GCamera::OnInitialize()
 {
 	const auto* RenderConfig = FEngineRenderConfig::GetRenderConfig();
 	const float AspectRatio = static_cast<float>(RenderConfig->ClientWidth) / RenderConfig->ClientHeight;
-	SetFrustum(0.25f * XM_PI, AspectRatio, 1.f, 10000.f);
+	SetFrustum(GetFOV(), AspectRatio, 1.f, 10000.f);
+	if (bFixedGameplayView)
+	{
+		return;
+	}
 
 #if EDITOR_ENGINE
 	if (const auto* Engine = GetEngine(); Engine && !Engine->IsPlaying() && GetEditorEngine())
@@ -51,6 +56,26 @@ void GCamera::OnInitialize()
 	InputComponent->OnMouseButtonDownDelegate.Bind(this, &GCamera::OnRightMouseButtonDown);
 	InputComponent->OnMouseButtonUpDelegate.Bind(this, &GCamera::OnRightMouseButtonUp);
 	InputComponent->OnMouseMoveDelegate.Bind(this, &GCamera::OnMouseMove);
+}
+
+void GCamera::OnResize(int Width, int Height)
+{
+	GClientViewport::OnResize(Width, Height);
+	if (Width > 0 && Height > 0)
+	{
+		SetFrustum(GetFOV(), static_cast<float>(Width) / Height, GetNear(), GetFar());
+	}
+}
+
+void GCamera::SetGameplayView(GCameraActor& SceneCamera)
+{
+	bFixedGameplayView = true;
+	SetPosition(SceneCamera.GetPosition());
+	GetForwardVector() = SceneCamera.GetForwardVector();
+	GetRightVector() = SceneCamera.GetRightVector();
+	GetUPVector() = SceneCamera.GetUPVector();
+	SetFrustum(XMConvertToRadians(SceneCamera.GetFieldOfViewDegrees()), GetAspect(), 1.f, 10000.f);
+	BuildViewMatrix(0.f);
 }
 
 void GCamera::Tick(float DeltaTime)

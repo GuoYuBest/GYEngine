@@ -92,7 +92,8 @@ bool FCollisionSceneQuery::RaycastSingle(
 	const XMVECTOR& OriginPoint,
 	const XMVECTOR& Direction,
 	const XMMATRIX& ViewInverseMatrix,
-	FCollisionResult& OutResult)
+	FCollisionResult& OutResult,
+	bool bIncludeNonPickable)
 {
 	OutResult = FCollisionResult();
 	const XMVECTOR WorldOrigin = XMVector3TransformCoord(OriginPoint, ViewInverseMatrix);
@@ -101,7 +102,7 @@ bool FCollisionSceneQuery::RaycastSingle(
 	for (const std::shared_ptr<FRenderingData>& RenderingData : FGeometry::GetActiveRenderingDatas())
 	{
 		CMeshComponent* Mesh = RenderingData ? RenderingData->Mesh : nullptr;
-		if (!Mesh || !Mesh->IsVisible() || !Mesh->IsPickup())
+		if (!Mesh || !Mesh->IsVisible() || (!bIncludeNonPickable && !Mesh->IsPickup()))
 		{
 			continue;
 		}

@@ -1,5 +1,7 @@
 #pragma once
 #include "DetailsEditor.h"
+#include <filesystem>
+#include <vector>
 
 class FOutsideDetailsEditor :public FDetailsEditor
 {
@@ -12,5 +14,7 @@ public:
 	virtual void ShutdownEditor();
 
 private:
+	void DrawStaticMeshDetails(GActorObject& Actor);
+	std::vector<std::filesystem::path> StaticMeshAssets;
 	bool& bOpen;
 };

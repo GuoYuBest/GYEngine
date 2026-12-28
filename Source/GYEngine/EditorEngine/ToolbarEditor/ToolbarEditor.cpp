@@ -368,6 +368,7 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 		const bool bCanEdit = !bPlaying && !bPlayPending;
 		if (ImGui::BeginMenu("Windows", bCanEdit))
 		{
+			ImGui::MenuItem("Place Actors", nullptr, &WindowVisibility.bPlaceActors);
 			ImGui::MenuItem("OutLine", nullptr, &WindowVisibility.bOutLine);
 			ImGui::MenuItem("DetailsEditor", nullptr, &WindowVisibility.bDetails);
 			ImGui::MenuItem("Browse Editor", nullptr, &WindowVisibility.bBrowse);

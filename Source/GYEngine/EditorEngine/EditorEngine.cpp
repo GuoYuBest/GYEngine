@@ -12,15 +12,19 @@
 
 #if EDITOR_ENGINE
 #include "../Common/OperationHandleSelectManage.h"
+#include "../Engine/Collision/CollisionSceneQuery.h"
 #include "../Engine/Core/World.h"
 #include "../Engine/Interface/DirectXDeviceInterfece.h"
+#include "../Engine/Library/RaycastSystemLibrary.h"
 #include "../Engine/Platform/Windows/WindowsEngine.h"
 #include "../Engine/Rendering/Enigne/DirectX/Core/DirectXRenderingEngine.h"
 #include "SelectEditor/OperationHandle/MoveArrow.h"
 #include "SelectEditor/OperationHandle/RotatorArrow.h"
 #include "SelectEditor/OperationHandle/ScalingArrow.h"
 
+#include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <utility>
 
 extern GMoveArrow* MoveArrow;
@@ -30,6 +34,106 @@ extern bool bOperationHandleSelect;
 
 namespace
 {
+	constexpr char ActorPlacementPayload[] = "GY_PLACE_ACTOR";
+
+	void DrawPlaceActorsPanel(bool& bOpen)
+	{
+		if (!bOpen)
+		{
+			return;
+		}
+
+		constexpr struct
+		{
+			const char* Label;
+			EPlaceableActorType Type;
+		} Entries[] = {
+			{ "Actor", EPlaceableActorType::Actor },
+			{ "Static Mesh", EPlaceableActorType::StaticMesh },
+			{ "Pawn", EPlaceableActorType::Pawn },
+			{ "Camera", EPlaceableActorType::Camera }
+		};
+		const auto* Viewport = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(ImVec2(Viewport->WorkPos.x + 8.f, Viewport->WorkPos.y + Viewport->WorkSize.y - 168.f),
+			ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowSize(ImVec2(180.f, 160.f), ImGuiCond_FirstUseEver);
+		if (ImGui::Begin("Place Actors", &bOpen))
+		{
+			ImGui::TextDisabled("Drag into the scene");
+			for (const auto& Entry : Entries)
+			{
+				ImGui::Selectable(Entry.Label);
+				if (ImGui::BeginDragDropSource())
+				{
+					ImGui::SetDragDropPayload(ActorPlacementPayload, &Entry.Type, sizeof(Entry.Type));
+					ImGui::TextUnformatted(Entry.Label);
+					ImGui::EndDragDropSource();
+				}
+			}
+		}
+		ImGui::End();
+	}
+
+	void HandleActorPlacementDrop(const ImGuiDockNode& SceneNode, CWindowsEngine& Engine)
+	{
+		const auto* Payload = ImGui::GetDragDropPayload();
+		const ImRect Bounds(SceneNode.Pos, ImVec2(SceneNode.Pos.x + SceneNode.Size.x, SceneNode.Pos.y + SceneNode.Size.y));
+		// The central dock node passes input through to the scene, so it has no ImGui item to accept a payload.
+		if (!Payload || !Payload->IsDataType(ActorPlacementPayload) || !SceneNode.IsEmpty() ||
+			ImGui::GetCurrentContext()->HoveredWindowUnderMovingWindow || !Bounds.Contains(ImGui::GetMousePos()))
+		{
+			return;
+		}
+
+		ImGui::GetWindowDrawList()->AddRect(Bounds.Min, Bounds.Max, ImGui::GetColorU32(ImGuiCol_DragDropTarget), 0.f, 0, 2.f);
+		if (!ImGui::IsMouseReleased(ImGuiMouseButton_Left) || Payload->DataSize != static_cast<int>(sizeof(EPlaceableActorType)))
+		{
+			return;
+		}
+
+		auto* World = Engine.GetWorld();
+		const ImVec2 Mouse = ImGui::GetMousePos();
+		const ImVec2 Origin = ImGui::GetMainViewport()->Pos;
+		const auto ScreenX = static_cast<int>(Mouse.x - Origin.x);
+		const auto ScreenY = static_cast<int>(Mouse.y - Origin.y);
+		XMVECTOR RayOrigin;
+		XMVECTOR RayDirection;
+		XMMATRIX InverseView;
+		if (!World || !FRaycastSystemLibrary::GetRaycastByScreenParam(World, fvector_2id(ScreenX, ScreenY),
+			RayOrigin, RayDirection, InverseView))
+		{
+			return;
+		}
+
+		FCollisionResult Hit;
+		const bool bHitSurface = FCollisionSceneQuery::RaycastSingle(World, RayOrigin, RayDirection, InverseView, Hit, true);
+		RayOrigin = XMVector3TransformCoord(RayOrigin, InverseView);
+		RayDirection = XMVector3Normalize(XMVector3TransformNormal(RayDirection, InverseView));
+		constexpr float DefaultPlacementDistance = 12.f;
+		float Distance = DefaultPlacementDistance;
+		if (bHitSurface)
+		{
+			Distance = Hit.Distance;
+		}
+		else if (std::abs(XMVectorGetY(RayDirection)) > 0.001f)
+		{
+			const float GroundDistance = -XMVectorGetY(RayOrigin) / XMVectorGetY(RayDirection);
+			if (GroundDistance > 0.f && GroundDistance < 100.f)
+			{
+				Distance = GroundDistance;
+			}
+		}
+
+		XMFLOAT3 Position;
+		XMStoreFloat3(&Position, RayOrigin + RayDirection * Distance);
+		EPlaceableActorType Type;
+		std::memcpy(&Type, Payload->Data, sizeof(Type));
+		if (!Engine.QueueActorPlacement(Type, Position))
+		{
+			Engine_Log_Error("Could not queue placement in the current level.");
+		}
+	}
+
 	void DrawPausedPanel(const char* Name, bool bOpen)
 	{
 		if (bOpen)
@@ -288,6 +392,7 @@ void CEditorEngine::DrawEditor(float DeltaTime)
 		DrawPausedPanel("OutLine", WindowVisibility.bOutLine);
 		DrawPausedPanel("DetailsEditor", WindowVisibility.bDetails);
 		DrawPausedPanel("Browse Editor", WindowVisibility.bBrowse);
+		DrawPausedPanel("Place Actors", WindowVisibility.bPlaceActors);
 		return;
 	}
 #endif
@@ -296,6 +401,7 @@ void CEditorEngine::DrawEditor(float DeltaTime)
 	{
 		Tmp->DrawEditor(DeltaTime);
 	}
+	DrawPlaceActorsPanel(WindowVisibility.bPlaceActors);
 
 	BlueprintEditorSelected::Tick(DeltaTime);
 	AssetPreviewEditor::Draw(DeltaTime);
@@ -347,8 +453,10 @@ void CEditorEngine::DrawWorkspace()
 			ImGuiID ScenePanel = WorkspaceDockId;
 			const float OutlineWidth = bTestSceneWorkspace ? 0.13f : 0.17f;
 			const float DetailsWidth = bTestSceneWorkspace ? 0.19f : 0.25f;
-			const ImGuiID OutlinePanel = ImGui::DockBuilderSplitNode(ScenePanel, ImGuiDir_Left, OutlineWidth, nullptr, &ScenePanel);
+			ImGuiID OutlinePanel = ImGui::DockBuilderSplitNode(ScenePanel, ImGuiDir_Left, OutlineWidth, nullptr, &ScenePanel);
 			const ImGuiID DetailsPanel = ImGui::DockBuilderSplitNode(ScenePanel, ImGuiDir_Right, DetailsWidth, nullptr, &ScenePanel);
+			const ImGuiID PlaceActorsPanel = ImGui::DockBuilderSplitNode(OutlinePanel, ImGuiDir_Down, 0.36f, nullptr, &OutlinePanel);
+			ImGui::DockBuilderDockWindow("Place Actors", PlaceActorsPanel);
 			if (!bTestSceneWorkspace)
 			{
 				ImGuiID BottomPanel = ImGui::DockBuilderSplitNode(ScenePanel, ImGuiDir_Down, 0.27f, nullptr, &ScenePanel);
@@ -364,7 +472,7 @@ void CEditorEngine::DrawWorkspace()
 
 		ImGui::DockSpace(WorkspaceDockId, ImVec2(0.0f, 0.0f), DockFlags);
 #if EDITOR_ENGINE
-		const auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+		auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
 		const auto* SceneNode = ImGui::DockBuilderGetCentralNode(WorkspaceDockId);
 		if (SceneNode)
 		{
@@ -376,6 +484,10 @@ void CEditorEngine::DrawWorkspace()
 			if (!Engine || !Engine->IsPlaying())
 			{
 				DrawViewportPerformance(*SceneNode, WindowVisibility.bPerformanceDetails);
+			}
+			if (Engine && !Engine->IsPlaying() && !Engine->HasPendingPlayTransition())
+			{
+				HandleActorPlacementDrop(*SceneNode, *Engine);
 			}
 		}
 #endif

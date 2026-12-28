@@ -6,12 +6,15 @@
 #include "../../Rendering/Enigne/Core/RenderingEngine.h"
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #if EDITOR_ENGINE
 enum class ELightingBaselineScene;
+enum class EPlaceableActorType;
 struct FEngineRenderConfig;
+class GActorObject;
 #endif
 class CDirectXRenderingEngine;
 class CWorld;
@@ -44,6 +47,8 @@ public:
 	CWorld* GetWorld()const { return World; }
 #if EDITOR_ENGINE
 	bool QueueLevelSwitch(const std::filesystem::path& Path, std::string& Error);
+	bool QueueActorPlacement(EPlaceableActorType Type, const DirectX::XMFLOAT3& Position);
+	bool QueueStaticMeshReplacement(GActorObject* Actor, const std::filesystem::path& AssetPath, std::string& Error);
 	bool QueuePlay(std::string& Error);
 	bool QueueStop(std::string& Error);
 	bool IsPlaying() const { return EditingWorld != nullptr; }
@@ -56,6 +61,15 @@ public:
 protected:
 #if EDITOR_ENGINE
 	enum class EPlayTransition { None, Start, Stop };
+	struct FActorEditRequest
+	{
+		EPlaceableActorType Type{};
+		DirectX::XMFLOAT3 Position{};
+		GActorObject* MeshToReplace = nullptr;
+		std::filesystem::path AssetPath;
+	};
+	bool CanQueueActorEdit() const;
+	bool EditActorInLevel(const FActorEditRequest& Request, std::string& Error);
 	bool ConfigureStartupScene();
 	bool SwitchLevel(const std::filesystem::path& Path, std::string& Error);
 	bool BeginPlay(std::string& Error);
@@ -68,6 +82,7 @@ protected:
 	bool bStandaloneLevel = false;
 	std::filesystem::path LevelExportPath;
 	std::filesystem::path PendingLevelPath;
+	std::optional<FActorEditRequest> PendingActorEdit;
 	std::vector<std::filesystem::path> BaselineLevelSwitches;
 	size_t NextBaselineLevelSwitch = 0;
 	bool bBaselineFrameDrawn = false;

@@ -11,6 +11,9 @@ class CTransformationComponent;
 class CInputComponent;
 class GCamera;
 class GActorObject;
+class GPawn;
+
+enum class EPlaceableActorType { Actor, StaticMesh, Pawn, Camera };
 
 class CWorld :public CCoreMinimalObject
 {
@@ -26,9 +29,14 @@ public:
 	bool HasUnsavedLevelChanges() const;
 	void RememberLevelState();
 	void InitializeLevelObjects();
+	bool SetStartupActor(GActorObject* Actor, bool bEnabled);
+	void StartGameplay();
+	void MoveStartupPawn(float ForwardInput, float RightInput, float DeltaTime);
 #if EDITOR_ENGINE
 	bool CapturePlayLevel(CLevel& Snapshot, std::string& Error) const;
 	bool LoadPlayLevel(CLevel&& Snapshot, std::string& Error);
+	bool LoadEditingSnapshot(CLevel&& Snapshot, const CWorld& Previous, std::string& Error);
+	GActorObject* PlaceActor(EPlaceableActorType Type, const DirectX::XMFLOAT3& Position, std::string& Error);
 	void SetLevelInputEnabled(bool bEnabled);
 	void ShutdownLevelObjects();
 #endif
@@ -70,6 +78,7 @@ private:
 	std::vector<CInputComponent*> SuspendedInputs;
 #endif
 	CLevel ActiveLevel;
+	GPawn* StartupPawn = nullptr;
 	std::filesystem::path LevelPath;
 	std::string SavedSceneState;
 };

@@ -7,6 +7,7 @@
 #include <vector>
 
 class CWorld;
+class GActorObject;
 struct FLevelActorRecord;
 
 struct FLevelSettings
@@ -33,6 +34,7 @@ class CLevel
 {
 public:
 	static constexpr wchar_t FileExtension[] = L".gylevel";
+	static constexpr size_t MaximumActorCount = 2048;
 	static std::filesystem::path GetContentDirectory();
 
 	CLevel();
@@ -46,6 +48,8 @@ public:
 	bool Populate(CWorld& World, std::string& Error) const;
 	bool MakeChangeSnapshot(std::string& Snapshot) const;
 #if EDITOR_ENGINE
+	bool ReplaceStaticMesh(const CWorld& World, const GActorObject& Actor, const std::filesystem::path& Path,
+		size_t& ActorIndex, std::string& Error);
 	bool CollectGameDependencies(const std::filesystem::path& LevelPath,
 		std::vector<std::filesystem::path>& Files, std::string& Error) const;
 #endif

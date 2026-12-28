@@ -1,6 +1,9 @@
 #include "World.h"
 #include "Camera.h"
 #include "IndoorBakeRecipe.h"
+#include "../Actor/CameraActor.h"
+#include "../Actor/Pawn.h"
+#include "../Component/TransformationComponent.h"
 #include "../Core/Construction/MacroConstruction.h"
 #include "../Config/EngineRenderConfig.h"
 #include "../Debug/Log/SimpleLog.h"
@@ -10,7 +13,10 @@
 #include "../Component/InputComponent.h"
 #include "../Component/Light/Core/LightComponent.h"
 #include "../Component/Mesh/Core/MeshComponent.h"
+#include "../Mesh/Core/Material/Material.h"
 #endif
+
+#include <algorithm>
 
 namespace
 {
@@ -91,6 +97,68 @@ void CWorld::InitializeLevelObjects()
 	}
 }
 
+bool CWorld::SetStartupActor(GActorObject* Actor, bool bEnabled)
+{
+	if (!Actor || std::find(ActorObjects.begin(), ActorObjects.end(), Actor) == ActorObjects.end())
+	{
+		return false;
+	}
+	if (auto* Pawn = dynamic_cast<GPawn*>(Actor))
+	{
+		Pawn->bAutoPossess = bEnabled;
+		if (bEnabled)
+		{
+			for (auto* Object : ActorObjects)
+			{
+				if (auto* Other = dynamic_cast<GPawn*>(Object))
+				{
+					Other->bAutoPossess = Other == Pawn;
+				}
+			}
+		}
+		return true;
+	}
+	if (auto* SceneCamera = dynamic_cast<GCameraActor*>(Actor))
+	{
+		SceneCamera->bStartupCamera = bEnabled;
+		if (bEnabled)
+		{
+			for (auto* Object : ActorObjects)
+			{
+				if (auto* Other = dynamic_cast<GCameraActor*>(Object))
+				{
+					Other->bStartupCamera = Other == SceneCamera;
+				}
+			}
+		}
+		return true;
+	}
+	return false;
+}
+
+void CWorld::StartGameplay()
+{
+	for (auto* Actor : ActorObjects)
+	{
+		if (auto* Pawn = dynamic_cast<GPawn*>(Actor); Pawn && Pawn->IsAutoPossessed())
+		{
+			StartupPawn = Pawn;
+		}
+		if (auto* SceneCamera = dynamic_cast<GCameraActor*>(Actor); SceneCamera && SceneCamera->IsStartupCamera())
+		{
+			Camera->SetGameplayView(*SceneCamera);
+		}
+	}
+}
+
+void CWorld::MoveStartupPawn(float ForwardInput, float RightInput, float DeltaTime)
+{
+	if (StartupPawn)
+	{
+		StartupPawn->Move(ForwardInput, RightInput, DeltaTime);
+	}
+}
+
 #if EDITOR_ENGINE
 bool CWorld::CapturePlayLevel(CLevel& Snapshot, std::string& Error) const
 {
@@ -115,6 +183,94 @@ bool CWorld::LoadPlayLevel(CLevel&& Snapshot, std::string& Error)
 		}
 	}
 	return true;
+}
+
+bool CWorld::LoadEditingSnapshot(CLevel&& Snapshot, const CWorld& Previous, std::string& Error)
+{
+	if (!PopulateLevel(std::move(Snapshot), Previous.LevelPath, Error))
+	{
+		return false;
+	}
+	SavedSceneState = Previous.SavedSceneState;
+	return true;
+}
+
+GActorObject* CWorld::PlaceActor(EPlaceableActorType Type, const DirectX::XMFLOAT3& Position, std::string& Error)
+{
+	const auto SavedActorCount = std::count_if(ActorObjects.begin(), ActorObjects.end(), [](GActorObject* Object)
+		{ return Object && Object->IsLevelActor() && !dynamic_cast<GCamera*>(Object) && !Object->IsPeriodOfDestruction(); });
+	if (static_cast<size_t>(SavedActorCount) >= CLevel::MaximumActorCount)
+	{
+		Error = "A Level can contain at most 2048 actors.";
+		return nullptr;
+	}
+	GActorObject* Actor = nullptr;
+	const char* Label = nullptr;
+	XMFLOAT3 ActorPosition = Position;
+	switch (Type)
+	{
+	case EPlaceableActorType::Actor:
+		Actor = CreateActorObject<GActorObject>();
+		Label = "Actor";
+		break;
+	case EPlaceableActorType::StaticMesh:
+	{
+		auto* Mesh = CreateActorObject<GBoxMesh>();
+		Mesh->CreateMesh(2.f, 2.f, 2.f);
+		Actor = Mesh->GetMeshSource().bInitialized ? Mesh : nullptr;
+		Label = "Static Mesh";
+		ActorPosition.y += 1.f;
+		break;
+	}
+	case EPlaceableActorType::Pawn:
+	{
+		auto* Pawn = CreateActorObject<GPawn>();
+		Pawn->CreateMesh(2.f, 1.3f, 1.3f);
+		if (!Pawn->GetMeshSource().bInitialized || Pawn->GetMaterials()->empty())
+		{
+			break;
+		}
+		Pawn->GetMaterials()->front()->SetBaseColor(fvector_4d(.12f, .38f, .85f, 1.f));
+		Pawn->bAutoPossess = std::none_of(ActorObjects.begin(), ActorObjects.end(), [](GActorObject* Object)
+		{
+			const auto* Other = dynamic_cast<GPawn*>(Object);
+			return Other && Other->IsAutoPossessed();
+		});
+		Actor = Pawn;
+		Label = "Pawn";
+		ActorPosition.y += 1.f;
+		break;
+	}
+	case EPlaceableActorType::Camera:
+	{
+		auto* SceneCamera = CreateActorObject<GCameraActor>();
+		SceneCamera->GetRootComponent()->SetRotationBasis(
+			Camera->GetRightVector(), Camera->GetUPVector(), Camera->GetForwardVector());
+		SceneCamera->bStartupCamera = std::none_of(ActorObjects.begin(), ActorObjects.end(), [](GActorObject* Object)
+		{
+			const auto* Other = dynamic_cast<GCameraActor*>(Object);
+			return Other && Other->IsStartupCamera();
+		});
+		Actor = SceneCamera;
+		Label = "Camera";
+		ActorPosition.y += 3.f;
+		break;
+	}
+	}
+	if (!Actor)
+	{
+		Error = "Could not create the placed actor.";
+		return nullptr;
+	}
+	std::string Name = Label;
+	for (size_t Suffix = 2; std::any_of(ActorObjects.begin(), ActorObjects.end(), [&](GActorObject* Object)
+		{ return Object != Actor && Object->GetName() == Name; }); ++Suffix)
+	{
+		Name = std::string(Label) + " " + std::to_string(Suffix);
+	}
+	Actor->Rename(Name);
+	Actor->SetPosition(ActorPosition);
+	return Actor;
 }
 
 void CWorld::SetLevelInputEnabled(bool bEnabled)

@@ -12,6 +12,7 @@ struct FEditorWindowVisibility
 	bool bDetails = true;
 	bool bBrowse = true;
 	bool bLog = true;
+	bool bPlaceActors = true;
 	bool bPerformanceDetails = false;
 };
 

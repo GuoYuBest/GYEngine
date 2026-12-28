@@ -1,6 +1,8 @@
 #include "Level.h"
 #include "Camera.h"
 #include "World.h"
+#include "../Actor/CameraActor.h"
+#include "../Actor/Pawn.h"
 #include "Core/ImportedAsset.h"
 #include "Core/Path/EnginePath.h"
 #include "../Actor/Light/ParallelLight.h"
@@ -45,7 +47,6 @@ namespace
 {
 	namespace fs = std::filesystem;
 	constexpr size_t MaxLevelBytes = 16 * 1024 * 1024;
-	constexpr size_t MaxActors = 2048;
 	constexpr size_t MaxMaterials = 256;
 	constexpr size_t MaxText = 1024;
 	constexpr unsigned LevelVersion = 1;
@@ -53,11 +54,11 @@ namespace
 	enum class ELevelActorType
 	{
 		Box, Plane, Sphere, Cylinder, Cone, Pyramid, Torus, Pipe, StaticMesh, SkinnedMesh, Sky,
-		DirectionalLight, PointLight, SpotLight, RectLight, Fog, Unsupported
+		DirectionalLight, PointLight, SpotLight, RectLight, Fog, Actor, Pawn, Camera, Unsupported
 	};
 	constexpr std::array<std::string_view, static_cast<size_t>(ELevelActorType::Unsupported)> ActorTypes{
 		"box", "plane", "sphere", "cylinder", "cone", "pyramid", "torus", "pipe", "static-mesh", "skinned-mesh", "sky",
-		"directional-light", "point-light", "spot-light", "rect-light", "fog"
+		"directional-light", "point-light", "spot-light", "rect-light", "fog", "actor", "pawn", "camera"
 	};
 
 	struct FLevelTransform
@@ -105,6 +106,11 @@ struct FLevelActorRecord
 	bool bPickup = true;
 	bool bAnimatePosition = false;
 	bool bLightMesh = false;
+	bool bStartup = false;
+	float FieldOfViewDegrees = 45.f;
+#if EDITOR_ENGINE
+	bool bReplacingStaticMesh = false;
+#endif
 	fvector_3d Intensity;
 	float Start = 0.f;
 	float End = 0.f;
@@ -424,7 +430,7 @@ namespace
 
 	bool IsMesh(ELevelActorType Type)
 	{
-		return Type <= ELevelActorType::Sky;
+		return Type <= ELevelActorType::Sky || Type == ELevelActorType::Pawn;
 	}
 
 	bool IsLight(ELevelActorType Type)
@@ -451,6 +457,7 @@ namespace
 		switch (Actor.Type)
 		{
 		case ELevelActorType::Box:
+		case ELevelActorType::Pawn:
 			return Size(P[0]) && Size(P[1]) && Size(P[2]);
 		case ELevelActorType::Plane:
 			return Size(P[0]) && Size(P[1]) && Count(P[2], 2) && Count(P[3], 2);
@@ -548,6 +555,15 @@ namespace
 				(Actor.Type != ELevelActorType::RectLight || (Actor.Width >= .01f && Actor.Width <= 1000.f &&
 					Actor.Height >= .01f && Actor.Height <= 1000.f));
 		}
+		if (Actor.Type == ELevelActorType::Actor)
+		{
+			return true;
+		}
+		if (Actor.Type == ELevelActorType::Camera)
+		{
+			return Actor.FieldOfViewDegrees >= GCameraActor::MinimumFieldOfViewDegrees &&
+				Actor.FieldOfViewDegrees <= GCameraActor::MaximumFieldOfViewDegrees;
+		}
 		return ValidNumbers(Actor.FogColor.r, Actor.FogColor.g, Actor.FogColor.b, Actor.FogColor.a,
 			Actor.FogStart, Actor.FogRange, Actor.FogHeight, Actor.FogTransparency);
 	}
@@ -636,13 +652,22 @@ namespace
 		{
 			return ExchangeTransform(File, A.Component) && File.Fields(A.Layer, A.bVisible, A.bCastShadow, A.bPickup,
 				A.Mesh.AssetPath, A.Mesh.bOriginalCoordinate, A.Mesh.Parameters[0], A.Mesh.Parameters[1], A.Mesh.Parameters[2],
-				A.Mesh.Parameters[3], A.Mesh.Parameters[4], A.Mesh.Parameters[5]);
+				A.Mesh.Parameters[3], A.Mesh.Parameters[4], A.Mesh.Parameters[5]) &&
+				(A.Type != ELevelActorType::Pawn || File.Fields(A.bStartup));
 		}
 		if (IsLight(A.Type))
 		{
 			return ExchangeTransform(File, A.Component) && File.Fields(A.Intensity.x, A.Intensity.y, A.Intensity.z,
 				A.Start, A.End, A.InnerAngle, A.OuterAngle, A.Width, A.Height, A.bAnimatePosition, A.PointPhase, A.bLightMesh) &&
 				(!A.bLightMesh || ExchangeTransform(File, A.LightMesh));
+		}
+		if (A.Type == ELevelActorType::Actor)
+		{
+			return true;
+		}
+		if (A.Type == ELevelActorType::Camera)
+		{
+			return File.Fields(A.bStartup, A.FieldOfViewDegrees);
 		}
 		return File.Fields(A.FogColor.r, A.FogColor.g, A.FogColor.b, A.FogColor.a,
 			A.FogStart, A.FogRange, A.FogHeight, A.FogTransparency);
@@ -761,7 +786,8 @@ namespace
 		static const std::array<std::type_index, ActorTypes.size()> NativeTypes{
 			typeid(GBoxMesh), typeid(GPlaneMesh), typeid(GSphereMesh), typeid(GCylinderMesh), typeid(GConeMesh),
 			typeid(GPyramidMesh), typeid(GTorusMesh), typeid(GPipeMesh), typeid(GCustomMesh), typeid(GSkinnedMesh),
-			typeid(GSky), typeid(GParallelLight), typeid(GPointLight), typeid(GSpotLight), typeid(GRectLight), typeid(GFog)
+			typeid(GSky), typeid(GParallelLight), typeid(GPointLight), typeid(GSpotLight), typeid(GRectLight), typeid(GFog),
+			typeid(GActorObject), typeid(GPawn), typeid(GCameraActor)
 		};
 		return static_cast<ELevelActorType>(std::find(NativeTypes.begin(), NativeTypes.end(), std::type_index(typeid(Actor))) -
 			NativeTypes.begin());
@@ -770,6 +796,10 @@ namespace
 	bool CaptureMesh(GMesh& Mesh, FLevelActorRecord& Actor, std::string& Error)
 	{
 		Actor.Mesh = Mesh.GetMeshSource();
+		if (Actor.Type == ELevelActorType::Pawn)
+		{
+			Actor.bStartup = static_cast<GPawn&>(Mesh).IsAutoPossessed();
+		}
 		if (!Actor.Mesh.bInitialized)
 		{
 			Error = "Mesh has no saved source geometry: " + Actor.Name;
@@ -891,6 +921,17 @@ namespace
 			Mesh = Box;
 			break;
 		}
+		case ELevelActorType::Pawn:
+		{
+			auto* Pawn = MakePlacedMesh(static_cast<GPawn*>(nullptr));
+			Pawn->CreateMesh(float(P[0]), float(P[1]), float(P[2]));
+			if (A.bStartup)
+			{
+				World.SetStartupActor(Pawn, true);
+			}
+			Mesh = Pawn;
+			break;
+		}
 		case ELevelActorType::Plane:
 		{
 			auto* Plane = MakePlacedMesh(static_cast<GPlaneMesh*>(nullptr));
@@ -958,7 +999,16 @@ namespace
 		default:
 			return nullptr;
 		}
-		if (!Mesh || !Mesh->GetMeshSource().bInitialized || Mesh->GetMaterialNum() != A.Materials.size())
+		if (!Mesh || !Mesh->GetMeshSource().bInitialized)
+		{
+			return nullptr;
+		}
+		const bool bCompatibleMaterialSlots = Mesh->GetMaterialNum() == A.Materials.size();
+		if (!bCompatibleMaterialSlots
+#if EDITOR_ENGINE
+			&& !A.bReplacingStaticMesh
+#endif
+		)
 		{
 			return nullptr;
 		}
@@ -968,9 +1018,12 @@ namespace
 		Component.SetVisible(A.bVisible);
 		Component.SetCastShadow(A.bCastShadow);
 		Component.SetPickup(A.bPickup);
-		for (size_t Index = 0; Index < A.Materials.size(); ++Index)
+		if (bCompatibleMaterialSlots)
 		{
-			ApplyMaterial(*(*Mesh->GetMaterials())[Index], A.Materials[Index]);
+			for (size_t Index = 0; Index < A.Materials.size(); ++Index)
+			{
+				ApplyMaterial(*(*Mesh->GetMaterials())[Index], A.Materials[Index]);
+			}
 		}
 		return Mesh;
 	}
@@ -1049,6 +1102,44 @@ std::filesystem::path CLevel::GetContentDirectory()
 }
 
 #if EDITOR_ENGINE
+bool CLevel::ReplaceStaticMesh(const CWorld& World, const GActorObject& Actor, const fs::path& Path,
+	size_t& ActorIndex, std::string& Error)
+{
+	const auto& WorldActors = World.GetActors();
+	const auto Found = std::find(WorldActors.begin(), WorldActors.end(), &Actor);
+	if (Found == WorldActors.end() || ShouldSkip(**Found))
+	{
+		Error = "Choose a static mesh actor in the current Level.";
+		return false;
+	}
+	ActorIndex = static_cast<size_t>(std::count_if(WorldActors.begin(), Found, [](GActorObject* Object)
+		{ return Object && !ShouldSkip(*Object); }));
+	if (ActorIndex >= Actors.size() || (Actors[ActorIndex].Type != ELevelActorType::Box &&
+		Actors[ActorIndex].Type != ELevelActorType::StaticMesh))
+	{
+		Error = "Choose a static mesh actor in the current Level.";
+		return false;
+	}
+	fs::path Absolute, Relative;
+	if (!GetContentPath(Path, Absolute, Relative))
+	{
+		Error = "Choose a static mesh asset inside this project's Content directory.";
+		return false;
+	}
+	auto Replacement = Actors[ActorIndex];
+	Replacement.Type = ELevelActorType::StaticMesh;
+	Replacement.Mesh = {{}, Relative.generic_u8string(), true, true};
+	Replacement.bReplacingStaticMesh = true;
+	std::string Resolved;
+	if (!ValidActor(Replacement) || !ResolveMeshAsset(Replacement, Resolved))
+	{
+		Error = "The selected file is not a supported static mesh asset: " + Path.filename().u8string();
+		return false;
+	}
+	Actors[ActorIndex] = std::move(Replacement);
+	return true;
+}
+
 bool CLevel::CollectGameDependencies(const fs::path& LevelPath, std::vector<fs::path>& Files, std::string& Error) const
 {
 	Error.clear();
@@ -1138,7 +1229,7 @@ bool CLevel::Capture(const CWorld& World, std::string& Error)
 		{
 			continue;
 		}
-		if (Snapshot.size() >= MaxActors)
+		if (Snapshot.size() >= MaximumActorCount)
 		{
 			Error = "A Level can contain at most 2048 actors.";
 			return false;
@@ -1162,7 +1253,13 @@ bool CLevel::Capture(const CWorld& World, std::string& Error)
 		{
 			CaptureFog(static_cast<GFog&>(*Instance), A);
 		}
-		else
+		else if (A.Type == ELevelActorType::Camera)
+		{
+			const auto& Camera = static_cast<const GCameraActor&>(*Instance);
+			A.bStartup = Camera.IsStartupCamera();
+			A.FieldOfViewDegrees = Camera.GetFieldOfViewDegrees();
+		}
+		else if (A.Type != ELevelActorType::Actor)
 		{
 			Error = "This actor type cannot yet be saved in a Level: " + A.Name;
 			return false;
@@ -1293,18 +1390,31 @@ bool CLevel::Load(const fs::path& Path, std::string& Error)
 	FLevelReader File{Stream};
 	FLevelSettings LoadedSettings;
 	size_t Count = 0;
-	if (!ExchangeSettings(File, LoadedSettings) || !ValidSettings(LoadedSettings) || !File.Fields(Count) || Count > MaxActors)
+	if (!ExchangeSettings(File, LoadedSettings) || !ValidSettings(LoadedSettings) || !File.Fields(Count) || Count > MaximumActorCount)
 	{
 		Error = "Invalid Level settings or actor count.";
 		return false;
 	}
 	std::vector<FLevelActorRecord> LoadedActors(Count);
+	bool bHasStartupCamera = false;
+	bool bHasStartupPawn = false;
 	for (size_t Index = 0; Index < Count; ++Index)
 	{
-		if (!ReadActor(File, LoadedActors[Index]))
+		auto& Actor = LoadedActors[Index];
+		if (!ReadActor(File, Actor))
 		{
 			Error = "Invalid or unsupported Level actor record " + std::to_string(Index + 1) + ".";
 			return false;
+		}
+		if (Actor.bStartup)
+		{
+			bool& bHasStartupActor = Actor.Type == ELevelActorType::Pawn ? bHasStartupPawn : bHasStartupCamera;
+			if (bHasStartupActor)
+			{
+				Error = "A Level can have only one startup Pawn and one startup Camera.";
+				return false;
+			}
+			bHasStartupActor = true;
 		}
 	}
 	Stream >> std::ws;
@@ -1354,6 +1464,22 @@ bool CLevel::Populate(CWorld& World, std::string& Error) const
 		else if (A.Type == ELevelActorType::Fog)
 		{
 			Instance = PopulateFog(World, A);
+		}
+		else if (A.Type == ELevelActorType::Actor)
+		{
+			Instance = World.CreateActorObject<GActorObject>();
+			ApplyTransform(*Instance->GetRootComponent(), A.Root);
+		}
+		else if (A.Type == ELevelActorType::Camera)
+		{
+			auto* Camera = World.CreateActorObject<GCameraActor>();
+			ApplyTransform(*Camera->GetRootComponent(), A.Root);
+			Camera->SetFieldOfViewDegrees(A.FieldOfViewDegrees);
+			if (A.bStartup)
+			{
+				World.SetStartupActor(Camera, true);
+			}
+			Instance = Camera;
 		}
 		if (!Instance)
 		{

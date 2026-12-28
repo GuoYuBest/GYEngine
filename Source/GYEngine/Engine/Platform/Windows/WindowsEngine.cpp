@@ -14,6 +14,7 @@
 
 #if EDITOR_ENGINE
 #include "../../../EditorEngine/EditorEngine.h"
+#include "../../../Common/OperationHandleSelectManage.h"
 #endif
 
 #if defined(_WIN32)
@@ -21,6 +22,7 @@
 
 #include <shellapi.h>
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -493,6 +495,9 @@ int CWindowsEngine::PostInitialize()
 			}
 			return 1;
 		}
+#if !EDITOR_ENGINE
+		World->StartGameplay();
+#endif
 		if (bLightingBaseline)
 		{
 			UpdateLevelBaselineViewport();
@@ -629,9 +634,9 @@ bool CWindowsEngine::QueueLevelSwitch(const std::filesystem::path& Path, std::st
 		Error = "Stop Play before opening another Level.";
 		return false;
 	}
-	if (!PendingLevelPath.empty())
+	if (!PendingLevelPath.empty() || PendingActorEdit)
 	{
-		Error = "Another Level switch is already pending.";
+		Error = "Another scene operation is already pending.";
 		return false;
 	}
 	std::error_code PathError;
@@ -653,7 +658,7 @@ bool CWindowsEngine::QueuePlay(std::string& Error)
 		Error = "The editor scene is not ready to Play.";
 		return false;
 	}
-	if (IsPlaying() || HasPendingPlayTransition() || !PendingLevelPath.empty())
+	if (IsPlaying() || HasPendingPlayTransition() || !PendingLevelPath.empty() || PendingActorEdit)
 	{
 		Error = "Finish the current scene operation before starting Play.";
 		return false;
@@ -670,6 +675,118 @@ bool CWindowsEngine::QueueStop(std::string& Error)
 		return false;
 	}
 	PendingPlayTransition = EPlayTransition::Stop;
+	return true;
+}
+
+bool CWindowsEngine::CanQueueActorEdit() const
+{
+	return bRenderingReady && World && EditorEngine && (!bLightingBaseline || bPlayBaseline) && !IsPlaying() &&
+		!HasPendingPlayTransition() && PendingLevelPath.empty() && !PendingActorEdit;
+}
+
+bool CWindowsEngine::QueueActorPlacement(EPlaceableActorType Type, const DirectX::XMFLOAT3& Position)
+{
+	constexpr float MaxPlacementCoordinate = 1.e7f;
+	const auto IsValidCoordinate = [](float Coordinate) { return std::abs(Coordinate) <= MaxPlacementCoordinate; };
+	if (!CanQueueActorEdit() || !IsValidCoordinate(Position.x) || !IsValidCoordinate(Position.y) ||
+		!IsValidCoordinate(Position.z))
+	{
+		return false;
+	}
+	PendingActorEdit = FActorEditRequest{Type, Position};
+	return true;
+}
+
+bool CWindowsEngine::QueueStaticMeshReplacement(GActorObject* Actor, const std::filesystem::path& AssetPath,
+	std::string& Error)
+{
+	if (!CanQueueActorEdit())
+	{
+		Error = "Finish the current scene operation before changing the mesh.";
+		return false;
+	}
+	const auto& Actors = World->GetActors();
+	if (!Actor || std::find(Actors.begin(), Actors.end(), Actor) == Actors.end() || AssetPath.empty())
+	{
+		Error = "Choose a static mesh actor and a mesh asset in Content.";
+		return false;
+	}
+	PendingActorEdit = FActorEditRequest{EPlaceableActorType::StaticMesh, {}, Actor, AssetPath};
+	return true;
+}
+
+bool CWindowsEngine::EditActorInLevel(const FActorEditRequest& Request, std::string& Error)
+{
+	CWorld* PreviousWorld = World;
+	CLevel Snapshot;
+	if (!PreviousWorld->CapturePlayLevel(Snapshot, Error))
+	{
+		return false;
+	}
+	size_t ReplacedActorIndex = 0;
+	if (Request.MeshToReplace &&
+		!Snapshot.ReplaceStaticMesh(*PreviousWorld, *Request.MeshToReplace, Request.AssetPath, ReplacedActorIndex, Error))
+	{
+		return false;
+	}
+	auto& Config = *FEngineRenderConfig::GetRenderConfig();
+	auto PreviousConfig = Config;
+	std::unique_ptr<CWorld> Candidate;
+	GActorObject* EditedActor = nullptr;
+	const auto RestorePreviousScene = [&]()
+	{
+		World = PreviousWorld;
+		RenderingEngine->World = PreviousWorld;
+		Config = std::move(PreviousConfig);
+		RenderingEngine->CancelSceneReplacement();
+	};
+	try
+	{
+		EngineDebug::FScopedRenderErrorRecovery RecoverRenderErrors;
+		if (!RenderingEngine->BeginSceneReplacement())
+		{
+			Error = "Could not prepare the Level for editing.";
+			return false;
+		}
+		BUILD_OBJECT_PARAMETERS_BY_NO_COMPONENT(, this);
+		Candidate.reset(CreateObject<CWorld>(Param, new CWorld()));
+		World = Candidate.get();
+		RenderingEngine->World = World;
+		if (!World->LoadEditingSnapshot(std::move(Snapshot), *PreviousWorld, Error))
+		{
+			RestorePreviousScene();
+			return false;
+		}
+		EditedActor = Request.MeshToReplace ? World->GetActors().at(ReplacedActorIndex) :
+			World->PlaceActor(Request.Type, Request.Position, Error);
+		if (!EditedActor)
+		{
+			RestorePreviousScene();
+			return false;
+		}
+		World->GetCamera()->OnResize(Config.ClientWidth, Config.ClientHeight);
+		EditorEngine->InitializeOperationHandles(*World, false);
+		World->InitializeLevelObjects();
+		if (!RenderingEngine->CommitSceneReplacement())
+		{
+			Error = "Could not finish updating the Level's render resources.";
+			RestorePreviousScene();
+			return false;
+		}
+	}
+	catch (const std::exception& Exception)
+	{
+		RestorePreviousScene();
+		Error = "Could not update the Level: " + std::string(Exception.what());
+		return false;
+	}
+	Candidate.release();
+	ResetViewportInputForLevelSwitch(MainWindowHandle);
+	EditorEngine->ResetLevelSelection();
+	EditorEngine->BindLevelOperationHandles(*World);
+	delete PreviousWorld;
+	FOperationHandleSelectManage::Get()->SetSelectedActor(EditedActor);
+	Engine_Log("%s actor in the current Level: %s", Request.MeshToReplace ? "Updated" : "Placed", EditedActor->GetName().c_str());
 	return true;
 }
 
@@ -724,6 +841,7 @@ bool CWindowsEngine::BeginPlay(std::string& Error)
 			RestoreEditor();
 			return false;
 		}
+		World->StartGameplay();
 		World->GetCamera()->OnResize(Config.ClientWidth, Config.ClientHeight);
 		if (!RenderingEngine->CommitSceneReplacementForPlay())
 		{
@@ -987,7 +1105,7 @@ void CWindowsEngine::UpdateLevelBaselineViewport()
 	LightingBaselineViewport.ViewPosition = XMFLOAT4(Position.x, Position.y, Position.z, 1.f);
 	LightingBaselineViewport.ViewMatrix = Camera->ViewMatrix;
 	XMStoreFloat4x4(&LightingBaselineViewport.ProjectMatrix,
-		XMMatrixPerspectiveFovLH(XM_PIDIV4, static_cast<float>(LightingBaselineWidth) / LightingBaselineHeight, 1.f, 10000.f));
+		XMMatrixPerspectiveFovLH(Camera->GetFOV(), static_cast<float>(LightingBaselineWidth) / LightingBaselineHeight, 1.f, 10000.f));
 }
 
 void CWindowsEngine::Tick(float DeltaTime)
@@ -1004,6 +1122,18 @@ void CWindowsEngine::Tick(float DeltaTime)
 		}
 		bPlayBaselineVerified = true;
 	}
+	const bool bActorEdit = PendingActorEdit.has_value();
+	if (bActorEdit)
+	{
+		auto Request = std::move(*PendingActorEdit);
+		PendingActorEdit.reset();
+		std::string EditError;
+		if (!EditActorInLevel(Request, EditError))
+		{
+			Engine_Log_Error("Level actor edit failed: %s", EditError.c_str());
+			EditorEngine->ReportLevelSwitchError(std::move(EditError));
+		}
+	}
 	const bool bPlayTransition = HasPendingPlayTransition();
 	if (bPlayTransition)
 	{
@@ -1019,11 +1149,11 @@ void CWindowsEngine::Tick(float DeltaTime)
 	}
 	// Rendering resource preparation may block longer than a frame. Do not
 	// pass that interval to either world's animation or input on transition.
-	if (bPlayTransition || bDiscardPlayTransitionDelta)
+	if (bActorEdit || bPlayTransition || bDiscardPlayTransitionDelta)
 	{
 		DeltaTime = 0.f;
 	}
-	bDiscardPlayTransitionDelta = bPlayTransition;
+	bDiscardPlayTransitionDelta = bPlayTransition || bActorEdit;
 
 	std::string SwitchError;
 	if (bLightingBaseline && bBaselineFrameDrawn && NextBaselineLevelSwitch < BaselineLevelSwitches.size())
@@ -1068,6 +1198,16 @@ void CWindowsEngine::Tick(float DeltaTime)
 		return;
 	}
 
+	if (World
+#if EDITOR_ENGINE
+		&& IsPlaying()
+#endif
+	)
+	{
+		const float ForwardInput = static_cast<float>(ViewportInput::IsKeyDown('W')) - ViewportInput::IsKeyDown('S');
+		const float RightInput = static_cast<float>(ViewportInput::IsKeyDown('D')) - ViewportInput::IsKeyDown('A');
+		World->MoveStartupPawn(ForwardInput, RightInput, DeltaTime);
+	}
 	TickSceneObjects(DeltaTime);
 
 	if (World)
@@ -1128,14 +1268,11 @@ void CWindowsEngine::OnResize(int InWidth, int InHeight)
 	RenderConfig->ClientWidth = InWidth;
 	RenderConfig->ClientHeight = InHeight;
 	RenderingEngine->OnResize(InWidth, InHeight);
-#if !EDITOR_ENGINE
 	if (World && World->GetCamera())
 	{
-		auto* Camera = World->GetCamera();
-		Camera->SetFrustum(Camera->GetFOV(), static_cast<float>(InWidth) / InHeight,
-			Camera->GetNear(), Camera->GetFar());
+		World->GetCamera()->OnResize(InWidth, InHeight);
 	}
-#else
+#if EDITOR_ENGINE
 	if (EditorEngine)
 	{
 		EditorEngine->OnResize(InWidth, InHeight);

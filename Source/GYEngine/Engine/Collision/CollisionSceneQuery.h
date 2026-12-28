@@ -13,7 +13,8 @@ struct FCollisionSceneQuery
 		const XMVECTOR& OriginPoint,
 		const XMVECTOR& Direction,
 		const XMMATRIX& ViewInverseMatrix,
-		FCollisionResult& OutResult);
+		FCollisionResult& OutResult,
+		bool bIncludeNonPickable = false);
 
 	static bool RaycastSingle(
 		CWorld* InWorld,

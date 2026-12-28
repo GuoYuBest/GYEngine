@@ -108,6 +108,7 @@
         <ClCompile Include="EditorEngine\SelectEditor\OperationHandle\ScalingArrow.cpp" />
         <ClCompile Include="EditorEngine\ToolbarEditor\ToolbarEditor.cpp" />
         <ClCompile Include="Engine\Actor\Core\ActorObject.cpp" />
+        <ClCompile Include="Engine\Actor\Pawn.cpp" />
         <ClCompile Include="Engine\Actor\Light\Core\Light.cpp" />
         <ClCompile Include="Engine\Actor\Light\Core\RangeLight.cpp" />
         <ClCompile Include="Engine\Actor\Light\ParallelLight.cpp" />
@@ -373,6 +374,8 @@
         <ClInclude Include="EditorEngine\SelectEditor\OperationHandle\ScalingArrow.h" />
         <ClInclude Include="EditorEngine\ToolbarEditor\ToolbarEditor.h" />
         <ClInclude Include="Engine\Actor\Core\ActorObject.h" />
+        <ClInclude Include="Engine\Actor\CameraActor.h" />
+        <ClInclude Include="Engine\Actor\Pawn.h" />
         <ClInclude Include="Engine\Actor\Light\Core\Light.h" />
         <ClInclude Include="Engine\Actor\Light\Core\RangeLight.h" />
         <ClInclude Include="Engine\Actor\Light\ParallelLight.h" />

@@ -88,7 +88,18 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageEdi
 - 在场景视口用左键选择对象。重叠的可拾取物体按命中距离选择，选中后同步更新大纲、详情、高亮和操纵器。点击空白处可以取消选择。
 - 通过操纵器移动、旋转和缩放对象，在详情面板查看组件并编辑已注册的属性。
 - 从 `Windows` 菜单管理 `OutLine`、`DetailsEditor`、`Browse Editor` 和 `Log` 面板。窗口支持停靠和布局保存。
-- 场景视口上方中央的 **Play** 使用当前关卡内容创建试玩世界，包括尚未保存的场景修改。试玩在编辑器视口内运行，支持现有相机导航。点同一位置的 **Stop** 返回原编辑世界，试玩中产生的修改随试玩世界销毁。
+- 场景视口上方中央的 **Play** 使用当前关卡内容创建试玩世界，包括尚未保存的场景修改。试玩在编辑器视口内运行。点同一位置的 **Stop** 返回原编辑世界，试玩中产生的修改随试玩世界销毁。
+
+通过 **Windows → Place Actors** 打开放置面板，将对象拖入中央场景视口。对象在鼠标指向的表面附近生成，自动选中，可通过视口操纵器或 **DetailsEditor** 调整。
+
+| 对象 | 用途 |
+| --- | --- |
+| Actor | 空场景对象，可以在大纲中选中并调整变换。 |
+| Static Mesh | 默认以立方体显示。通过 **Change Mesh...** 换成已导入的 OBJ 或 FBX 网格，通过材质编辑器应用材质。 |
+| Pawn | 可控制的立方体。在详情中启用 **Control on Start** 后，进入 Play 或启动独立游戏时可用 `W`、`A`、`S`、`D` 水平移动。 |
+| Camera | 固定游戏视角。可以调整变换和垂直视野角，在详情中启用 **Use on Start** 后供 Play 和独立游戏使用。 |
+
+关卡可以各指定一个开局 Pawn 和相机。尚未指定时，新放入的 Pawn 或 Camera 会作为开局对象，之后可在详情中切换。关卡会保存这些对象、变换和开局设置。没有指定游戏相机时，Play 和独立游戏使用关卡保存的视口相机，按住右键可以导航。
 
 | 操作 | 按键 |
 | --- | --- |
@@ -162,7 +173,7 @@ foreach ($preset in 'material', 'outdoor', 'indoor') {
 
 - [Content/Levels](Content/Levels/) 存放默认展厅 `Gallery.gylevel` 和五个光照测试关卡。普通启动加载展厅。**Scenes** 菜单与 **Browse Editor → Content → Levels** 打开同一批关卡资产。
 - **Scenes → New Level** 在独立窗口创建带地面和基本光照的关卡。**Open Level…** 在当前窗口切换关卡，保留面板布局；有未保存的场景改动时可保存、放弃或取消。目标文件无法加载时会留在当前关卡。**Save Level** 保存当前文件，**Save Level As…** 写入指定位置。
-- 每个 `CWorld` 加载一个关卡。首版保存内置网格、导入模型、灯光、天空和雾，以及它们的变换、材质实例参数、资源引用和编辑器相机视角。遇到其他 Actor 类型会提示对象名称。操作手柄、选中状态和窗口布局属于编辑器会话。
+- 每个 `CWorld` 加载一个关卡。关卡保存放置面板中的对象、内置网格、导入模型、灯光、天空和雾，以及各类型支持的变换、材质实例参数、资源引用和编辑器相机视角。遇到其他 Actor 类型会提示对象名称。操作手柄、选中状态和窗口布局属于编辑器会话。
 - 光照测试场景自带的静态反弹数据只用于匹配的布局和灯光。修改后可在 **Lighting → Indoor Bake** 中重新烘焙，应用结果后再保存关卡。重开关卡时会核对烘焙数据与场景是否匹配。
 - `GYEngine.exe --open-level <file.gylevel>` 可直接启动到关卡。`GYEngine.exe --level-baseline <file.gylevel> <new-output-directory> [levels-to-switch-through...]` 使用关卡保存的相机采集图像和 D3D12 时间戳。可选路径用于在同一个隐藏窗口中连续切换关卡，采集最后成功加载的场景。
 - `GYEngine.exe --play-baseline <file.gylevel> <new-output-directory>` 在后台执行两轮 Play 和 Stop，核对同一窗口、输入隔离及未保存编辑状态的恢复，然后采集编辑场景图像和 D3D12 时间戳。

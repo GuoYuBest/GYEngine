@@ -9,6 +9,7 @@
 
 struct FInputKey;
 class CInputComponent;
+class GCameraActor;
 
 class GCamera :public GClientViewport,public IDirectXDeviceInterfece
 {
@@ -21,6 +22,8 @@ public:
 
 	void OnInitialize() override;
 	void Tick(float DeltaTime) override;
+	void OnResize(int Width, int Height) override;
+	void SetGameplayView(GCameraActor& SceneCamera);
 #if EDITOR_ENGINE
 	virtual void OnClickedScreen(int X, int Y);
 #endif
@@ -40,4 +43,5 @@ private:
 
 	POINT LastMousePosition{};
 	bool bRightMouseDown = false;
+	bool bFixedGameplayView = false;
 };
