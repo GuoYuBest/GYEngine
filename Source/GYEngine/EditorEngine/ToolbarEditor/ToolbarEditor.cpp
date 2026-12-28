@@ -13,6 +13,7 @@
 #include "../../Engine/Config/EngineRenderConfig.h"
 #include "../../Engine/Debug/Log/SimpleLog.h"
 
+#include <algorithm>
 #include <commdlg.h>
 #include <shellapi.h>
 #include <cstdint>
@@ -306,6 +307,51 @@ void FToolbarEditor::UpdateGamePackage(std::string& Message)
 	}
 }
 
+void FToolbarEditor::DrawViewportPlayControls(const ImVec2& ScenePosition, const ImVec2& SceneSize)
+{
+	if (SceneSize.x <= 0.f || SceneSize.y <= 0.f)
+	{
+		return;
+	}
+
+	auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+	const bool bPlaying = Engine && Engine->IsPlaying();
+	const bool bCanTogglePlay = Engine && Engine->GetWorld() && !Engine->HasPendingPlayTransition() &&
+		(bPlaying || (!PendingLevelPath && !bPromptForLevelSwitch));
+	const float ButtonWidth = (std::min)(SceneSize.x, ImGui::GetFontSize() * 5.f);
+	ImGui::SetNextWindowPos(ImVec2(ScenePosition.x + (SceneSize.x - ButtonWidth) * 0.5f,
+		ScenePosition.y + ImGui::GetFontSize() * 0.5f));
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+	const ImGuiWindowFlags Flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+		ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+		ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoFocusOnAppearing;
+	if (ImGui::Begin("##ViewportPlayControls", nullptr, Flags))
+	{
+		ImGui::BeginDisabled(!bCanTogglePlay);
+		if (ImGui::Button(bPlaying ? "Stop" : "Play", ImVec2(ButtonWidth, 0.f)))
+		{
+			std::string Error;
+			if (bPlaying)
+			{
+				Engine->QueueStop(Error);
+			}
+			else
+			{
+				Engine->QueuePlay(Error);
+			}
+			if (!Error.empty())
+			{
+				LevelSwitchError = std::move(Error);
+			}
+		}
+		ImGui::EndDisabled();
+	}
+	ImGui::End();
+	ImGui::PopStyleVar(2);
+}
+
 void FToolbarEditor::DrawEditor(float DeltaTime)
 {
 	auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
@@ -451,21 +497,6 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			ImGui::EndMenu();
 		}
 
-		const bool bCanTogglePlay = Engine && World && !bPlayPending &&
-			(bPlaying || (!PendingLevelPath && !bPromptForLevelSwitch));
-		ImGui::BeginDisabled(!bCanTogglePlay);
-		if (ImGui::Button(bPlaying ? "Stop" : "Play"))
-		{
-			if (bPlaying)
-			{
-				Engine->QueueStop(LevelMessage);
-			}
-			else
-			{
-				Engine->QueuePlay(LevelMessage);
-			}
-		}
-		ImGui::EndDisabled();
 		ImGui::EndMainMenuBar();
 	}
 	if (!bPlaying && !bPlayPending && PendingLevelPath && !bPromptForLevelSwitch)

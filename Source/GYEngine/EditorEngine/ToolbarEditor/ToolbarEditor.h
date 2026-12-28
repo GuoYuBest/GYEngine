@@ -11,6 +11,7 @@ namespace LevelEditor
 }
 
 struct FEditorWindowVisibility;
+struct ImVec2;
 
 class FToolbarEditor :public FEditorBase
 {
@@ -23,6 +24,7 @@ public:
 	virtual void InitializeEditor();
 	virtual void DrawEditor(float DeltaTime);
 	virtual void ShutdownEditor() ;
+	void DrawViewportPlayControls(const ImVec2& ScenePosition, const ImVec2& SceneSize);
 
 private:
 	void StartGamePackage(const std::filesystem::path& LevelPath, std::string& Message);

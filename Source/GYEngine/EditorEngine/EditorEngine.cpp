@@ -315,6 +315,8 @@ void CEditorEngine::ShutdownEditor()
 void CEditorEngine::DrawWorkspace()
 {
 	const ImGuiViewport* Viewport = ImGui::GetMainViewport();
+	ImVec2 ScenePosition = Viewport->WorkPos;
+	ImVec2 SceneSize = Viewport->WorkSize;
 	ImGui::SetNextWindowPos(Viewport->WorkPos);
 	ImGui::SetNextWindowSize(Viewport->WorkSize);
 	ImGui::SetNextWindowViewport(Viewport->ID);
@@ -364,9 +366,17 @@ void CEditorEngine::DrawWorkspace()
 #if EDITOR_ENGINE
 		const auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
 		const auto* SceneNode = ImGui::DockBuilderGetCentralNode(WorkspaceDockId);
-		if (SceneNode && (!Engine || !Engine->IsPlaying()))
+		if (SceneNode)
 		{
-			DrawViewportPerformance(*SceneNode, WindowVisibility.bPerformanceDetails);
+			if (SceneNode->Size.x > 0.f && SceneNode->Size.y > 0.f)
+			{
+				ScenePosition = SceneNode->Pos;
+				SceneSize = SceneNode->Size;
+			}
+			if (!Engine || !Engine->IsPlaying())
+			{
+				DrawViewportPerformance(*SceneNode, WindowVisibility.bPerformanceDetails);
+			}
 		}
 #endif
 		if (ImGui::GetFrameCount() == 1)
@@ -377,4 +387,5 @@ void CEditorEngine::DrawWorkspace()
 	}
 
 	ImGui::End();
+	ToolbarEditor->DrawViewportPlayControls(ScenePosition, SceneSize);
 }
