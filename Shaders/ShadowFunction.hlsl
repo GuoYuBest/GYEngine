@@ -37,41 +37,50 @@ cbuffer AdvancedShadowBuffer : register(b1, space3)
 	CascadeShadowView CascadeViews[6];
 };
 
+static const float PlanarMaxRadius = 8.f;
+static const float PlanarFilterPadding = 0.75f;
+// Allow an extra pair for a footprint whose left edge crosses the pairing grid.
+static const int PlanarMaxFilterPairs = (int)(PlanarMaxRadius + PlanarFilterPadding) + 2;
+
 float GetPlanarPenumbra(Light L, float4x4 ShadowTransform, int Slice,
 	float3 Receiver, float2 Gradient, float2 Texel)
 {
 	const float2 MinUV = Texel * 0.5f;
-	const float SearchRadius = 3.f;
+	const float SearchStep = 4.5f;
+	const bool IsDirectional = L.LightType == 0;
+	const float3x3 Axes = transpose((float3x3)ShadowTransform);
+	const float DepthPerUnit = length(Axes[2]);
+	const float BlockerFadeDepth = IsDirectional ? max(0.08f * DepthPerUnit, 1.e-6f) : 0.0005f;
 	float BlockerDepthSum = 0.f;
-	int BlockerCount = 0;
-	[unroll]
-	for (int Row = -1; Row <= 1; ++Row)
+	float BlockerWeightSum = 0.f;
+	[loop]
+	for (int Row = -2; Row <= 2; ++Row)
 	{
-		[unroll]
-		for (int Column = -1; Column <= 1; ++Column)
+		[loop]
+		for (int Column = -2; Column <= 2; ++Column)
 		{
-			const float2 UV = clamp(Receiver.xy + float2(Column, Row) * Texel * SearchRadius, MinUV, 1.f - MinUV);
+			// Search beyond the largest filter footprint so its outer edge can fade out.
+			const float2 Offset = float2(Column, Row);
+			const float2 UV = clamp(Receiver.xy + Offset * Texel * SearchStep, MinUV, 1.f - MinUV);
 			const float Blocker = SimpleShadowMap.SampleLevel(TextureSampler, float3(UV, Slice), 0.f) -
 				dot(Gradient, UV - Receiver.xy);
-			if (Blocker < Receiver.z)
-			{
-				BlockerDepthSum += Blocker;
-				++BlockerCount;
-			}
+			const float Weight = saturate((Receiver.z - Blocker) / BlockerFadeDepth) /
+				(1.f + 0.30f * dot(Offset, Offset));
+			BlockerDepthSum += Blocker * Weight;
+			BlockerWeightSum += Weight;
 		}
 	}
 
-	float Radius = 1.f;
-	if (BlockerCount > 0)
+	float Penumbra = 0.f;
+	if (BlockerWeightSum > 1.e-6f)
 	{
-		const float Blocker = BlockerDepthSum / BlockerCount;
-		if (L.LightType == 0)
+		const float Blocker = BlockerDepthSum / BlockerWeightSum;
+		if (IsDirectional)
 		{
-			const float3x3 Axes = transpose((float3x3)ShadowTransform);
-			const float WorldSeparation = (Receiver.z - Blocker) / max(length(Axes[2]), 1.e-6f);
+			const float WorldSeparation = (Receiver.z - Blocker) / max(DepthPerUnit, 1.e-6f);
 			const float TexelsPerUnit = length(Axes[0]) / Texel.x;
 			// Directional emitter angular radius is fixed for this opt-in filter.
-			Radius += WorldSeparation * 0.05f * TexelsPerUnit;
+			Penumbra = WorldSeparation * 0.05f * TexelsPerUnit;
 		}
 		else
 		{
@@ -80,10 +89,60 @@ float GetPlanarPenumbra(Light L, float4x4 ShadowTransform, int Slice,
 			const float Span = Far - Near;
 			const float ReceiverDistance = Near * Far / max(Far - Receiver.z * Span, 1.e-5f);
 			const float BlockerDistance = Near * Far / max(Far - Blocker * Span, 1.e-5f);
-			Radius += 6.f * (ReceiverDistance - BlockerDistance) / max(BlockerDistance, Near);
+			Penumbra = 6.f * (ReceiverDistance - BlockerDistance) / max(BlockerDistance, Near);
 		}
 	}
-	return clamp(Radius, 1.f, 8.f);
+	return 1.f + clamp(Penumbra, 0.f, PlanarMaxRadius - 1.f) * smoothstep(0.f, 0.35f, BlockerWeightSum);
+}
+
+float3 GetPlanarFilterPair(float First, float Center, float Support, float TexelDepthSlope)
+{
+	// A bilinear comparison uses one depth reference for both texel centers.
+	// Bias toward the nearer receiver depth and fade the bias when that texel has negligible weight.
+	const float2 Distance = abs(First + float2(0.f, 1.f) - Center);
+	const float2 Weights = 1.f - smoothstep(0.25f * Support, Support, Distance);
+	const float Weight = Weights.x + Weights.y;
+	const float Fraction = Weights.y / max(Weight, 1.e-6f);
+	const float OffsetToNearerTexel = TexelDepthSlope >= 0.f ? Fraction : 1.f - Fraction;
+	const float DepthBias = abs(TexelDepthSlope) * OffsetToNearerTexel * saturate(32.f * (1.f - OffsetToNearerTexel));
+	return float3(First + 0.5f + Fraction, Weight, DepthBias);
+}
+
+float FilterSoftPlanarShadow(float3 Receiver, float2 Gradient, float2 Texel, int Slice, float Radius)
+{
+	const float Support = Radius + PlanarFilterPadding;
+	const float2 Center = Receiver.xy / Texel - 0.5f;
+	// Keep pairing on the texel grid. Bilinear PCF covers each weighted 2x2 block
+	// without the gaps that arise from stretching a fixed-size sampling lattice.
+	const int2 First = int2(floor(0.5f * (Center - Support))) * 2;
+	const int2 Last = int2(floor(Center + Support));
+	const float2 MinUV = Texel * 0.5f;
+	const float2 TexelDepthSlope = Gradient * Texel;
+	const int ColumnCount = ((Last.x - First.x) >> 1) + 1;
+	float3 ColumnPairs[PlanarMaxFilterPairs];
+	[loop]
+	for (int Column = 0; Column < ColumnCount; ++Column)
+	{
+		ColumnPairs[Column] = GetPlanarFilterPair(float(First.x + Column * 2), Center.x, Support, TexelDepthSlope.x);
+	}
+	float Sum = 0.f;
+	float WeightSum = 0.f;
+	[loop]
+	for (int Row = First.y; Row <= Last.y; Row += 2)
+	{
+		const float3 RowPair = GetPlanarFilterPair(float(Row), Center.y, Support, TexelDepthSlope.y);
+		[loop]
+		for (int Column = 0; Column < ColumnCount; ++Column)
+		{
+			const float3 ColumnPair = ColumnPairs[Column];
+			const float Weight = RowPair.y * ColumnPair.y;
+			const float2 UV = clamp(float2(ColumnPair.x, RowPair.x) * Texel, MinUV, 1.f - MinUV);
+			const float Depth = Receiver.z + dot(Gradient, UV - Receiver.xy) - ColumnPair.z - RowPair.z;
+			Sum += Weight * SimpleShadowMap.SampleCmpLevelZero(ShadowSampler, float3(UV, Slice), Depth);
+			WeightSum += Weight;
+		}
+	}
+	return Sum / max(WeightSum, 1.e-6f);
 }
 
 float FilterAdvancedPlanarShadow(Light L, float4 WorldPosition, float3 ReceiverNormal,
@@ -103,28 +162,29 @@ float FilterAdvancedPlanarShadow(Light L, float4 WorldPosition, float3 ReceiverN
 			const bool IsDirectional = L.LightType == 0;
 			const float2 Gradient = IsDirectional ? GetDirectionalShadowDepthGradient(ShadowTransform, ReceiverNormal) : 0.f;
 			const float Depth = Projected.z - (IsDirectional ? 0.00002f : 0.0001f);
-			float Radius = 1.f;
 			[branch]
 			if (UseSoftShadows)
 			{
-				Radius = GetPlanarPenumbra(L, ShadowTransform, Slice, float3(Projected.xy, Depth), Gradient, Texel);
+				const float3 Receiver = float3(Projected.xy, Depth);
+				const float Radius = GetPlanarPenumbra(L, ShadowTransform, Slice, Receiver, Gradient, Texel);
+				Visibility = FilterSoftPlanarShadow(Receiver, Gradient, Texel, Slice, Radius);
 			}
-			const int TapRadius = Radius > 1.f ? 2 : 1;
-			const float2 Step = Texel * (Radius / TapRadius);
-			float Sum = 0.f;
-			[loop]
-			for (int Row = -TapRadius; Row <= TapRadius; ++Row)
+			else
 			{
-				[loop]
-				for (int Column = -TapRadius; Column <= TapRadius; ++Column)
+				float Sum = 0.f;
+				[unroll]
+				for (int Row = -1; Row <= 1; ++Row)
 				{
-					const float2 UV = clamp(Projected.xy + float2(Column, Row) * Step, MinUV, 1.f - MinUV);
-					const float SampleDepth = Depth + dot(Gradient, UV - Projected.xy);
-					Sum += SimpleShadowMap.SampleCmpLevelZero(ShadowSampler, float3(UV, Slice), SampleDepth);
+					[unroll]
+					for (int Column = -1; Column <= 1; ++Column)
+					{
+						const float2 UV = clamp(Projected.xy + float2(Column, Row) * Texel, MinUV, 1.f - MinUV);
+						const float SampleDepth = Depth + dot(Gradient, UV - Projected.xy);
+						Sum += SimpleShadowMap.SampleCmpLevelZero(ShadowSampler, float3(UV, Slice), SampleDepth);
+					}
 				}
+				Visibility = Sum / 9.f;
 			}
-			const int Diameter = 2 * TapRadius + 1;
-			Visibility = Sum / (Diameter * Diameter);
 		}
 	}
 	return Visibility;
