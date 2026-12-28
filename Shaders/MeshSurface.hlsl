@@ -425,7 +425,9 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 		const float NoV = saturate(dot(ModelNormal, ViewDirection));
 		const float3 Fresnel = FresnelSchlickRoughness(NoV, F0, Roughness);
 		const float3 Bounce = SampleIndoorBounce(MVOut.WorldPosition.xyz, ModelNormal);
-		FinalColor += Bounce * BaseColor * (1.f - Metallic) * (1.f - Fresnel) * AmbientAccessibility;
+		// The volume already accounts for static visibility. Keep SSAO as a local contact correction.
+		const float BounceAccessibility = lerp(1.f, AmbientAccessibility, 0.35f);
+		FinalColor += Bounce * BaseColor * (1.f - Metallic) * (1.f - Fresnel) * BounceAccessibility;
 	}
 #endif
 	MVOut.Color = float4(FinalColor, Material.BaseColor.a);

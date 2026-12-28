@@ -42,6 +42,7 @@ float4 PixelShaderMain(MeshVertexOut MVOut) : SV_TARGET
 	const float3 AmbientLightDirection = NoiseLengthSquared > 1.e-8f
 		? Noise * rsqrt(NoiseLengthSquared) : float3(0.f, 0.f, 1.f);
 
+	const float RadiusSquared = OcclusionRadius * OcclusionRadius;
 	float OcclusionValue = 0.f;
 	for (int SampleIndex = 0; SampleIndex < SAMPLE_VOLUME_NUM; ++SampleIndex)
 	{
@@ -71,9 +72,14 @@ float4 PixelShaderMain(MeshVertexOut MVOut) : SV_TARGET
 		const float LengthSquared = dot(ToOccluder, ToOccluder);
 		if (Attenuation > 0.f && LengthSquared > 1.e-8f)
 		{
-			OcclusionValue += saturate(dot(N, ToOccluder) * rsqrt(LengthSquared)) * Attenuation;
+			// A nearby view depth alone does not make a projected sample a contact occluder.
+			const float ContactWeight = 1.f - smoothstep(0.25f * RadiusSquared, 4.f * RadiusSquared, LengthSquared);
+			OcclusionValue += saturate(dot(N, ToOccluder) * rsqrt(LengthSquared)) * Attenuation * ContactWeight;
 		}
 	}
 
-	return pow(saturate(1.f - OcclusionValue / SAMPLE_VOLUME_NUM), 6.f);
+	// Keep some sky contribution even when several samples meet along a seam.
+	const float Visibility = saturate(1.f - OcclusionValue / SAMPLE_VOLUME_NUM);
+	const float VisibilitySquared = Visibility * Visibility;
+	return lerp(0.28f, 1.f, VisibilitySquared * VisibilitySquared);
 }
