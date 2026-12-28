@@ -59,6 +59,10 @@ public:
 	bool BeginSceneReplacement();
 	bool CommitSceneReplacement();
 	void CancelSceneReplacement();
+#if EDITOR_ENGINE
+	bool CommitSceneReplacementForPlay();
+	bool EndPlayScene();
+#endif
 	const FFramePerformance& GetFramePerformance() const { return FramePerformance; }
 public:
 	void StartSetMainViewportRenderTarget();
@@ -92,8 +96,11 @@ protected:
 
 private:
 	struct FSceneReplacement;
+	bool FinishSceneReplacement();
+	void RestoreSceneResources(FSceneReplacement& Previous);
 	std::unique_ptr<FSceneReplacement> SceneReplacement;
 #if EDITOR_ENGINE
+	std::unique_ptr<FSceneReplacement> PlayEditorScene;
 	FIMGUIPipeline EditorPipeline;
 	static constexpr bool bEditorRenderingEnabled = true;
 #else

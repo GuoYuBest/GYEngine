@@ -5,6 +5,12 @@
 #include "../Config/EngineRenderConfig.h"
 #include "../Debug/Log/SimpleLog.h"
 #include "Core/Path/EnginePath.h"
+#if EDITOR_ENGINE
+#include "../Actor/Light/Core/Light.h"
+#include "../Component/InputComponent.h"
+#include "../Component/Light/Core/LightComponent.h"
+#include "../Component/Mesh/Core/MeshComponent.h"
+#endif
 
 namespace
 {
@@ -84,6 +90,72 @@ void CWorld::InitializeLevelObjects()
 		Object->OnInitialize();
 	}
 }
+
+#if EDITOR_ENGINE
+bool CWorld::CapturePlayLevel(CLevel& Snapshot, std::string& Error) const
+{
+	return CaptureLevel(Snapshot, Error);
+}
+
+bool CWorld::LoadPlayLevel(CLevel&& Snapshot, std::string& Error)
+{
+	if (!PopulateLevel(std::move(Snapshot), {}, Error))
+	{
+		return false;
+	}
+	for (auto* Actor : ActorObjects)
+	{
+		if (const auto* Light = dynamic_cast<const GLight*>(Actor))
+		{
+			auto* Component = const_cast<CLightComponent*>(Light->GetLightComponent());
+			if (auto* Glyph = Component ? Component->GetLightMesh() : nullptr)
+			{
+				Glyph->SetVisible(false);
+			}
+		}
+	}
+	return true;
+}
+
+void CWorld::SetLevelInputEnabled(bool bEnabled)
+{
+	if (bEnabled)
+	{
+		for (auto* Input : SuspendedInputs)
+		{
+			Input->OnInitialize();
+		}
+		SuspendedInputs.clear();
+		return;
+	}
+	const auto Objects = CollectLevelObjects();
+	SuspendedInputs.reserve(Objects.size());
+	for (auto* Object : Objects)
+	{
+		if (auto* Input = dynamic_cast<CInputComponent*>(Object); Input && Input->HasViewportBindings())
+		{
+			SuspendedInputs.push_back(Input);
+			Input->OnShutdown();
+		}
+	}
+}
+
+void CWorld::ShutdownLevelObjects()
+{
+	const auto Objects = CollectLevelObjects();
+	for (auto It = Objects.rbegin(); It != Objects.rend(); ++It)
+	{
+		try
+		{
+			(*It)->OnShutdown();
+		}
+		catch (const std::exception& Exception)
+		{
+			Engine_Log_Error("Play object shutdown failed: %s", Exception.what());
+		}
+	}
+}
+#endif
 
 bool CWorld::HasUnsavedLevelChanges() const
 {
@@ -185,7 +257,17 @@ bool CWorld::LoadLevel(const std::filesystem::path& Path, std::string& Error)
 		return false;
 	}
 	CLevel LoadedLevel;
-	if (!LoadedLevel.Load(Path, Error) || !LoadedLevel.Populate(*this, Error))
+	return LoadedLevel.Load(Path, Error) && PopulateLevel(std::move(LoadedLevel), Path, Error);
+}
+
+bool CWorld::PopulateLevel(CLevel&& LoadedLevel, const std::filesystem::path& Path, std::string& Error)
+{
+	if (!ActorObjects.empty() || !LevelPath.empty())
+	{
+		Error = "Open the Level in a fresh world.";
+		return false;
+	}
+	if (!LoadedLevel.Populate(*this, Error))
 	{
 		return false;
 	}

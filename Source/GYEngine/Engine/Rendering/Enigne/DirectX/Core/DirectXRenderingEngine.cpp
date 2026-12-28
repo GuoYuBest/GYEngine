@@ -143,6 +143,9 @@ struct CDirectXRenderingEngine::FSceneReplacement
 	ComPtr<ID3D12DescriptorHeap> PreviousRTVHeap;
 	ComPtr<ID3D12DescriptorHeap> PreviousDSVHeap;
 	bool bRecording = true;
+#if EDITOR_ENGINE
+	bool bBackBuffersChanged = false;
+#endif
 	UINT64 SubmittedFenceValue = 0;
 };
 
@@ -250,6 +253,12 @@ int CDirectXRenderingEngine::PostInitialize()
 
 bool CDirectXRenderingEngine::BeginSceneReplacement()
 {
+#if EDITOR_ENGINE
+	if (PlayEditorScene)
+	{
+		return false;
+	}
+#endif
 	if (SceneReplacement || bRenderFailed || !WaitForGPUCommands())
 	{
 		return false;
@@ -300,6 +309,16 @@ bool CDirectXRenderingEngine::BeginSceneReplacement()
 
 bool CDirectXRenderingEngine::CommitSceneReplacement()
 {
+	if (!FinishSceneReplacement())
+	{
+		return false;
+	}
+	SceneReplacement.reset();
+	return true;
+}
+
+bool CDirectXRenderingEngine::FinishSceneReplacement()
+{
 	if (!SceneReplacement || !SceneReplacement->bRecording)
 	{
 		return false;
@@ -338,7 +357,6 @@ bool CDirectXRenderingEngine::CommitSceneReplacement()
 
 	GraphicsCommandList = std::move(SceneReplacement->PreviousCommandList);
 	CommandAllocator = std::move(SceneReplacement->PreviousAllocator);
-	SceneReplacement.reset();
 	ScreenLightingNormalTexture = nullptr;
 	SuspendFramePerformance();
 	return true;
@@ -364,16 +382,75 @@ void CDirectXRenderingEngine::CancelSceneReplacement()
 	}
 	GraphicsCommandList = std::move(SceneReplacement->PreviousCommandList);
 	CommandAllocator = std::move(SceneReplacement->PreviousAllocator);
-	RTVHeap = std::move(SceneReplacement->PreviousRTVHeap);
-	DSVHeap = std::move(SceneReplacement->PreviousDSVHeap);
+	RestoreSceneResources(*SceneReplacement);
+	SceneReplacement.reset();
+}
+
+void CDirectXRenderingEngine::RestoreSceneResources(FSceneReplacement& Previous)
+{
+	RTVHeap = std::move(Previous.PreviousRTVHeap);
+	DSVHeap = std::move(Previous.PreviousDSVHeap);
 	MeshManage->ReleaseInstanceReflection();
 	LightManage->ReleaseInstanceReflection();
 	delete MeshManage;
 	delete LightManage;
-	MeshManage = SceneReplacement->PreviousMeshManage.release();
-	LightManage = SceneReplacement->PreviousLightManage.release();
-	SceneReplacement.reset();
+	MeshManage = Previous.PreviousMeshManage.release();
+	LightManage = Previous.PreviousLightManage.release();
 }
+
+#if EDITOR_ENGINE
+bool CDirectXRenderingEngine::CommitSceneReplacementForPlay()
+{
+	if (PlayEditorScene || !FinishSceneReplacement())
+	{
+		return false;
+	}
+	PlayEditorScene = std::move(SceneReplacement);
+	return true;
+}
+
+bool CDirectXRenderingEngine::EndPlayScene()
+{
+	if (!PlayEditorScene || bRenderFailed || !WaitForGPUCommands())
+	{
+		return false;
+	}
+
+	const bool bBackBuffersChanged = PlayEditorScene->bBackBuffersChanged;
+	if (bBackBuffersChanged)
+	{
+		// The swap chain and main depth buffer are shared. Refresh the reserved
+		// prefix of each heap while keeping the editor pipeline's private slots.
+		D3dDevice->CopyDescriptorsSimple(static_cast<UINT>(SwapChainBuffer.size()),
+			PlayEditorScene->PreviousRTVHeap->GetCPUDescriptorHandleForHeapStart(),
+			RTVHeap->GetCPUDescriptorHandleForHeapStart(), D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+		D3dDevice->CopyDescriptorsSimple(1,
+			PlayEditorScene->PreviousDSVHeap->GetCPUDescriptorHandleForHeapStart(),
+			DSVHeap->GetCPUDescriptorHandleForHeapStart(), D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+	}
+
+	RestoreSceneResources(*PlayEditorScene);
+	PlayEditorScene.reset();
+	ScreenLightingNormalTexture = nullptr;
+	SuspendFramePerformance();
+
+	if (bBackBuffersChanged && CheckRenderResult(CommandAllocator->Reset(), "Reset allocator (stop Play resize)") &&
+		CheckRenderResult(GraphicsCommandList->Reset(CommandAllocator.Get(), nullptr), "Reset command list (stop Play resize)"))
+	{
+		World->GetCamera()->OnResize(BackBufferWidth, BackBufferHeight);
+		MeshManage->OnResize(BackBufferWidth, BackBufferHeight);
+		if (CheckRenderResult(GraphicsCommandList->Close(), "Close command list (stop Play resize)"))
+		{
+			ID3D12CommandList* CommandList[] = { GraphicsCommandList.Get() };
+			CommandQueue->ExecuteCommandLists(_countof(CommandList), CommandList);
+			WaitForGPUCommands();
+		}
+	}
+	// GPU errors after the exchange post a quit message. Ownership has already
+	// returned to the editor, even when no later frame can use its resources.
+	return true;
+}
+#endif
 
 void CDirectXRenderingEngine::UpdateCalculations(float DeltaTime, const FViewportInfo& ViewportInfo)
 {
@@ -407,9 +484,14 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 
 	StartSetMainViewportRenderTarget();
 
-	if (bLightingBaseline || !bEditorRenderingEnabled)
+#if EDITOR_ENGINE
+	const bool bDrawEditorLayers = bEditorRenderingEnabled && !PlayEditorScene;
+#else
+	constexpr bool bDrawEditorLayers = false;
+#endif
+	if (bLightingBaseline || !bDrawEditorLayers)
 	{
-		Pipeline->DrawScene(DeltaTime, bEditorRenderingEnabled);
+		Pipeline->DrawScene(DeltaTime, bDrawEditorLayers);
 	}
 	else
 	{
@@ -821,6 +903,12 @@ bool CDirectXRenderingEngine::ResizeBackBuffers(int Width, int Height)
 	{
 		return false;
 	}
+#if EDITOR_ENGINE
+	if (PlayEditorScene)
+	{
+		PlayEditorScene->bBackBuffersChanged = true;
+	}
+#endif
 
 	for (auto& Buffer : SwapChainBuffer)
 	{

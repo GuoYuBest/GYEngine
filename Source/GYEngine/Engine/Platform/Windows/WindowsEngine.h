@@ -5,11 +5,13 @@
 #include "../../Core/Viewport/ViewportInfo.h"
 #include "../../Rendering/Enigne/Core/RenderingEngine.h"
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
 #if EDITOR_ENGINE
 enum class ELightingBaselineScene;
+struct FEngineRenderConfig;
 #endif
 class CDirectXRenderingEngine;
 class CWorld;
@@ -42,6 +44,10 @@ public:
 	CWorld* GetWorld()const { return World; }
 #if EDITOR_ENGINE
 	bool QueueLevelSwitch(const std::filesystem::path& Path, std::string& Error);
+	bool QueuePlay(std::string& Error);
+	bool QueueStop(std::string& Error);
+	bool IsPlaying() const { return EditingWorld != nullptr; }
+	bool HasPendingPlayTransition() const { return PendingPlayTransition != EPlayTransition::None; }
 #endif
 public:
 
@@ -49,8 +55,13 @@ public:
 
 protected:
 #if EDITOR_ENGINE
+	enum class EPlayTransition { None, Start, Stop };
 	bool ConfigureStartupScene();
 	bool SwitchLevel(const std::filesystem::path& Path, std::string& Error);
+	bool BeginPlay(std::string& Error);
+	bool EndPlay(std::string& Error);
+	bool ProcessPlayTransition(std::string& Error);
+	bool VerifyPlayBaseline(std::string& Error);
 	ELightingBaselineScene LightingScene{};
 	bool bTestScene = false;
 	bool bNewLevel = false;
@@ -60,11 +71,19 @@ protected:
 	std::vector<std::filesystem::path> BaselineLevelSwitches;
 	size_t NextBaselineLevelSwitch = 0;
 	bool bBaselineFrameDrawn = false;
+	bool bPlayBaseline = false;
+	bool bPlayBaselineVerified = false;
+	bool bDiscardPlayTransitionDelta = false;
+	bool bPlayObjectsShutDown = false;
+	EPlayTransition PendingPlayTransition = EPlayTransition::None;
+	CWorld* EditingWorld = nullptr;
+	std::unique_ptr<FEngineRenderConfig> EditingRenderConfig;
 #else
 	bool ConfigureGameStartup();
 #endif
 	bool ConfigureLevelCapture(const std::filesystem::path& OutputDirectory);
 	void UpdateLevelBaselineViewport();
+	void TickSceneObjects(float DeltaTime);
 	HWND MainWindowHandle = nullptr;//主windows句柄
 	FViewportInfo LightingBaselineViewport{};
 	bool bLightingBaseline = false;

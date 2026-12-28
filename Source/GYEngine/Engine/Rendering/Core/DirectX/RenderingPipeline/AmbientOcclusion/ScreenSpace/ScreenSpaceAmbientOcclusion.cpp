@@ -193,7 +193,7 @@ void FScreenSpaceAmbientOcclusion::DrawResources(float DeltaTime)
 	//深度
 	GetGraphicsCommandList()->SetGraphicsRootDescriptorTable(
 		Signature_SSAO_Depth,
-		DepthBufferRenderTarget->GetGPUSRVOffset());
+		DepthBufferSRV);
 
 	//Noise
 	if (std::shared_ptr<FRenderTarget> NoiseRenderTarget = NoiseBuffer.GetRenderTarget())
@@ -399,15 +399,15 @@ void FScreenSpaceAmbientOcclusion::SaveToSSAOBuffer()
 
 void FScreenSpaceAmbientOcclusion::BuildDepthBuffer()
 {
-	DepthBuffer::BuildDepthBufferDescriptors(
-		GeometryMap->GetHeap()->GetCPUDescriptorHandleForHeapStart(),
-		GeometryMap->GetHeap()->GetGPUDescriptorHandleForHeapStart(),
-		GetDescriptorHandleIncrementSizeByCBV_SRV_UAV(),
-		GetDepthBufferSRVOffset());
+	const int DescriptorSize = GetDescriptorHandleIncrementSizeByCBV_SRV_UAV();
+	const int Offset = GetDepthBufferSRVOffset();
+	auto* Heap = GeometryMap->GetHeap();
+	const CD3DX12_CPU_DESCRIPTOR_HANDLE CpuDescriptor(Heap->GetCPUDescriptorHandleForHeapStart(), Offset, DescriptorSize);
+	DepthBufferSRV = CD3DX12_GPU_DESCRIPTOR_HANDLE(Heap->GetGPUDescriptorHandleForHeapStart(), Offset, DescriptorSize);
 
 	DepthBuffer::CreateDepthBufferSRV(
 		GetD3D12Device().Get(),
-		GetDepthStencilBuffer());
+		GetDepthStencilBuffer(), CpuDescriptor);
 }
 
 void FScreenSpaceAmbientOcclusion::DrawBlur(float DeltaTime, bool bHorizontal)

@@ -26,6 +26,12 @@ public:
 	bool HasUnsavedLevelChanges() const;
 	void RememberLevelState();
 	void InitializeLevelObjects();
+#if EDITOR_ENGINE
+	bool CapturePlayLevel(CLevel& Snapshot, std::string& Error) const;
+	bool LoadPlayLevel(CLevel&& Snapshot, std::string& Error);
+	void SetLevelInputEnabled(bool bEnabled);
+	void ShutdownLevelObjects();
+#endif
 
 	template<class T>
 	T *CreateActorObject(CClassObject* InObjectClass = NULL)
@@ -59,6 +65,10 @@ protected:
 private:
 	std::vector<CCoreMinimalObject*> CollectLevelObjects() const;
 	bool CaptureLevel(CLevel& Snapshot, std::string& Error) const;
+	bool PopulateLevel(CLevel&& Snapshot, const std::filesystem::path& Path, std::string& Error);
+#if EDITOR_ENGINE
+	std::vector<CInputComponent*> SuspendedInputs;
+#endif
 	CLevel ActiveLevel;
 	std::filesystem::path LevelPath;
 	std::string SavedSceneState;

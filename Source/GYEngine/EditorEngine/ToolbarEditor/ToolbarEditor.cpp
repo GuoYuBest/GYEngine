@@ -155,6 +155,12 @@ namespace
 
 bool LevelEditor::OpenLevel(const std::filesystem::path& Path, std::string& Error)
 {
+	if (const auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+		Engine && (Engine->IsPlaying() || Engine->HasPendingPlayTransition()))
+	{
+		Error = "Stop Play before opening another Level.";
+		return false;
+	}
 	std::error_code FileError;
 	if (!std::filesystem::is_regular_file(Path, FileError))
 	{
@@ -302,12 +308,19 @@ void FToolbarEditor::UpdateGamePackage(std::string& Message)
 
 void FToolbarEditor::DrawEditor(float DeltaTime)
 {
-	auto* World = IDirectXDeviceInterfece{}.GetWorld();
+	auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+	const bool bPlaying = Engine && Engine->IsPlaying();
+	const bool bPlayPending = Engine && Engine->HasPendingPlayTransition();
+	auto* World = Engine ? Engine->GetWorld() : nullptr;
 	std::string LevelMessage = std::exchange(LevelSwitchError, {});
-	UpdateGamePackage(LevelMessage);
+	if (!bPlaying)
+	{
+		UpdateGamePackage(LevelMessage);
+	}
 	if (ImGui::BeginMainMenuBar())
 	{
-		if (ImGui::BeginMenu("Windows"))
+		const bool bCanEdit = !bPlaying && !bPlayPending;
+		if (ImGui::BeginMenu("Windows", bCanEdit))
 		{
 			ImGui::MenuItem("OutLine", nullptr, &WindowVisibility.bOutLine);
 			ImGui::MenuItem("DetailsEditor", nullptr, &WindowVisibility.bDetails);
@@ -321,7 +334,7 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			ImGui::EndMenu();
 		}
 
-		if (ImGui::BeginMenu("Scenes"))
+		if (ImGui::BeginMenu("Scenes", bCanEdit))
 		{
 			if (ImGui::MenuItem("New Level"))
 			{
@@ -381,7 +394,7 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			ImGui::EndMenu();
 		}
 
-		if (ImGui::BeginMenu("Lighting"))
+		if (ImGui::BeginMenu("Lighting", bCanEdit))
 		{
 			FEngineRenderConfig* Config = FEngineRenderConfig::GetRenderConfig();
 			ImGui::MenuItem("Screen-Space Ambient Occlusion", nullptr, &Config->bEnableSSAO);
@@ -438,9 +451,24 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			ImGui::EndMenu();
 		}
 
+		const bool bCanTogglePlay = Engine && World && !bPlayPending &&
+			(bPlaying || (!PendingLevelPath && !bPromptForLevelSwitch));
+		ImGui::BeginDisabled(!bCanTogglePlay);
+		if (ImGui::Button(bPlaying ? "Stop" : "Play"))
+		{
+			if (bPlaying)
+			{
+				Engine->QueueStop(LevelMessage);
+			}
+			else
+			{
+				Engine->QueuePlay(LevelMessage);
+			}
+		}
+		ImGui::EndDisabled();
 		ImGui::EndMainMenuBar();
 	}
-	if (PendingLevelPath && !bPromptForLevelSwitch)
+	if (!bPlaying && !bPlayPending && PendingLevelPath && !bPromptForLevelSwitch)
 	{
 		if (World && World->HasUnsavedLevelChanges())
 		{
@@ -453,7 +481,8 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			QueuePendingLevel(LevelMessage);
 		}
 	}
-	if (bPromptForLevelSwitch && ImGui::BeginPopupModal("Unsaved Level Changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+	if (!bPlaying && !bPlayPending && bPromptForLevelSwitch &&
+		ImGui::BeginPopupModal("Unsaved Level Changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
 	{
 		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 360.f);
 		ImGui::TextUnformatted("Save changes to the current Level before opening another Level?");
@@ -509,7 +538,7 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 		}
 		ImGui::EndPopup();
 	}
-	if (World)
+	if (World && !bPlaying && !bPlayPending)
 	{
 		FIndoorBakeAuthoring::Draw(*World);
 	}

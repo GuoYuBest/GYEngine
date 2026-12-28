@@ -33,6 +33,7 @@
 #include "../../Core/DefaultScene.h"
 #include "../../Core/AdvancedLightingScene.h"
 #include "../../Core/IndoorBakeRecipe.h"
+#include "../../Mesh/Core/Mesh.h"
 #endif
 
 namespace
@@ -319,7 +320,8 @@ bool CWindowsEngine::ConfigureStartupScene()
 	}
 	const std::wstring_view Mode = Count > 1 ? Args[1] : L"";
 	const bool bOpenLevel = Mode == L"--open-level";
-	const bool bCaptureLevel = Mode == L"--level-baseline";
+	bPlayBaseline = Mode == L"--play-baseline";
+	const bool bCaptureLevel = Mode == L"--level-baseline" || bPlayBaseline;
 	bStandaloneLevel = bOpenLevel;
 	bNewLevel = Mode == L"--new-level";
 	if (Mode == L"--export-preset-level")
@@ -349,7 +351,8 @@ bool CWindowsEngine::ConfigureStartupScene()
 	}
 	if (bNewLevel || bOpenLevel || bCaptureLevel)
 	{
-		const bool bValidArguments = bCaptureLevel ? Count >= 4 && Count <= 20 : Count == (bNewLevel ? 2 : 3);
+		const bool bValidArguments = bCaptureLevel
+			? (bPlayBaseline ? Count == 4 : Count >= 4 && Count <= 20) : Count == (bNewLevel ? 2 : 3);
 		std::filesystem::path CaptureDirectory;
 		std::error_code PathError;
 		if (bValidArguments && !bNewLevel)
@@ -368,7 +371,7 @@ bool CWindowsEngine::ConfigureStartupScene()
 		if (!bValidArguments || PathError || (!bNewLevel &&
 			_wcsicmp(StartupLevelPath.extension().c_str(), CLevel::FileExtension) != 0))
 		{
-			Engine_Log_Error("Usage: --new-level, --open-level <file.gylevel>, or --level-baseline <file.gylevel> <new-output-directory> [levels-to-switch-through...].");
+			Engine_Log_Error("Usage: --new-level, --open-level <file.gylevel>, --level-baseline <file.gylevel> <new-output-directory> [levels-to-switch-through...], or --play-baseline <file.gylevel> <new-output-directory>.");
 			return false;
 		}
 		return !bCaptureLevel || ConfigureLevelCapture(CaptureDirectory);
@@ -621,6 +624,11 @@ int CWindowsEngine::PostInitialize()
 #if EDITOR_ENGINE
 bool CWindowsEngine::QueueLevelSwitch(const std::filesystem::path& Path, std::string& Error)
 {
+	if (IsPlaying() || HasPendingPlayTransition())
+	{
+		Error = "Stop Play before opening another Level.";
+		return false;
+	}
 	if (!PendingLevelPath.empty())
 	{
 		Error = "Another Level switch is already pending.";
@@ -635,6 +643,270 @@ bool CWindowsEngine::QueueLevelSwitch(const std::filesystem::path& Path, std::st
 		return false;
 	}
 	PendingLevelPath = Absolute;
+	return true;
+}
+
+bool CWindowsEngine::QueuePlay(std::string& Error)
+{
+	if (!bRenderingReady || !World || (bLightingBaseline && !bPlayBaseline) || !LevelExportPath.empty())
+	{
+		Error = "The editor scene is not ready to Play.";
+		return false;
+	}
+	if (IsPlaying() || HasPendingPlayTransition() || !PendingLevelPath.empty())
+	{
+		Error = "Finish the current scene operation before starting Play.";
+		return false;
+	}
+	PendingPlayTransition = EPlayTransition::Start;
+	return true;
+}
+
+bool CWindowsEngine::QueueStop(std::string& Error)
+{
+	if (!IsPlaying() || HasPendingPlayTransition())
+	{
+		Error = "There is no active Play session ready to stop.";
+		return false;
+	}
+	PendingPlayTransition = EPlayTransition::Stop;
+	return true;
+}
+
+bool CWindowsEngine::BeginPlay(std::string& Error)
+{
+	CWorld* PreviousWorld = World;
+	auto& Config = *FEngineRenderConfig::GetRenderConfig();
+	std::unique_ptr<FEngineRenderConfig> PreviousConfig;
+	std::unique_ptr<CWorld> Candidate;
+	bool bInputSuspended = false;
+	const auto RestoreEditor = [&]()
+	{
+		World = PreviousWorld;
+		RenderingEngine->World = PreviousWorld;
+		EditingWorld = nullptr;
+		if (PreviousConfig)
+		{
+			Config = std::move(*PreviousConfig);
+			PreviousConfig.reset();
+		}
+		RenderingEngine->CancelSceneReplacement();
+		if (bInputSuspended)
+		{
+			bInputSuspended = false;
+			PreviousWorld->SetLevelInputEnabled(true);
+		}
+	};
+	try
+	{
+		EngineDebug::FScopedRenderErrorRecovery RecoverRenderErrors;
+		CLevel Snapshot;
+		if (!PreviousWorld->CapturePlayLevel(Snapshot, Error))
+		{
+			return false;
+		}
+		PreviousConfig = std::make_unique<FEngineRenderConfig>(Config);
+		if (!RenderingEngine->BeginSceneReplacement())
+		{
+			Error = "Could not prepare render resources for Play.";
+			return false;
+		}
+		ResetViewportInputForLevelSwitch(MainWindowHandle);
+		bInputSuspended = true;
+		PreviousWorld->SetLevelInputEnabled(false);
+		EditingWorld = PreviousWorld;
+		BUILD_OBJECT_PARAMETERS_BY_NO_COMPONENT(, this);
+		Candidate.reset(CreateObject<CWorld>(Param, new CWorld()));
+		World = Candidate.get();
+		RenderingEngine->World = World;
+		if (!World->LoadPlayLevel(std::move(Snapshot), Error))
+		{
+			RestoreEditor();
+			return false;
+		}
+		World->GetCamera()->OnResize(Config.ClientWidth, Config.ClientHeight);
+		if (!RenderingEngine->CommitSceneReplacementForPlay())
+		{
+			RestoreEditor();
+			Error = "Could not finish loading Play render resources.";
+			return false;
+		}
+	}
+	catch (const std::exception& Exception)
+	{
+		RestoreEditor();
+		Error = "Could not start Play: " + std::string(Exception.what());
+		return false;
+	}
+	Candidate.release();
+	EditingRenderConfig = std::move(PreviousConfig);
+	bPlayObjectsShutDown = false;
+	try
+	{
+		World->InitializeLevelObjects();
+	}
+	catch (const std::exception& Exception)
+	{
+		std::string RestoreError;
+		EndPlay(RestoreError);
+		Error = "Could not initialize Play objects: " + std::string(Exception.what());
+		if (!RestoreError.empty())
+		{
+			Error += " " + RestoreError;
+		}
+		return false;
+	}
+	Engine_Log("Play started in the current editor window (%p), %zu actors.", MainWindowHandle, World->GetActors().size());
+	return true;
+}
+
+bool CWindowsEngine::EndPlay(std::string& Error)
+{
+	ResetViewportInputForLevelSwitch(MainWindowHandle);
+	CWorld* PlayWorld = World;
+	if (!bPlayObjectsShutDown)
+	{
+		bPlayObjectsShutDown = true;
+		try
+		{
+			PlayWorld->ShutdownLevelObjects();
+		}
+		catch (const std::exception& Exception)
+		{
+			Engine_Log_Error("A Play shutdown callback failed: %s", Exception.what());
+		}
+	}
+	auto& Config = *FEngineRenderConfig::GetRenderConfig();
+	auto PlayConfig = Config;
+	Config = *EditingRenderConfig;
+	Config.ClientWidth = PlayConfig.ClientWidth;
+	Config.ClientHeight = PlayConfig.ClientHeight;
+	World = EditingWorld;
+	RenderingEngine->World = World;
+	if (!RenderingEngine->EndPlayScene())
+	{
+		World = PlayWorld;
+		RenderingEngine->World = World;
+		Config = std::move(PlayConfig);
+		Error = "Could not restore the editor render resources after Play.";
+		return false;
+	}
+	EditingWorld = nullptr;
+	EditingRenderConfig.reset();
+	delete PlayWorld;
+	World->SetLevelInputEnabled(true);
+	Engine_Log("Play stopped in the current editor window (%p), %zu live objects.", MainWindowHandle, GObjects.size());
+	return true;
+}
+
+bool CWindowsEngine::ProcessPlayTransition(std::string& Error)
+{
+	const auto Transition = std::exchange(PendingPlayTransition, EPlayTransition::None);
+	if (Transition == EPlayTransition::None)
+	{
+		return true;
+	}
+	return Transition == EPlayTransition::Start ? BeginPlay(Error) : EndPlay(Error);
+}
+
+bool CWindowsEngine::VerifyPlayBaseline(std::string& Error)
+{
+	CWorld* OriginalWorld = World;
+	const HWND OriginalWindow = MainWindowHandle;
+	const auto Mesh = std::find_if(World->GetActors().begin(), World->GetActors().end(), [](GActorObject* Actor)
+		{ return dynamic_cast<GMesh*>(Actor) && Actor->IsLevelActor(); });
+	if (Mesh == World->GetActors().end())
+	{
+		Error = "Play baseline needs a Level with a mesh actor.";
+		return false;
+	}
+	GActorObject* OriginalActor = *Mesh;
+	auto* OriginalCamera = OriginalWorld->GetCamera();
+	const auto StartPosition = OriginalActor->GetPosition();
+	const auto StartCameraPosition = OriginalCamera->GetPosition();
+	const auto SamePosition = [](const XMFLOAT3& A, const XMFLOAT3& B)
+		{ return A.x == B.x && A.y == B.y && A.z == B.z; };
+	XMFLOAT3 EditedPosition = StartPosition;
+	EditedPosition.x += 0.25f;
+	OriginalActor->SetPosition(EditedPosition);
+	XMFLOAT3 EditedCameraPosition = StartCameraPosition;
+	EditedCameraPosition.y += 0.25f;
+	OriginalCamera->SetPosition(EditedCameraPosition);
+	OriginalCamera->BuildViewMatrix(0.f);
+	const auto EditedCameraDirection = OriginalCamera->GetForwardVector();
+	const size_t OriginalObjectCount = GObjects.size();
+	CLevel EditSnapshot;
+	std::string EditState;
+	if (!OriginalWorld->CapturePlayLevel(EditSnapshot, Error) || !EditSnapshot.MakeChangeSnapshot(EditState) ||
+		!OriginalWorld->HasUnsavedLevelChanges())
+	{
+		if (Error.empty()) { Error = "Could not create the unsaved editor baseline state."; }
+		return false;
+	}
+	for (int Cycle = 1; Cycle <= 2; ++Cycle)
+	{
+		if (!QueuePlay(Error) || !ProcessPlayTransition(Error))
+		{
+			return false;
+		}
+		const auto PlayActor = std::find_if(World->GetActors().begin(), World->GetActors().end(), [&](GActorObject* Actor)
+			{ return Actor->GetName() == OriginalActor->GetName(); });
+		auto* PlayCamera = World->GetCamera();
+		if (!IsPlaying() || World == OriginalWorld || MainWindowHandle != OriginalWindow ||
+			PlayActor == World->GetActors().end() || *PlayActor == OriginalActor ||
+			!SamePosition((*PlayActor)->GetPosition(), EditedPosition) ||
+			!SamePosition(PlayCamera->GetPosition(), EditedCameraPosition))
+		{
+			Error = "Play did not create an isolated copy of the unsaved Level in the same window.";
+			return false;
+		}
+		std::string BlockedSwitch;
+		if (QueueLevelSwitch(StartupLevelPath, BlockedSwitch))
+		{
+			Error = "Play unexpectedly allowed switching the editor Level.";
+			return false;
+		}
+		MouseDownDelegate.Broadcast(0, 0);
+		MouseMoveDelegate.Broadcast(32, 8);
+		MouseUpDelegate.Broadcast(32, 8);
+		XMFLOAT3 PlayPosition = EditedPosition;
+		PlayPosition.x += 10.f;
+		(*PlayActor)->SetPosition(PlayPosition);
+		constexpr float FrameDelta = 1.f / 60.f;
+		TickSceneObjects(FrameDelta);
+		UpdateLevelBaselineViewport();
+		RenderingEngine->UpdateCalculations(FrameDelta, LightingBaselineViewport);
+		RenderingEngine->Tick(FrameDelta);
+		if (RenderingEngine->GetLightingBaselineResult() == 1 ||
+			SamePosition(PlayCamera->GetForwardVector(), EditedCameraDirection) ||
+			!SamePosition(OriginalCamera->GetForwardVector(), EditedCameraDirection) ||
+			!SamePosition(OriginalActor->GetPosition(), EditedPosition))
+		{
+			Error = "Play did not isolate viewport input and scene edits from the editor world.";
+			return false;
+		}
+		if (!QueueStop(Error) || !ProcessPlayTransition(Error))
+		{
+			return false;
+		}
+		CLevel RestoredSnapshot;
+		std::string RestoredState;
+		if (IsPlaying() || World != OriginalWorld || MainWindowHandle != OriginalWindow || GObjects.size() != OriginalObjectCount ||
+			!SamePosition(OriginalCamera->GetPosition(), EditedCameraPosition) ||
+			!SamePosition(OriginalCamera->GetForwardVector(), EditedCameraDirection) ||
+			!World->HasUnsavedLevelChanges() || !World->CapturePlayLevel(RestoredSnapshot, Error) ||
+			!RestoredSnapshot.MakeChangeSnapshot(RestoredState) || RestoredState != EditState)
+		{
+			Error = "Stop did not restore the original unsaved editor state and object count.";
+			return false;
+		}
+		Engine_Log("Play baseline verified cycle %d in window %p, %zu editor objects restored.",
+			Cycle, MainWindowHandle, OriginalObjectCount);
+	}
+	OriginalActor->SetPosition(StartPosition);
+	OriginalCamera->SetPosition(StartCameraPosition);
+	OriginalCamera->BuildViewMatrix(0.f);
+	UpdateLevelBaselineViewport();
 	return true;
 }
 
@@ -721,6 +993,38 @@ void CWindowsEngine::UpdateLevelBaselineViewport()
 void CWindowsEngine::Tick(float DeltaTime)
 {
 #if EDITOR_ENGINE
+	if (bPlayBaseline && !bPlayBaselineVerified)
+	{
+		std::string PlayError;
+		if (!VerifyPlayBaseline(PlayError))
+		{
+			Engine_Log_Error("Play baseline failed: %s", PlayError.c_str());
+			PostQuitMessage(1);
+			return;
+		}
+		bPlayBaselineVerified = true;
+	}
+	const bool bPlayTransition = HasPendingPlayTransition();
+	if (bPlayTransition)
+	{
+		std::string PlayError;
+		if (!ProcessPlayTransition(PlayError))
+		{
+			Engine_Log_Error("Play transition failed: %s", PlayError.c_str());
+			if (EditorEngine && !bLightingBaseline)
+			{
+				EditorEngine->ReportLevelSwitchError(std::move(PlayError));
+			}
+		}
+	}
+	// Rendering resource preparation may block longer than a frame. Do not
+	// pass that interval to either world's animation or input on transition.
+	if (bPlayTransition || bDiscardPlayTransitionDelta)
+	{
+		DeltaTime = 0.f;
+	}
+	bDiscardPlayTransitionDelta = bPlayTransition;
+
 	std::string SwitchError;
 	if (bLightingBaseline && bBaselineFrameDrawn && NextBaselineLevelSwitch < BaselineLevelSwitches.size())
 	{
@@ -764,13 +1068,7 @@ void CWindowsEngine::Tick(float DeltaTime)
 		return;
 	}
 
-	for (auto& Tmp : GObjects)
-	{
-		if (Tmp->IsTick())
-		{
-			Tmp->Tick(DeltaTime);
-		}
-	}
+	TickSceneObjects(DeltaTime);
 
 	if (World)
 	{
@@ -789,6 +1087,32 @@ void CWindowsEngine::Tick(float DeltaTime)
 
 			RenderingEngine->Tick(DeltaTime);
 		}
+	}
+}
+
+void CWindowsEngine::TickSceneObjects(float DeltaTime)
+{
+	for (auto* Object : GObjects)
+	{
+		if (!Object->IsTick())
+		{
+			continue;
+		}
+#if EDITOR_ENGINE
+		if (EditingWorld)
+		{
+			const CCoreMinimalObject* Owner = Object;
+			while (Owner && Owner != EditingWorld)
+			{
+				Owner = Owner->GetOuter();
+			}
+			if (Owner)
+			{
+				continue;
+			}
+		}
+#endif
+		Object->Tick(DeltaTime);
 	}
 }
 
@@ -821,6 +1145,16 @@ void CWindowsEngine::OnResize(int InWidth, int InHeight)
 
 int CWindowsEngine::PreShutdown()
 {
+#if EDITOR_ENGINE
+	if (IsPlaying())
+	{
+		std::string PlayError;
+		if (!EndPlay(PlayError))
+		{
+			Engine_Log_Error("Could not stop Play during shutdown: %s", PlayError.c_str());
+		}
+	}
+#endif
 	RenderingEngine->PreShutdown();
 
 	Engine_Log("Engine post exit complete.");

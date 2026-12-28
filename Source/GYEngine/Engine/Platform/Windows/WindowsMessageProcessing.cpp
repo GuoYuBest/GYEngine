@@ -1,6 +1,8 @@
 #include "WindowsMessageProcessing.h"
 #include "../../Component/Input/Input.h"
 #if EDITOR_ENGINE
+#include "WindowsEngine.h"
+#include "../../Interface/DirectXDeviceInterfece.h"
 #include "../../../imgui/imgui_internal.h"
 #endif
 #include <array>
@@ -216,6 +218,13 @@ bool ViewportInput::IsKeyDown(UINT InKey)
 
 bool ViewportInput::CanUseKeyboardShortcuts()
 {
+#if EDITOR_ENGINE
+	const auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+	if (Engine && Engine->IsPlaying())
+	{
+		return false;
+	}
+#endif
 	return FocusedViewportWindow && PointerOwner == EViewportPointerOwner::None && !EditorOwnsKeyboard();
 }
 

@@ -39,6 +39,9 @@ public:
 public:
 	virtual void OnInitialize();
 	void OnShutdown() override;
+#if EDITOR_ENGINE
+	bool HasViewportBindings() const { return ViewportBindings.has_value(); }
+#endif
 
 	virtual void OnLeftMouseButtonDown(int X, int Y);
 	virtual void OnLeftMouseButtonUp(int X, int Y);

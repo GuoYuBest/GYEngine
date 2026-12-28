@@ -3,6 +3,8 @@
 #include "Core/EditorBase.h"
 
 class CWorld;
+class FLogEditor;
+class FToolbarEditor;
 
 struct FEditorWindowVisibility
 {
@@ -56,5 +58,7 @@ public:
 protected:
 	FEditorWindowVisibility WindowVisibility;
 	bool bTestSceneWorkspace = false;
+	std::shared_ptr<FToolbarEditor> ToolbarEditor;
+	std::shared_ptr<FLogEditor> LogEditor;
 	std::vector<std::shared_ptr<FEditorBase>> Editors;
 };

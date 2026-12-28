@@ -12,6 +12,7 @@
 #if EDITOR_ENGINE
 #include "../../Common/OperationHandleSelectManage.h"
 #include "../Library/RaycastSystemLibrary.h"
+#include "../Platform/Windows/WindowsEngine.h"
 
 extern CMeshComponent* SelectAxisComponent;
 extern GActorObject* SelectedObject;
@@ -41,7 +42,7 @@ void GCamera::OnInitialize()
 	SetFrustum(0.25f * XM_PI, AspectRatio, 1.f, 10000.f);
 
 #if EDITOR_ENGINE
-	if (GetEditorEngine())
+	if (const auto* Engine = GetEngine(); Engine && !Engine->IsPlaying() && GetEditorEngine())
 	{
 		InputComponent->CaptureKeyboardInforDelegate.Bind(this, &GCamera::HandleKeyboardInput);
 		InputComponent->OnLMouseButtonDownDelegate.Bind(this, &GCamera::OnClickedScreen);
@@ -146,7 +147,8 @@ void GCamera::UpdateMovement(float DeltaTime)
 #if EDITOR_ENGINE
 void GCamera::OnClickedScreen(int X, int Y)
 {
-	if (SelectedObject && SelectAxisComponent)
+	const auto* Engine = GetEngine();
+	if (!Engine || Engine->IsPlaying() || (SelectedObject && SelectAxisComponent))
 	{
 		return;
 	}

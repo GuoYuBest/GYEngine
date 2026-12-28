@@ -88,6 +88,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageEdi
 - 在场景视口用左键选择对象。重叠的可拾取物体按命中距离选择，选中后同步更新大纲、详情、高亮和操纵器。点击空白处可以取消选择。
 - 通过操纵器移动、旋转和缩放对象，在详情面板查看组件并编辑已注册的属性。
 - 从 `Windows` 菜单管理 `OutLine`、`DetailsEditor`、`Browse Editor` 和 `Log` 面板。窗口支持停靠和布局保存。
+- 顶栏的 **Play** 使用当前关卡内容创建试玩世界，包括尚未保存的场景修改。试玩在编辑器视口内运行，支持现有相机导航。点 **Stop** 返回原编辑世界，试玩中产生的修改随试玩世界销毁。
 
 | 操作 | 按键 |
 | --- | --- |
@@ -164,6 +165,7 @@ foreach ($preset in 'material', 'outdoor', 'indoor') {
 - 每个 `CWorld` 加载一个关卡。首版保存内置网格、导入模型、灯光、天空和雾，以及它们的变换、材质实例参数、资源引用和编辑器相机视角。遇到其他 Actor 类型会提示对象名称。操作手柄、选中状态和窗口布局属于编辑器会话。
 - 光照测试场景自带的静态反弹数据只用于匹配的布局和灯光。修改后可在 **Lighting → Indoor Bake** 中重新烘焙，应用结果后再保存关卡。重开关卡时会核对烘焙数据与场景是否匹配。
 - `GYEngine.exe --open-level <file.gylevel>` 可直接启动到关卡。`GYEngine.exe --level-baseline <file.gylevel> <new-output-directory> [levels-to-switch-through...]` 使用关卡保存的相机采集图像和 D3D12 时间戳。可选路径用于在同一个隐藏窗口中连续切换关卡，采集最后成功加载的场景。
+- `GYEngine.exe --play-baseline <file.gylevel> <new-output-directory>` 在后台执行两轮 Play 和 Stop，核对同一窗口、输入隔离及未保存编辑状态的恢复，然后采集编辑场景图像和 D3D12 时间戳。
 - 开发时可用 `GYEngine.exe --export-preset-level <gallery|material|outdoor|indoor|indoor-alt|advanced> <new-file.gylevel>` 从代码中的参考布局重新导出到一个新文件。原有 `--lighting-baseline` 继续使用代码中的参考布局采集对照。
 
 ## 引擎架构

@@ -86,6 +86,7 @@ protected:
 	FAmbientBuffer BilateralBlur;//双边模糊
 	FSampleVolumeBuffer SampleVolumeBuffer;
 	FNoiseBuffer NoiseBuffer;
+	D3D12_GPU_DESCRIPTOR_HANDLE DepthBufferSRV{};
 
 	//常量缓冲区
 	FConstantBufferViews SSAOViewConstantBufferViews;

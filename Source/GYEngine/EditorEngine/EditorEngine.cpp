@@ -30,6 +30,16 @@ extern bool bOperationHandleSelect;
 
 namespace
 {
+	void DrawPausedPanel(const char* Name, bool bOpen)
+	{
+		if (bOpen)
+		{
+			// Keep the existing dock node and its input boundary during Play.
+			ImGui::Begin(Name);
+			ImGui::End();
+		}
+	}
+
 	struct FPerformanceRow
 	{
 		const char* Label = nullptr;
@@ -133,9 +143,11 @@ namespace
 #endif
 
 CEditorEngine::CEditorEngine()
+	: ToolbarEditor(std::make_shared<FToolbarEditor>(WindowVisibility))
+	, LogEditor(std::make_shared<FLogEditor>(WindowVisibility.bLog))
 {
-	Editors.push_back(std::make_shared<FToolbarEditor>(WindowVisibility));
-	Editors.push_back(std::make_shared<FLogEditor>(WindowVisibility.bLog));
+	Editors.push_back(ToolbarEditor);
+	Editors.push_back(LogEditor);
 	Editors.push_back(std::make_shared<FOutLineEditor>(WindowVisibility.bOutLine));
 	Editors.push_back(std::make_shared<FOutsideDetailsEditor>(WindowVisibility.bDetails));
 	Editors.push_back(std::make_shared<FBrowseEditor>(WindowVisibility.bBrowse));
@@ -267,6 +279,19 @@ void CEditorEngine::DrawEditor(float DeltaTime)
 {
 	DrawWorkspace();
 
+#if EDITOR_ENGINE
+	const auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+	if (Engine && Engine->IsPlaying())
+	{
+		ToolbarEditor->DrawEditor(DeltaTime);
+		LogEditor->DrawEditor(DeltaTime);
+		DrawPausedPanel("OutLine", WindowVisibility.bOutLine);
+		DrawPausedPanel("DetailsEditor", WindowVisibility.bDetails);
+		DrawPausedPanel("Browse Editor", WindowVisibility.bBrowse);
+		return;
+	}
+#endif
+
 	for (auto& Tmp : Editors)
 	{
 		Tmp->DrawEditor(DeltaTime);
@@ -337,7 +362,9 @@ void CEditorEngine::DrawWorkspace()
 
 		ImGui::DockSpace(WorkspaceDockId, ImVec2(0.0f, 0.0f), DockFlags);
 #if EDITOR_ENGINE
-		if (const ImGuiDockNode* SceneNode = ImGui::DockBuilderGetCentralNode(WorkspaceDockId))
+		const auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+		const auto* SceneNode = ImGui::DockBuilderGetCentralNode(WorkspaceDockId);
+		if (SceneNode && (!Engine || !Engine->IsPlaying()))
 		{
 			DrawViewportPerformance(*SceneNode, WindowVisibility.bPerformanceDetails);
 		}
