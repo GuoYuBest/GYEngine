@@ -2,6 +2,7 @@
 #include "../../Component/Input/Input.h"
 #if EDITOR_ENGINE
 #include "WindowsEngine.h"
+#include "../../../Common/OperationHandleSelectManage.h"
 #include "../../Interface/DirectXDeviceInterfece.h"
 #include "../../../imgui/imgui_internal.h"
 #endif
@@ -201,7 +202,21 @@ namespace
 
 		KeysDown[Key] = true;
 #if EDITOR_ENGINE
-		if (!bSystemKey && ViewportInput::CanUseKeyboardShortcuts() && (Key == 'W' || Key == 'E' || Key == 'R' || Key == 'F'))
+		if (bSystemKey || !ViewportInput::CanUseKeyboardShortcuts())
+		{
+			return;
+		}
+		if (Key == VK_DELETE)
+		{
+			auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+			auto* Actor = FOperationHandleSelectManage::Get()->GetSelectedActor();
+			if (Engine && Actor)
+			{
+				std::string Error;
+				Engine->QueueActorDeletion(Actor, Error);
+			}
+		}
+		else if (Key == 'W' || Key == 'E' || Key == 'R' || Key == 'F')
 		{
 			FInputKey InputKey;
 			InputKey.KeyName = static_cast<char>(Key);

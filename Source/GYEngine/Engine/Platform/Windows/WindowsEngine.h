@@ -48,6 +48,7 @@ public:
 #if EDITOR_ENGINE
 	bool QueueLevelSwitch(const std::filesystem::path& Path, std::string& Error);
 	bool QueueActorPlacement(EPlaceableActorType Type, const DirectX::XMFLOAT3& Position);
+	bool QueueActorDeletion(GActorObject* Actor, std::string& Error);
 	bool QueueStaticMeshReplacement(GActorObject* Actor, const std::filesystem::path& AssetPath, std::string& Error);
 	bool QueuePlay(std::string& Error);
 	bool QueueStop(std::string& Error);
@@ -61,11 +62,13 @@ public:
 protected:
 #if EDITOR_ENGINE
 	enum class EPlayTransition { None, Start, Stop };
+	enum class EActorEditOperation { Place, ReplaceMesh, Delete };
 	struct FActorEditRequest
 	{
+		EActorEditOperation Operation;
 		EPlaceableActorType Type{};
 		DirectX::XMFLOAT3 Position{};
-		GActorObject* MeshToReplace = nullptr;
+		GActorObject* Actor = nullptr;
 		std::filesystem::path AssetPath;
 	};
 	bool CanQueueActorEdit() const;

@@ -899,6 +899,21 @@ namespace
 		return !Actor.IsLevelActor() || dynamic_cast<GCamera*>(&Actor) || Actor.IsPeriodOfDestruction();
 	}
 
+#if EDITOR_ENGINE
+	bool FindLevelActorIndex(const CWorld& World, const GActorObject& Actor, size_t& ActorIndex)
+	{
+		const auto& WorldActors = World.GetActors();
+		const auto Found = std::find(WorldActors.begin(), WorldActors.end(), &Actor);
+		if (Found == WorldActors.end() || ShouldSkip(**Found))
+		{
+			return false;
+		}
+		ActorIndex = static_cast<size_t>(std::count_if(WorldActors.begin(), Found, [](GActorObject* Object)
+			{ return Object && !ShouldSkip(*Object); }));
+		return true;
+	}
+#endif
+
 	GMesh* PopulateMesh(CWorld& World, const FLevelActorRecord& A, const std::string& ResolvedPath)
 	{
 		const auto& P = A.Mesh.Parameters;
@@ -1102,19 +1117,23 @@ std::filesystem::path CLevel::GetContentDirectory()
 }
 
 #if EDITOR_ENGINE
+bool CLevel::RemoveActor(const CWorld& World, const GActorObject& Actor, std::string& Error)
+{
+	size_t ActorIndex;
+	if (!FindLevelActorIndex(World, Actor, ActorIndex) || ActorIndex >= Actors.size())
+	{
+		Error = "Choose an actor in the current Level to delete.";
+		return false;
+	}
+	Actors.erase(Actors.begin() + ActorIndex);
+	return true;
+}
+
 bool CLevel::ReplaceStaticMesh(const CWorld& World, const GActorObject& Actor, const fs::path& Path,
 	size_t& ActorIndex, std::string& Error)
 {
-	const auto& WorldActors = World.GetActors();
-	const auto Found = std::find(WorldActors.begin(), WorldActors.end(), &Actor);
-	if (Found == WorldActors.end() || ShouldSkip(**Found))
-	{
-		Error = "Choose a static mesh actor in the current Level.";
-		return false;
-	}
-	ActorIndex = static_cast<size_t>(std::count_if(WorldActors.begin(), Found, [](GActorObject* Object)
-		{ return Object && !ShouldSkip(*Object); }));
-	if (ActorIndex >= Actors.size() || (Actors[ActorIndex].Type != ELevelActorType::Box &&
+	if (!FindLevelActorIndex(World, Actor, ActorIndex) || ActorIndex >= Actors.size() ||
+		(Actors[ActorIndex].Type != ELevelActorType::Box &&
 		Actors[ActorIndex].Type != ELevelActorType::StaticMesh))
 	{
 		Error = "Choose a static mesh actor in the current Level.";

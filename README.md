@@ -86,6 +86,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageEdi
 ### 场景编辑
 
 - 在场景视口用左键选择对象。重叠的可拾取物体按命中距离选择，选中后同步更新大纲、详情、高亮和操纵器。点击空白处可以取消选择。
+- 在视口或 **OutLine** 选中关卡对象后按 `Delete`，即可从当前关卡删除。使用 **Save Level** 保存删除结果。
 - 通过操纵器移动、旋转和缩放对象，在详情面板查看组件并编辑已注册的属性。
 - 从 `Windows` 菜单管理 `OutLine`、`DetailsEditor`、`Browse Editor` 和 `Log` 面板。窗口支持停靠和布局保存。
 - 场景视口上方中央的 **Play** 使用当前关卡内容创建试玩世界，包括尚未保存的场景修改。试玩在编辑器视口内运行。点同一位置的 **Stop** 返回原编辑世界，试玩中产生的修改随试玩世界销毁。

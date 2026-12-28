@@ -48,6 +48,7 @@ public:
 	bool Populate(CWorld& World, std::string& Error) const;
 	bool MakeChangeSnapshot(std::string& Snapshot) const;
 #if EDITOR_ENGINE
+	bool RemoveActor(const CWorld& World, const GActorObject& Actor, std::string& Error);
 	bool ReplaceStaticMesh(const CWorld& World, const GActorObject& Actor, const std::filesystem::path& Path,
 		size_t& ActorIndex, std::string& Error);
 	bool CollectGameDependencies(const std::filesystem::path& LevelPath,

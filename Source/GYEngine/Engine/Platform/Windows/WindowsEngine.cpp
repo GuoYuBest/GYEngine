@@ -693,7 +693,26 @@ bool CWindowsEngine::QueueActorPlacement(EPlaceableActorType Type, const DirectX
 	{
 		return false;
 	}
-	PendingActorEdit = FActorEditRequest{Type, Position};
+	PendingActorEdit = FActorEditRequest{EActorEditOperation::Place, Type, Position};
+	return true;
+}
+
+bool CWindowsEngine::QueueActorDeletion(GActorObject* Actor, std::string& Error)
+{
+	if (!CanQueueActorEdit())
+	{
+		Error = "Finish the current scene operation before deleting an actor.";
+		return false;
+	}
+	const auto& Actors = World->GetActors();
+	if (!Actor || std::find(Actors.begin(), Actors.end(), Actor) == Actors.end() || !Actor->IsLevelActor() ||
+		Actor->IsPeriodOfDestruction())
+	{
+		return false;
+	}
+	FActorEditRequest Request{EActorEditOperation::Delete};
+	Request.Actor = Actor;
+	PendingActorEdit = std::move(Request);
 	return true;
 }
 
@@ -711,7 +730,10 @@ bool CWindowsEngine::QueueStaticMeshReplacement(GActorObject* Actor, const std::
 		Error = "Choose a static mesh actor and a mesh asset in Content.";
 		return false;
 	}
-	PendingActorEdit = FActorEditRequest{EPlaceableActorType::StaticMesh, {}, Actor, AssetPath};
+	FActorEditRequest Request{EActorEditOperation::ReplaceMesh};
+	Request.Actor = Actor;
+	Request.AssetPath = AssetPath;
+	PendingActorEdit = std::move(Request);
 	return true;
 }
 
@@ -724,11 +746,17 @@ bool CWindowsEngine::EditActorInLevel(const FActorEditRequest& Request, std::str
 		return false;
 	}
 	size_t ReplacedActorIndex = 0;
-	if (Request.MeshToReplace &&
-		!Snapshot.ReplaceStaticMesh(*PreviousWorld, *Request.MeshToReplace, Request.AssetPath, ReplacedActorIndex, Error))
+	if (Request.Operation == EActorEditOperation::ReplaceMesh &&
+		!Snapshot.ReplaceStaticMesh(*PreviousWorld, *Request.Actor, Request.AssetPath, ReplacedActorIndex, Error))
 	{
 		return false;
 	}
+	const bool bDeleting = Request.Operation == EActorEditOperation::Delete;
+	if (bDeleting && !Snapshot.RemoveActor(*PreviousWorld, *Request.Actor, Error))
+	{
+		return false;
+	}
+	const std::string DeletedActorName = bDeleting ? Request.Actor->GetName() : std::string{};
 	auto& Config = *FEngineRenderConfig::GetRenderConfig();
 	auto PreviousConfig = Config;
 	std::unique_ptr<CWorld> Candidate;
@@ -757,12 +785,18 @@ bool CWindowsEngine::EditActorInLevel(const FActorEditRequest& Request, std::str
 			RestorePreviousScene();
 			return false;
 		}
-		EditedActor = Request.MeshToReplace ? World->GetActors().at(ReplacedActorIndex) :
-			World->PlaceActor(Request.Type, Request.Position, Error);
-		if (!EditedActor)
+		if (Request.Operation == EActorEditOperation::ReplaceMesh)
 		{
-			RestorePreviousScene();
-			return false;
+			EditedActor = World->GetActors().at(ReplacedActorIndex);
+		}
+		else if (Request.Operation == EActorEditOperation::Place)
+		{
+			EditedActor = World->PlaceActor(Request.Type, Request.Position, Error);
+			if (!EditedActor)
+			{
+				RestorePreviousScene();
+				return false;
+			}
 		}
 		World->GetCamera()->OnResize(Config.ClientWidth, Config.ClientHeight);
 		EditorEngine->InitializeOperationHandles(*World, false);
@@ -785,8 +819,16 @@ bool CWindowsEngine::EditActorInLevel(const FActorEditRequest& Request, std::str
 	EditorEngine->ResetLevelSelection();
 	EditorEngine->BindLevelOperationHandles(*World);
 	delete PreviousWorld;
-	FOperationHandleSelectManage::Get()->SetSelectedActor(EditedActor);
-	Engine_Log("%s actor in the current Level: %s", Request.MeshToReplace ? "Updated" : "Placed", EditedActor->GetName().c_str());
+	if (EditedActor)
+	{
+		FOperationHandleSelectManage::Get()->SetSelectedActor(EditedActor);
+		Engine_Log("%s actor in the current Level: %s", Request.Operation == EActorEditOperation::ReplaceMesh ? "Updated" : "Placed",
+			EditedActor->GetName().c_str());
+	}
+	else
+	{
+		Engine_Log("Deleted actor from the current Level: %s", DeletedActorName.c_str());
+	}
 	return true;
 }
 
