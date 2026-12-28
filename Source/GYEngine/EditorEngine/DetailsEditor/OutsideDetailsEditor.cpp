@@ -105,49 +105,49 @@ void FOutsideDetailsEditor::DrawStaticMeshDetails(GActorObject& Actor)
 {
 	const auto* Mesh = static_cast<GMesh*>(&Actor);
 	const auto& Source = Mesh->GetMeshSource();
-	const auto Label = Source.AssetPath.empty() ? "Cube" : std::filesystem::path(Source.AssetPath).filename().u8string();
-	ImGui::Text("Mesh: %s", Label.c_str());
+	const std::filesystem::path SourcePath(Source.AssetPath);
+	const auto Label = SourcePath.empty() ? "Cube" : SourcePath.filename().u8string();
+	ImGui::TextUnformatted("Static Mesh");
+	if (!ImGui::BeginCombo("##StaticMesh", Label.c_str(), ImGuiComboFlags_HeightLarge))
+	{
+		return;
+	}
+
 	const std::filesystem::path Content(FEnginePathHelper::GetEngineContentPath());
-	if (ImGui::Button("Change Mesh..."))
+	if (ImGui::IsWindowAppearing())
 	{
 		StaticMeshAssets.clear();
 		if (const auto Directory = FFileDirectory::Scan(FEnginePathHelper::GetEngineContentPath()))
 		{
 			CollectStaticMeshAssets(*Directory, Content, StaticMeshAssets);
 		}
-		ImGui::OpenPopup("Choose Static Mesh");
 	}
 
-	if (ImGui::BeginPopup("Choose Static Mesh"))
+	if (StaticMeshAssets.empty())
 	{
-		if (StaticMeshAssets.empty())
-		{
-			ImGui::TextDisabled("Import an OBJ or FBX mesh in Browse Editor first.");
-		}
-		else
-		{
-			const float RowHeight = ImGui::GetTextLineHeightWithSpacing();
-			if (ImGui::BeginChild("Mesh Assets", ImVec2(24.f * ImGui::GetFontSize(), RowHeight * 10.f)))
-			{
-				for (const auto& AssetPath : StaticMeshAssets)
-				{
-					const auto AssetLabel = AssetPath.generic_u8string();
-					if (ImGui::Selectable(AssetLabel.c_str()))
-					{
-						std::string Error;
-						auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
-						if (Engine && !Engine->QueueStaticMeshReplacement(&Actor, Content / AssetPath, Error))
-						{
-							IDirectXDeviceInterfece{}.GetEditorEngine()->ReportLevelSwitchError(std::move(Error));
-						}
-						ImGui::CloseCurrentPopup();
-					}
-				}
-			}
-			ImGui::EndChild();
-		}
-		ImGui::EndPopup();
+		ImGui::TextDisabled("No static meshes in Content. Import an OBJ or FBX in Browse Editor.");
 	}
+	const auto CurrentAsset = (Content / SourcePath).lexically_normal();
+	for (const auto& AssetPath : StaticMeshAssets)
+	{
+		const auto AbsoluteAsset = (Content / AssetPath).lexically_normal();
+		const auto AssetLabel = AssetPath.generic_u8string();
+		const bool bSelected = !SourcePath.empty() && _wcsicmp(CurrentAsset.c_str(), AbsoluteAsset.c_str()) == 0;
+		if (ImGui::Selectable(AssetLabel.c_str(), bSelected) && !bSelected)
+		{
+			std::string Error;
+			auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+			if (Engine && !Engine->QueueStaticMeshReplacement(&Actor, AbsoluteAsset, Error))
+			{
+				IDirectXDeviceInterfece{}.GetEditorEngine()->ReportLevelSwitchError(std::move(Error));
+			}
+		}
+		if (bSelected)
+		{
+			ImGui::SetItemDefaultFocus();
+		}
+	}
+	ImGui::EndCombo();
 }
 
 void FOutsideDetailsEditor::ShutdownEditor()
