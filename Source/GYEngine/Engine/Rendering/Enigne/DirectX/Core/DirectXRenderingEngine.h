@@ -66,7 +66,7 @@ public:
 	const FFramePerformance& GetFramePerformance() const { return FramePerformance; }
 public:
 	void StartSetMainViewportRenderTarget();
-	void ComposeSceneColor(float InExposureEV = 0.f);
+	void ComposeSceneColor(float InExposureEV = 0.f, bool bDrawSelectionOutline = false);
 	void EndSetMainViewportRenderTarget();
 	void ClearMainSwapChainCanvas();
 
@@ -174,6 +174,10 @@ protected:
 	ComPtr<ID3D12RootSignature> ToneMapRootSignature;
 	ComPtr<ID3D12PipelineState> ToneMapPipeline;
 	ComPtr<ID3D12PipelineState> ScreenLightingPipeline;
+#if EDITOR_ENGINE
+	ComPtr<ID3D12PipelineState> ToneMapOutlinePipeline;
+	ComPtr<ID3D12PipelineState> ScreenLightingOutlinePipeline;
+#endif
 	FViewportInfo SceneViewport{};
 	ID3D12Resource* ScreenLightingNormalTexture = nullptr;
 protected:

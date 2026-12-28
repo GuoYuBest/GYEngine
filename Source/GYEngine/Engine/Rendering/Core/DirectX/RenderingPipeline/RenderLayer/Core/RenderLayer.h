@@ -55,6 +55,7 @@ public:
 	std::wstring BuildShadersPaths(const std::wstring& InShadersHLSLName);
 public:
 	const UINT GetRenderPriority()const { return RenderPriority; }
+	bool HasRenderObjects() const { return !RenderDatas.empty(); }
 
 	void Add(std::weak_ptr<FRenderingData> InRenderingData);
 	void Remove(std::weak_ptr<FRenderingData> InRenderingData);

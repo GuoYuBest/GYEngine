@@ -1,5 +1,8 @@
 Texture2D<float4> SceneColor : register(t0);
 SamplerState SceneSampler : register(s0);
+#if defined(EDITOR_SELECTION_OUTLINE)
+Texture2D<uint2> SceneStencil : register(t3);
+#endif
 
 cbuffer ToneMapSettings : register(b0)
 {
@@ -17,6 +20,33 @@ float3 LinearToSRGB(float3 Color)
     const float3 Low = Color * 12.92f;
     const float3 High = 1.055f * pow(max(Color, 0.f), 1.f / 2.4f) - 0.055f;
     return lerp(Low, High, step(0.0031308f, Color));
+}
+
+#if defined(EDITOR_SELECTION_OUTLINE)
+uint SelectionAt(int2 Pixel)
+{
+    return SceneStencil.Load(int3(Pixel, 0)).g & 1u;
+}
+#endif
+
+float4 ComposeDisplayColor(float3 Mapped, int2 Pixel)
+{
+    float3 Color = LinearToSRGB(Mapped);
+#if defined(EDITOR_SELECTION_OUTLINE)
+    [branch]
+    if (SelectionAt(Pixel) == 0u)
+    {
+        const uint Inner = SelectionAt(Pixel + int2(-1, 0)) | SelectionAt(Pixel + int2(1, 0)) |
+            SelectionAt(Pixel + int2(0, -1)) | SelectionAt(Pixel + int2(0, 1));
+        const uint Outer = SelectionAt(Pixel + int2(-2, 0)) | SelectionAt(Pixel + int2(2, 0)) |
+            SelectionAt(Pixel + int2(0, -2)) | SelectionAt(Pixel + int2(0, 2)) |
+            SelectionAt(Pixel + int2(-1, -1)) | SelectionAt(Pixel + int2(1, -1)) |
+            SelectionAt(Pixel + int2(-1, 1)) | SelectionAt(Pixel + int2(1, 1));
+        const float Coverage = max(float(Inner), float(Outer) * 0.45f);
+        Color = lerp(Color, float3(1.f, 0.76f, 0.12f), Coverage);
+    }
+#endif
+    return float4(Color, 1.f);
 }
 
 float3 MapSceneColor(float3 LinearColor, float Exposure)
@@ -90,7 +120,7 @@ float4 PixelShaderAntiAlias(float4 Position : SV_POSITION) : SV_TARGET
     const float Exposure = exp2(ExposureEV);
     const float3 Center = MapSceneColor(SceneColor.Load(int3(Position.xy, 0)).rgb, Exposure);
     const float3 Mapped = FilterSceneEdges(Position.xy, Center, Exposure);
-    return float4(LinearToSRGB(Mapped), 1.f);
+    return ComposeDisplayColor(Mapped, int2(Position.xy));
 }
 
 #if defined(SCREEN_SPACE_REFLECTIONS)
@@ -111,7 +141,7 @@ float4 PixelShaderScreenReflections(float4 Position : SV_POSITION) : SV_TARGET
     const float4 Normal = ScreenNormals.Load(int3(Pixel, 0));
     if (Depth >= 1.f || !IsScreenLightingSurface(Normal))
     {
-        return float4(LinearToSRGB(Filtered), 1.f);
+        return ComposeDisplayColor(Filtered, int2(Pixel));
     }
 
     const float2 UV = Position.xy / Size;
@@ -130,6 +160,6 @@ float4 PixelShaderScreenReflections(float4 Position : SV_POSITION) : SV_TARGET
         Lit += DiffuseWeight * EvaluateScreenIndirectLighting(int2(Pixel), UV, Depth, ViewPosition, ViewNormal);
     }
     const float3 Mapped = saturate(Filtered + MapSceneColor(Lit, Exposure) - BaseMapped);
-    return float4(LinearToSRGB(Mapped), 1.f);
+    return ComposeDisplayColor(Mapped, int2(Pixel));
 }
 #endif

@@ -23,6 +23,7 @@ enum EPipelineState
 	PointLightShadowSkinned = 26,
 	State_NormalSkinned = 27,
 	State_NormalScreenLighting = 28,
+	SelectSkinned = 29,
 };
 
 enum ERenderingConditions

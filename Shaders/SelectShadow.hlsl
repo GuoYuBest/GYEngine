@@ -1,3 +1,4 @@
+#if !defined(SELECTION_STENCIL_MASK)
 #include "ShaderCommon.hlsl"
 #include "Material.hlsl"
 
@@ -54,3 +55,11 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 
 	return float4(0.f, 0.f, 0.f, 0.f);
 }
+
+#else
+float4 PixelShaderSelectionMask() : SV_TARGET
+{
+	// The selection PSO disables color writes; passage through the depth test updates stencil.
+	return 0.f;
+}
+#endif

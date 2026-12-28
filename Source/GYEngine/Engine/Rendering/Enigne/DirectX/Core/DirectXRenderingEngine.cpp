@@ -9,6 +9,9 @@
 #include <iomanip>
 #include <locale>
 #include "../../../../Config/EngineRenderConfig.h"
+#if EDITOR_ENGINE
+#include "../../../../Component/Mesh/Core/MeshComponentType.h"
+#endif
 #include "../../../../Rendering/Core/Rendering.h"
 #include "../../../../Mesh/Core/MeshManage.h"
 #include "../../../../Core/World.h"
@@ -486,8 +489,11 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 
 #if EDITOR_ENGINE
 	const bool bDrawEditorLayers = bEditorRenderingEnabled && !PlayEditorScene;
+	const auto SelectionLayer = bDrawEditorLayers ? Pipeline->GetRenderLayer()->FindByRenderLayer(RENDERLAYER_SELECT) : nullptr;
+	const bool bDrawSelectionOutline = SelectionLayer && SelectionLayer->HasRenderObjects() && GetDXGISampleCount() == 1;
 #else
 	constexpr bool bDrawEditorLayers = false;
+	constexpr bool bDrawSelectionOutline = false;
 #endif
 	if (bLightingBaseline || !bDrawEditorLayers)
 	{
@@ -501,7 +507,7 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 
 	if (bLightingBaseline)
 	{
-		ComposeSceneColor(LightingBaselineExposureEV);
+		ComposeSceneColor(LightingBaselineExposureEV, bDrawSelectionOutline);
 		if (bRecordTime)
 		{
 			GraphicsCommandList->EndQuery(LightingBaselineQueries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, Query + 1);
@@ -522,7 +528,7 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 			}
 		};
 		RecordMarker(EFrameGpuMarker::ToneMapStart);
-		ComposeSceneColor();
+		ComposeSceneColor(0.f, bDrawSelectionOutline);
 		RecordMarker(EFrameGpuMarker::SceneEnd);
 		EditorPipeline.Draw(DeltaTime, GetCurrentSwapBufferView());
 		RecordMarker(EFrameGpuMarker::EditorEnd);
@@ -1013,7 +1019,7 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 	RTVDesc.NumDescriptors = 1;
 	D3D12_DESCRIPTOR_HEAP_DESC SRVDesc = {};
 	SRVDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-	SRVDesc.NumDescriptors = 3;
+	SRVDesc.NumDescriptors = bEditorRenderingEnabled ? 4 : 3;
 	SRVDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
 	if (!CheckRenderResult(D3dDevice->CreateDescriptorHeap(&RTVDesc, IID_PPV_ARGS(&SceneColorRTVHeap)),
 		"Device::CreateDescriptorHeap (scene color RTV)") ||
@@ -1046,11 +1052,8 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 
 	const wstring ShaderPath = FEnginePathHelper::GetEngineShadersPath() + L"/ToneMap.hlsl";
 	FShader VertexShader;
-	FShader PixelShader;
 	if (!CheckRenderResult(VertexShader.CompileShaders(ShaderPath, "VertexShaderMain", "vs_5_1"),
-		"Compile tone map vertex shader") ||
-		!CheckRenderResult(PixelShader.CompileShaders(ShaderPath, "PixelShaderAntiAlias", "ps_5_1"),
-			"Compile tone map pixel shader"))
+		"Compile tone map vertex shader"))
 	{
 		return false;
 	}
@@ -1058,7 +1061,6 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 	D3D12_GRAPHICS_PIPELINE_STATE_DESC Desc = {};
 	Desc.pRootSignature = ToneMapRootSignature.Get();
 	Desc.VS = { VertexShader.GetBufferPointer(), VertexShader.GetBufferSize() };
-	Desc.PS = { PixelShader.GetBufferPointer(), PixelShader.GetBufferSize() };
 	Desc.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
 	Desc.SampleMask = UINT_MAX;
 	Desc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
@@ -1070,22 +1072,38 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 	Desc.NumRenderTargets = 1;
 	Desc.RTVFormats[0] = BackBufferFormat;
 	Desc.SampleDesc.Count = 1;
-	if (!CheckRenderResult(D3dDevice->CreateGraphicsPipelineState(&Desc, IID_PPV_ARGS(&ToneMapPipeline)),
-		"Device::CreateGraphicsPipelineState (tone map)"))
+	const auto BuildVariant = [&](const char* Entry, const D3D_SHADER_MACRO* Macros,
+		ComPtr<ID3D12PipelineState>& Pipeline, const char* Operation)
+	{
+		FShader PixelShader;
+		if (!CheckRenderResult(PixelShader.CompileShaders(ShaderPath, Entry, "ps_5_1", Macros), Operation))
+		{
+			return false;
+		}
+		Desc.PS = { PixelShader.GetBufferPointer(), PixelShader.GetBufferSize() };
+		return CheckRenderResult(D3dDevice->CreateGraphicsPipelineState(&Desc, IID_PPV_ARGS(&Pipeline)), Operation);
+	};
+	const D3D_SHADER_MACRO ScreenReflectionMacros[] = { {"SCREEN_SPACE_REFLECTIONS", "1"}, {nullptr, nullptr} };
+	if (!BuildVariant("PixelShaderAntiAlias", nullptr, ToneMapPipeline, "Build tone map pipeline") ||
+		!BuildVariant("PixelShaderScreenReflections", ScreenReflectionMacros, ScreenLightingPipeline,
+			"Build screen-space lighting pipeline"))
 	{
 		return false;
 	}
 
-	const D3D_SHADER_MACRO ScreenReflectionMacros[] = { {"SCREEN_SPACE_REFLECTIONS", "1"}, {nullptr, nullptr} };
-	FShader ScreenReflectionShader;
-	if (!CheckRenderResult(ScreenReflectionShader.CompileShaders(
-		ShaderPath, "PixelShaderScreenReflections", "ps_5_1", ScreenReflectionMacros), "Compile screen reflection shader"))
-	{
-		return false;
-	}
-	Desc.PS = { ScreenReflectionShader.GetBufferPointer(), ScreenReflectionShader.GetBufferSize() };
-	return CheckRenderResult(D3dDevice->CreateGraphicsPipelineState(&Desc, IID_PPV_ARGS(&ScreenLightingPipeline)),
-		"Device::CreateGraphicsPipelineState (screen-space lighting)");
+#if EDITOR_ENGINE
+	const D3D_SHADER_MACRO OutlineMacros[] = { {"EDITOR_SELECTION_OUTLINE", "1"}, {nullptr, nullptr} };
+	const D3D_SHADER_MACRO ScreenReflectionOutlineMacros[] = {
+		{"SCREEN_SPACE_REFLECTIONS", "1"},
+		{"EDITOR_SELECTION_OUTLINE", "1"},
+		{nullptr, nullptr}
+	};
+	return BuildVariant("PixelShaderAntiAlias", OutlineMacros, ToneMapOutlinePipeline, "Build tone map with selection outline") &&
+		BuildVariant("PixelShaderScreenReflections", ScreenReflectionOutlineMacros, ScreenLightingOutlinePipeline,
+			"Build screen-space lighting with selection outline");
+#else
+	return true;
+#endif
 }
 
 bool CDirectXRenderingEngine::ResizeSceneColor(int Width, int Height)
@@ -1118,6 +1136,12 @@ bool CDirectXRenderingEngine::ResizeSceneColor(int Width, int Height)
 	ShaderView.Offset(1, DescriptorStride);
 	SRVDesc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
 	D3dDevice->CreateShaderResourceView(nullptr, &SRVDesc, ShaderView);
+#if EDITOR_ENGINE
+	ShaderView.Offset(1, DescriptorStride);
+	SRVDesc.Format = DXGI_FORMAT_X24_TYPELESS_G8_UINT;
+	SRVDesc.Texture2D.PlaneSlice = 1;
+	D3dDevice->CreateShaderResourceView(GetDXGISampleCount() == 1 ? DepthStencilBuffer.Get() : nullptr, &SRVDesc, ShaderView);
+#endif
 	return true;
 }
 
@@ -1157,7 +1181,7 @@ void CDirectXRenderingEngine::StartSetMainViewportRenderTarget()
 	GraphicsCommandList->OMSetRenderTargets(1, &SceneColorView, true, &DepthStencilView);
 }
 
-void CDirectXRenderingEngine::ComposeSceneColor(float InExposureEV)
+void CDirectXRenderingEngine::ComposeSceneColor(float InExposureEV, bool bDrawSelectionOutline)
 {
 	ID3D12Resource* NormalTexture = nullptr;
 	FScreenLightingConstants ScreenLighting{};
@@ -1182,6 +1206,7 @@ void CDirectXRenderingEngine::ComposeSceneColor(float InExposureEV)
 		}
 	}
 	const bool bScreenLighting = ScreenLighting.Flags != 0;
+	const bool bReadDepthStencil = bScreenLighting || bDrawSelectionOutline;
 
 	// guoyu:场景以线性浮点格式完成混合，呈现前才做曝光和色调映射。
 	const D3D12_RESOURCE_BARRIER Barriers[] = {
@@ -1192,7 +1217,7 @@ void CDirectXRenderingEngine::ComposeSceneColor(float InExposureEV)
 		CD3DX12_RESOURCE_BARRIER::Transition(DepthStencilBuffer.Get(),
 			D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)
 	};
-	GraphicsCommandList->ResourceBarrier(bScreenLighting ? 3 : 2, Barriers);
+	GraphicsCommandList->ResourceBarrier(bReadDepthStencil ? 3 : 2, Barriers);
 
 	if (bScreenLighting && ScreenLightingNormalTexture != NormalTexture)
 	{
@@ -1226,7 +1251,14 @@ void CDirectXRenderingEngine::ComposeSceneColor(float InExposureEV)
 	{
 		GraphicsCommandList->SetGraphicsRoot32BitConstants(2, sizeof(FScreenLightingConstants) / sizeof(UINT), &ScreenLighting, 0);
 	}
-	GraphicsCommandList->SetPipelineState(bScreenLighting ? ScreenLightingPipeline.Get() : ToneMapPipeline.Get());
+	auto* CompositionPipeline = bScreenLighting ? ScreenLightingPipeline.Get() : ToneMapPipeline.Get();
+#if EDITOR_ENGINE
+	if (bDrawSelectionOutline)
+	{
+		CompositionPipeline = bScreenLighting ? ScreenLightingOutlinePipeline.Get() : ToneMapOutlinePipeline.Get();
+	}
+#endif
+	GraphicsCommandList->SetPipelineState(CompositionPipeline);
 	GraphicsCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	GraphicsCommandList->DrawInstanced(3, 1, 0, 0);
 
@@ -1236,7 +1268,7 @@ void CDirectXRenderingEngine::ComposeSceneColor(float InExposureEV)
 		CD3DX12_RESOURCE_BARRIER::Transition(DepthStencilBuffer.Get(),
 			D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE)
 	};
-	GraphicsCommandList->ResourceBarrier(bScreenLighting ? 2 : 1, Restore);
+	GraphicsCommandList->ResourceBarrier(bReadDepthStencil ? 2 : 1, Restore);
 }
 
 void CDirectXRenderingEngine::EndSetMainViewportRenderTarget()
