@@ -1,6 +1,8 @@
 #pragma once
 #include "../../../Core/EditorBase.h"
 
+#include <filesystem>
+
 class FObjectAssetMenuEditor : public FEditorBase
 {
 public:
@@ -8,7 +10,7 @@ public:
 	void DrawEditor(float DeltaTime) override;
 	void ShutdownEditor() override;
 
-	void DrawAssetActions(const char* AssetPath, bool bBlueprint);
+	void DrawAssetActions(const std::filesystem::path& AssetPath, bool bBlueprint);
 
 private:
 	std::string PendingAssetPath;

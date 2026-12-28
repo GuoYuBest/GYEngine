@@ -1,4 +1,5 @@
 #include "AssetFileDirectory.h"
+#include "../../../Engine/Core/Level.h"
 #include "Core/AssetPackage.h"
 
 #include <algorithm>
@@ -60,6 +61,10 @@ namespace
 				{
 					Directory->Assets.push_back({ std::move(AssetPath), ImportedAsset::GetType(Path) });
 				}
+			}
+			else if (_wcsicmp(Path.extension().c_str(), CLevel::FileExtension) == 0)
+			{
+				Directory->Assets.push_back({ Path.generic_u8string(), ImportedAsset::EType::NotImported, true });
 			}
 		}
 

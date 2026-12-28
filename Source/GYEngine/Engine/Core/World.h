@@ -20,7 +20,7 @@ public:
 
 	GCamera* GetCamera() const { return Camera; }
 	const std::filesystem::path& GetLevelPath() const { return LevelPath; }
-	bool SaveLevel(const std::filesystem::path& Path, std::string& Error);
+	bool SaveLevel(const std::filesystem::path& Path, std::string& Error, bool bReplaceExisting = true);
 	bool LoadLevel(const std::filesystem::path& Path, std::string& Error);
 
 	template<class T>

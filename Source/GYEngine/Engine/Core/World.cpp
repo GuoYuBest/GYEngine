@@ -49,7 +49,7 @@ CWorld::CWorld()
 	Camera->SetPosition(XMFLOAT3(0.f, 0.f, -50.f));
 }
 
-bool CWorld::SaveLevel(const std::filesystem::path& Path, std::string& Error)
+bool CWorld::SaveLevel(const std::filesystem::path& Path, std::string& Error, bool bReplaceExisting)
 {
 	CLevel Snapshot;
 	if (!Snapshot.Capture(*this, Error))
@@ -98,7 +98,7 @@ bool CWorld::SaveLevel(const std::filesystem::path& Path, std::string& Error)
 		Error = "Choose a valid .gylevel file.";
 		return false;
 	}
-	if (!Snapshot.Save(AbsolutePath, Error))
+	if (!Snapshot.Save(AbsolutePath, Error, bReplaceExisting))
 	{
 		return false;
 	}

@@ -48,7 +48,9 @@ protected:
 	bool bLightingBaseline = false;
 	bool bTestScene = false;
 	bool bNewLevel = false;
+	bool bStandaloneLevel = false;
 	std::filesystem::path StartupLevelPath;
+	std::filesystem::path LevelExportPath;
 
 protected:
 	CDirectXRenderingEngine* RenderingEngine;

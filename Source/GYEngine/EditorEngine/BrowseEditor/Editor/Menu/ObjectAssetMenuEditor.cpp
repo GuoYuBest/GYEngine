@@ -7,13 +7,13 @@
 #include <filesystem>
 #include <shellapi.h>
 
-void FObjectAssetMenuEditor::DrawAssetActions(const char* AssetPath, bool bBlueprint)
+void FObjectAssetMenuEditor::DrawAssetActions(const std::filesystem::path& AssetPath, bool bBlueprint)
 {
 	if (ImGui::BeginPopupContextItem())
 	{
 		if (ImGui::MenuItem("Open Containing Folder"))
 		{
-			auto FolderPath = std::filesystem::path(AssetPath).parent_path();
+			auto FolderPath = AssetPath.parent_path();
 			FolderPath.make_preferred();
 			const auto Result = reinterpret_cast<INT_PTR>(
 				ShellExecuteW(nullptr, L"explore", FolderPath.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
@@ -25,7 +25,7 @@ void FObjectAssetMenuEditor::DrawAssetActions(const char* AssetPath, bool bBluep
 		}
 		if (bBlueprint && ImGui::MenuItem("Delete Asset"))
 		{
-			PendingAssetPath = AssetPath;
+			PendingAssetPath = AssetPath.string();
 			OperationError.clear();
 			bOpenDeleteDialog = true;
 		}

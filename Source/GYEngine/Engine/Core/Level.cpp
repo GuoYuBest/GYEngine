@@ -487,7 +487,7 @@ namespace
 		return ValidActor(Actor);
 	}
 
-	bool WriteAtomic(const fs::path& Path, const std::string& Text, std::string& Error)
+	bool WriteAtomic(const fs::path& Path, const std::string& Text, std::string& Error, bool bReplaceExisting)
 	{
 		static std::atomic_uint NextFile{0};
 		const fs::path Temporary(Path.native() + L".tmp-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
@@ -502,7 +502,8 @@ namespace
 		const bool bWritten = WriteFile(Output, Text.data(), static_cast<DWORD>(Text.size()), &Written, nullptr) &&
 			Written == Text.size() && FlushFileBuffers(Output);
 		CloseHandle(Output);
-		if (!bWritten || !MoveFileExW(Temporary.c_str(), Path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+		const DWORD MoveFlags = MOVEFILE_WRITE_THROUGH | (bReplaceExisting ? MOVEFILE_REPLACE_EXISTING : 0);
+		if (!bWritten || !MoveFileExW(Temporary.c_str(), Path.c_str(), MoveFlags))
 		{
 			DeleteFileW(Temporary.c_str());
 			Error = "Could not write the Level file. Check the directory and file permissions.";
@@ -842,6 +843,11 @@ CLevel::~CLevel() = default;
 CLevel::CLevel(CLevel&&) noexcept = default;
 CLevel& CLevel::operator=(CLevel&&) noexcept = default;
 
+std::filesystem::path CLevel::GetContentDirectory()
+{
+	return std::filesystem::path(FEnginePathHelper::GetEngineContentPath()) / L"Levels";
+}
+
 bool CLevel::Capture(const CWorld& World, std::string& Error)
 {
 	Error.clear();
@@ -892,7 +898,7 @@ bool CLevel::Capture(const CWorld& World, std::string& Error)
 	return true;
 }
 
-bool CLevel::Save(const fs::path& Path, std::string& Error) const
+bool CLevel::Save(const fs::path& Path, std::string& Error, bool bReplaceExisting) const
 {
 	Error.clear();
 	if (_wcsicmp(Path.extension().c_str(), FileExtension) != 0 || !ValidSettings(Settings))
@@ -939,7 +945,7 @@ bool CLevel::Save(const fs::path& Path, std::string& Error) const
 		Error = "Level file would exceed 16 MiB.";
 		return false;
 	}
-	return WriteAtomic(Path, Text, Error);
+	return WriteAtomic(Path, Text, Error, bReplaceExisting);
 }
 
 bool CLevel::Load(const fs::path& Path, std::string& Error)

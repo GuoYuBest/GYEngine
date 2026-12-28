@@ -32,6 +32,7 @@ class CLevel
 {
 public:
 	static constexpr wchar_t FileExtension[] = L".gylevel";
+	static std::filesystem::path GetContentDirectory();
 
 	CLevel();
 	~CLevel();
@@ -39,7 +40,7 @@ public:
 	CLevel& operator=(CLevel&&) noexcept;
 
 	bool Capture(const CWorld& World, std::string& Error);
-	bool Save(const std::filesystem::path& Path, std::string& Error) const;
+	bool Save(const std::filesystem::path& Path, std::string& Error, bool bReplaceExisting = true) const;
 	bool Load(const std::filesystem::path& Path, std::string& Error);
 	bool Populate(CWorld& World, std::string& Error) const;
 

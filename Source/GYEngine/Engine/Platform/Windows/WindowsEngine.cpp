@@ -183,7 +183,32 @@ bool CWindowsEngine::ConfigureStartupScene()
 	const std::wstring_view Mode = Count > 1 ? Args[1] : L"";
 	const bool bOpenLevel = Mode == L"--open-level";
 	const bool bCaptureLevel = Mode == L"--level-baseline";
+	bStandaloneLevel = bOpenLevel;
 	bNewLevel = Mode == L"--new-level";
+	if (Mode == L"--export-preset-level")
+	{
+		const bool bGallery = Count == 4 && std::wstring_view(Args[2]) == L"gallery";
+		std::error_code Error;
+		if (Count == 4 && (bGallery || ParseLightingScene(Args[2], LightingScene)))
+		{
+			LevelExportPath = std::filesystem::absolute(Args[3], Error);
+		}
+		LocalFree(Args);
+		if (Error || LevelExportPath.extension() != CLevel::FileExtension ||
+			std::filesystem::exists(LevelExportPath, Error) || Error)
+		{
+			Engine_Log_Error("Usage: --export-preset-level <gallery|material|outdoor|indoor|indoor-alt|advanced> <new-file.gylevel>.");
+			return false;
+		}
+		bTestScene = !bGallery;
+		auto* Config = FEngineRenderConfig::GetRenderConfig();
+		Config->bIndoorLightingScene = bTestScene && IsIndoorScene(LightingScene);
+		Config->bUseAlternateIndoorLayout = bTestScene && LightingScene == ELightingBaselineScene::IndoorAlternate;
+		Config->bEnableSSAO = Config->bIndoorLightingScene;
+		Config->bEnableIndoorBounce = Config->bIndoorLightingScene;
+		Config->bEnableVolumetricLighting = bTestScene && LightingScene == ELightingBaselineScene::Advanced;
+		return true;
+	}
 	if (bNewLevel || bOpenLevel || bCaptureLevel)
 	{
 		const bool bValidArguments = Count == (bNewLevel ? 2 : bOpenLevel ? 3 : 4);
@@ -225,6 +250,17 @@ bool CWindowsEngine::ConfigureStartupScene()
 	if (!bCaptureRequested && !bTestSceneRequested)
 	{
 		LocalFree(Args);
+		const auto GalleryLevel = CLevel::GetContentDirectory() / L"Gallery.gylevel";
+		std::error_code Error;
+		if (std::filesystem::exists(GalleryLevel, Error))
+		{
+			StartupLevelPath = GalleryLevel;
+		}
+		else if (Error)
+		{
+			Engine_Log_Error("Could not inspect Content/Levels/Gallery.gylevel.");
+			return false;
+		}
 		return true;
 	}
 
@@ -347,7 +383,7 @@ int CWindowsEngine::PostInitialize()
 	}
 
 #if EDITOR_ENGINE
-	if (!bLightingBaseline)
+	if (!bLightingBaseline && LevelExportPath.empty())
 	{
 		EditorEngine->InitializeOperationHandles(*World);
 	}
@@ -410,7 +446,7 @@ int CWindowsEngine::PostInitialize()
 	}
 
 #if EDITOR_ENGINE
-	if (bLightingBaseline || bTestScene || bNewLevel || !StartupLevelPath.empty())
+	if (bLightingBaseline || bTestScene || bNewLevel || bStandaloneLevel || !LevelExportPath.empty())
 	{
 		// Test windows use a session-only layout so they do not overwrite the main editor's layout.
 		ImGui::GetIO().IniFilename = nullptr;
@@ -440,6 +476,17 @@ int CWindowsEngine::PostInitialize()
 	}
 
 	bRenderingReady = true;
+	if (!LevelExportPath.empty())
+	{
+		std::string Error;
+		if (!World->SaveLevel(LevelExportPath, Error, false))
+		{
+			Engine_Log_Error("Could not export preset Level: %s", Error.c_str());
+			PostQuitMessage(1);
+			return 0;
+		}
+		PostQuitMessage(0);
+	}
 	Engine_Log("Engine post initialization complete.");
 	return 0;
 }
@@ -666,7 +713,7 @@ bool CWindowsEngine::CreateMainWindow(FWinMainCommandParameters InParameters)
 		return false;
 	}
 
-	if (!bLightingBaseline)
+	if (!bLightingBaseline && LevelExportPath.empty())
 	{
 		ShowWindow(MainWindowHandle, SW_SHOWMAXIMIZED);
 		if (!IsZoomed(MainWindowHandle))

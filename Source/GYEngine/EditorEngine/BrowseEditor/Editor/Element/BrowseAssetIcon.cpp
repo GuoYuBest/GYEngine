@@ -1,8 +1,10 @@
 #include "BrowseAssetIcon.h"
 #include "../Menu/ObjectAssetMenuEditor.h"
+#include "../../Core/AssetFileDirectory.h"
 #include "../../Preview/AssetPreviewEditor.h"
 #include "../../../Core/EditorCommon.h"
 #include "../../../MaterialEditor/MaterialEditor.h"
+#include "../../../ToolbarEditor/ToolbarEditor.h"
 #include "../../../../Engine/Math/EngineMath.h"
 #include "Core/AssetAssistLibrary.h"
 
@@ -27,9 +29,11 @@ FBrowseAssetIcon::FBrowseAssetIcon()
 	IconSize = fvector_2d(64.f);
 }
 
-void FBrowseAssetIcon::Draw(const char* AssetName, const char* AssetFileName, ImportedAsset::EType AssetType,
-	FObjectAssetMenuEditor& AssetMenu)
+void FBrowseAssetIcon::Draw(const char* AssetName, const FBrowserAssetEntry& Asset, FObjectAssetMenuEditor& AssetMenu)
 {
+	const auto AssetType = Asset.Type;
+	const char* AssetFileName = Asset.Path.c_str();
+	const char* TypeLabel = Asset.bIsLevel ? "Level" : GetAssetTypeLabel(AssetType);
 	ImGui::BeginGroup();
 	{
 		//获取开始的位置
@@ -50,7 +54,7 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const char* AssetFileName, Im
 
 		ImGui::PushID(AssetFileName);
 
-		const bool bBlueprint = AssetType == ImportedAsset::EType::NotImported;
+		const bool bBlueprint = !Asset.bIsLevel && AssetType == ImportedAsset::EType::NotImported;
 		if (ImGui::ImageButton(
 			AssetTexture,
 			ImIconSize,
@@ -70,7 +74,15 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const char* AssetFileName, Im
 		const bool bIconHovered = ImGui::IsItemHovered();
 		if (bIconHovered && !bBlueprint && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 		{
-			if (AssetType == ImportedAsset::EType::Material)
+			if (Asset.bIsLevel)
+			{
+				std::string Error;
+				if (!LevelEditor::OpenLevel(Asset.GetFilePath(), Error))
+				{
+					Engine_Log_Error("Could not open Level '%s': %s", AssetName, Error.c_str());
+				}
+			}
+			else if (AssetType == ImportedAsset::EType::Material)
 			{
 				MaterialEditor::Open(AssetFileName);
 			}
@@ -79,10 +91,14 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const char* AssetFileName, Im
 				AssetPreviewEditor::Open(AssetFileName, AssetType);
 			}
 		}
-		AssetMenu.DrawAssetActions(AssetFileName, bBlueprint);
-		if (bIconHovered && AssetType != ImportedAsset::EType::NotImported)
+		AssetMenu.DrawAssetActions(Asset.GetFilePath(), bBlueprint);
+		if (bIconHovered && !bBlueprint)
 		{
-			if (AssetType == ImportedAsset::EType::Dds)
+			if (Asset.bIsLevel)
+			{
+				ImGui::SetTooltip("%s\nLevel\nDouble-click to open.", AssetName);
+			}
+			else if (AssetType == ImportedAsset::EType::Dds)
 			{
 				const auto ContentPath = std::filesystem::path(FEnginePathHelper::GetEngineContentPath());
 				const auto MaterialKey = std::filesystem::path(AssetFileName).lexically_relative(ContentPath);
@@ -91,7 +107,7 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const char* AssetFileName, Im
 			}
 			else
 			{
-				ImGui::SetTooltip("%s\n%s%s", AssetName, GetAssetTypeLabel(AssetType),
+				ImGui::SetTooltip("%s\n%s%s", AssetName, TypeLabel,
 					AssetType == ImportedAsset::EType::Material ? "\nDouble-click to edit." :
 					AssetType == ImportedAsset::EType::Invalid ? "" : "\nDouble-click to preview.");
 			}
@@ -100,7 +116,7 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const char* AssetFileName, Im
 		ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + 8.f * 9.14f);
 		{
 			ImGui::TextWrapped("%s", AssetName);
-			ImGui::TextDisabled("%s", GetAssetTypeLabel(AssetType));
+			ImGui::TextDisabled("%s", TypeLabel);
 		}
 		ImGui::PopTextWrapPos();
 

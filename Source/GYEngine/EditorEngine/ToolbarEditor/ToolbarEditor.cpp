@@ -49,20 +49,15 @@ namespace
 		return true;
 	}
 
-	void OpenTestScene(const wchar_t* Preset)
-	{
-		std::string Error;
-		if (!LaunchSceneWindow(std::wstring(L"--test-scene ") + Preset, Error))
-		{
-			Engine_Log_Error("Could not open the lighting test scene. %s", Error.c_str());
-		}
-	}
-
 	std::filesystem::path ChooseLevelPath(const std::filesystem::path& CurrentPath, bool bSave, std::string& Error)
 	{
 		const auto& Extension = CLevel::FileExtension;
-		const auto Directory = CurrentPath.empty() ? std::filesystem::path(FEnginePathHelper::GetEngineContentPath())
-			: CurrentPath.parent_path();
+		auto Directory = CurrentPath.empty() ? CLevel::GetContentDirectory() : CurrentPath.parent_path();
+		std::error_code DirectoryError;
+		if (!std::filesystem::is_directory(Directory, DirectoryError))
+		{
+			Directory = FEnginePathHelper::GetEngineContentPath();
+		}
 		std::wstring FileName;
 		if (bSave)
 		{
@@ -116,6 +111,17 @@ namespace
 	}
 }
 
+bool LevelEditor::OpenLevel(const std::filesystem::path& Path, std::string& Error)
+{
+	std::error_code FileError;
+	if (!std::filesystem::is_regular_file(Path, FileError))
+	{
+		Error = "Could not find the Level file: " + Path.filename().u8string();
+		return false;
+	}
+	return LaunchSceneWindow(L"--open-level \"" + Path.wstring() + L"\"", Error);
+}
+
 void FToolbarEditor::InitializeEditor()
 {
 
@@ -152,7 +158,7 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 				const auto Path = ChooseLevelPath(World ? World->GetLevelPath() : std::filesystem::path{}, false, LevelMessage);
 				if (!Path.empty())
 				{
-					LaunchSceneWindow(L"--open-level \"" + Path.wstring() + L"\"", LevelMessage);
+					LevelEditor::OpenLevel(Path, LevelMessage);
 				}
 			}
 			const bool bSave = ImGui::MenuItem("Save Level", nullptr, false, World != nullptr);
@@ -172,25 +178,20 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 				}
 			}
 			ImGui::Separator();
-			if (ImGui::MenuItem("Material Test"))
+			const struct { const char* Label; const wchar_t* Filename; } BuiltInLevels[] = {
+				{ "Gallery", L"Gallery.gylevel" },
+				{ "Material Test", L"MaterialTest.gylevel" },
+				{ "Outdoor Shadow Test", L"OutdoorShadowTest.gylevel" },
+				{ "Indoor Corner Test", L"IndoorCornerTest.gylevel" },
+				{ "Alternate Indoor Test", L"AlternateIndoorTest.gylevel" },
+				{ "Advanced Lighting Test", L"AdvancedLightingTest.gylevel" }
+			};
+			for (const auto& Entry : BuiltInLevels)
 			{
-				OpenTestScene(L"material");
-			}
-			if (ImGui::MenuItem("Outdoor Shadow Test"))
-			{
-				OpenTestScene(L"outdoor");
-			}
-			if (ImGui::MenuItem("Indoor Corner Test"))
-			{
-				OpenTestScene(L"indoor");
-			}
-			if (ImGui::MenuItem("Alternate Indoor Test"))
-			{
-				OpenTestScene(L"indoor-alt");
-			}
-			if (ImGui::MenuItem("Advanced Lighting Test"))
-			{
-				OpenTestScene(L"advanced");
+				if (ImGui::MenuItem(Entry.Label))
+				{
+					LevelEditor::OpenLevel(CLevel::GetContentDirectory() / Entry.Filename, LevelMessage);
+				}
 			}
 			ImGui::EndMenu();
 		}

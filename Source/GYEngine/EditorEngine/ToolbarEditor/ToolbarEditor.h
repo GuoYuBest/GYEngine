@@ -2,6 +2,12 @@
 #include "../Core/EditorBase.h"
 
 #include <string>
+#include <filesystem>
+
+namespace LevelEditor
+{
+	bool OpenLevel(const std::filesystem::path& Path, std::string& Error);
+}
 
 struct FEditorWindowVisibility;
 
