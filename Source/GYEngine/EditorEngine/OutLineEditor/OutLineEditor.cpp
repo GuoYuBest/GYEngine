@@ -29,6 +29,11 @@ void FOutLineEditor::DrawEditor(float DeltaTime)
 				auto* Selection = FOperationHandleSelectManage::Get();
 				for (GActorObject* Actor : InWorld->GetActors())
 				{
+					if (!Actor->IsLevelActor())
+					{
+						continue;
+					}
+
 					ImGui::PushID(Actor);
 					if (ImGui::Selectable(Actor->GetName().c_str(), Selection->GetSelectedActor() == Actor))
 					{

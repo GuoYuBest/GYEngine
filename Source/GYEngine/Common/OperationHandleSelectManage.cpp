@@ -47,6 +47,11 @@ void FOperationHandleSelectManage::SetSelectedOperationHandle(GActorObject* InNe
 
 void FOperationHandleSelectManage::SetSelectedActor(GActorObject* InNewSelectedObject)
 {
+	if (InNewSelectedObject && !InNewSelectedObject->IsLevelActor())
+	{
+		return;
+	}
+
 	// guoyu: 场景和大纲共用选中对象，同时更新描边和操纵器。
 	if (SelectAxisComponent)
 	{
