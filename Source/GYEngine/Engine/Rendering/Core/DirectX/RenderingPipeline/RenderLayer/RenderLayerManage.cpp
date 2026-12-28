@@ -6,7 +6,6 @@
 #include "RenderLayer/OpaqueReflectorRenderLayer.h"
 #include "RenderLayer/OpaqueShadowRenderLayer.h"
 #include "RenderLayer/OpaqueSkinnedRenderLayer.h"
-#include "RenderLayer/SelectRenderLayer.h"
 #include "../../../../../Component/Mesh/Core/MeshComponentType.h"
 #include "../../../../../Component/Mesh/Core/MeshComponent.h"
 #include "../Geometry/GeometryMap.h"
@@ -15,10 +14,11 @@
 #include "../RenderLayer/BufferRenderLayer/NormalBufferRenderLayer.h"
 #include "RenderLayer/SSAORenderLayer.h"
 #include "RenderLayer/SSAOBilateralRenderLayer.h"
-#include "RenderLayer/OperationHandleRotPlaneRenderLayer.h"
 
 #if EDITOR_ENGINE
 #include "RenderLayer/OperationHandleRenderLayer.h"
+#include "RenderLayer/OperationHandleRotPlaneRenderLayer.h"
+#include "RenderLayer/SelectRenderLayer.h"
 #endif
 
 FRenderLayerManage::FRenderLayerManage()
@@ -28,11 +28,15 @@ FRenderLayerManage::FRenderLayerManage()
 #endif
 	
 	CreateRenderLayer<FOpaqueSkinnedRenderLayer>();
+#if EDITOR_ENGINE
 	CreateRenderLayer<FOperationHandleRotPlaneRenderLayer>();
+#endif
 	CreateRenderLayer<FSSAOBilateralRenderLayer>();
 	CreateRenderLayer<FSSAORenderLayer>();
 	CreateRenderLayer<FNormalBufferRenderLayer>();
+#if EDITOR_ENGINE
 	CreateRenderLayer<FSelectRenderLayer>();
+#endif
 	CreateRenderLayer<FOpaqueShadowRenderLayer>();
 	CreateRenderLayer<FBackgroundRenderLayer>();
 	CreateRenderLayer<FOpaqueRenderLayer>();
@@ -89,6 +93,7 @@ void FRenderLayerManage::BuildPSO()
 	}
 }
 
+#if EDITOR_ENGINE
 void FRenderLayerManage::HighlightDisplayObject(GActorObject* InObject)
 {
 	Clear(EMeshRenderLayerType::RENDERLAYER_SELECT);
@@ -135,6 +140,8 @@ void FRenderLayerManage::HighlightDisplayObject(CComponent* InComponent)
 		});
 	}
 }
+
+#endif
 
 void FRenderLayerManage::Sort()
 {

@@ -90,6 +90,22 @@ void FRenderingTextureResourcesUpdate::BuildTextureConstantBuffer(ID3D12Descript
 	CD3DX12_CPU_DESCRIPTOR_HANDLE Handle(InHeap->GetCPUDescriptorHandleForHeapStart());
 	Handle.Offset(Offset,DescriptorOffset);
 
+	// D3D12 descriptor tables still need an initialized slot when no texture is cooked.
+	if (TexturesMapping.empty())
+	{
+		auto NullView = ShaderResourceViewDesc;
+		if (NullView.ViewDimension == D3D12_SRV_DIMENSION_TEXTURECUBE)
+		{
+			NullView.TextureCube.MipLevels = 1;
+		}
+		else
+		{
+			NullView.Texture2D.MipLevels = 1;
+		}
+		GetD3D12Device()->CreateShaderResourceView(nullptr, &NullView, Handle);
+		return;
+	}
+
 	UINT Index = 0;
 	for (auto &Tmp : TexturesMapping)
 	{

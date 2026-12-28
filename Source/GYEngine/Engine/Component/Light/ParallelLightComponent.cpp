@@ -7,6 +7,7 @@
 CParallelLightComponent::CParallelLightComponent()
 	:Super()
 {
+#if EDITOR_ENGINE
 	//读取模型资源
 	string MeshPath = FEnginePathHelper::GetEngineContentPath() + "/SunMesh.obj";
 
@@ -27,5 +28,6 @@ CParallelLightComponent::CParallelLightComponent()
 		}
 	}
 
+#endif
 	LightType = ELightType::DirectionalLight;
 }

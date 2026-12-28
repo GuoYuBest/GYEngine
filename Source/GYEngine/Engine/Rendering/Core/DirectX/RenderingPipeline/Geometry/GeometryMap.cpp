@@ -758,12 +758,12 @@ UINT FGeometryMap::GetDrawLightObjectNumber()
 
 UINT FGeometryMap::GetDrawTexture2DResourcesNumber()
 {
-	return RenderingTexture2DResources->Size();
+	return (std::max)(1u, RenderingTexture2DResources->Size());
 }
 
 UINT FGeometryMap::GetDrawCubeMapResourcesNumber()
 {
-	return RenderingCubeMapResources->Size();
+	return (std::max)(1u, RenderingCubeMapResources->Size());
 }
 
 UINT FGeometryMap::GetDynamicReflectionViewportNum()

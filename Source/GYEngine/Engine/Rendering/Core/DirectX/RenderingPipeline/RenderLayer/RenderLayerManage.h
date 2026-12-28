@@ -39,9 +39,11 @@ public:
 
 	virtual void BuildPSO();
 
+#if EDITOR_ENGINE
 	virtual void HighlightDisplayObject(GActorObject *InObject);
 	virtual void HighlightDisplayObject(std::weak_ptr<FRenderingData> RenderingData);
 	virtual void HighlightDisplayObject(CComponent *RenderingData);
+#endif
 
 	//排序
 	virtual void Sort();

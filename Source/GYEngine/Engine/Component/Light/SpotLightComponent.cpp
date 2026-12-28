@@ -9,6 +9,7 @@ CSpotLightComponent::CSpotLightComponent()
 	, ConicalInnerCorner(30.f)
 	, ConicalOuterCorner(60.f)
 {
+#if EDITOR_ENGINE
 	//读取模型资源
 	string MeshPath = FEnginePathHelper::GetEngineContentPath()+"/SpotMesh.obj";
 
@@ -28,6 +29,7 @@ CSpotLightComponent::CSpotLightComponent()
 		}
 	}
 
+#endif
 	LightType = ELightType::SpotLight;
 }
 

@@ -1,0 +1,7 @@
+Autodesk FBX SDK
+Copyright (C) 2016 Autodesk, Inc. All rights reserved.
+Use of this software is subject to the terms of the Autodesk license agreement
+provided with the FBX SDK.
+
+Microsoft Visual C++ Redistributable
+Copyright (c) Microsoft Corporation. All rights reserved.

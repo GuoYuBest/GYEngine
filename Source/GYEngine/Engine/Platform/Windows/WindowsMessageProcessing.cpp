@@ -1,10 +1,14 @@
 #include "WindowsMessageProcessing.h"
 #include "../../Component/Input/Input.h"
+#if EDITOR_ENGINE
 #include "../../../imgui/imgui_internal.h"
+#endif
 #include <array>
 #include <WindowsX.h>
 
+#if EDITOR_ENGINE
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+#endif
 
 namespace
 {
@@ -19,9 +23,12 @@ namespace
 	EViewportPointerOwner PointerOwner = EViewportPointerOwner::None;
 	POINT LastPointerPosition = {};
 	std::array<bool, 256> KeysDown = {};
+#if EDITOR_ENGINE
 	int LastEditorClickFrame = -1;
+#endif
 	constexpr WPARAM MouseButtonMask = MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2;
 
+#if EDITOR_ENGINE
 	LRESULT ForwardImGuiMessage(HWND Window, UINT Message, WPARAM WParam, LPARAM LParam)
 	{
 		return ImGui::GetCurrentContext() && ImGui::GetIO().BackendPlatformUserData
@@ -87,6 +94,11 @@ namespace
 		return false;
 	}
 
+#else
+	constexpr bool EditorOwnsKeyboard() { return false; }
+	constexpr bool EditorOwnsPointerAt(POINT) { return false; }
+#endif
+
 	bool IsFocusedClientPoint(HWND Window, POINT Position)
 	{
 		RECT ClientBounds = {};
@@ -115,11 +127,15 @@ namespace
 			return;
 		}
 
+#if EDITOR_ENGINE
 		const UINT ReleasedButton = PointerOwner == EViewportPointerOwner::Selection ? WM_LBUTTONUP : WM_RBUTTONUP;
+#endif
 		KeysDown.fill(false);
 		EndPointerSession(LastPointerPosition);
+#if EDITOR_ENGINE
 		// guoyu:失去捕获后可能收不到物理松键，通知 ImGui 同步释放它记录的按钮。
 		ForwardImGuiMessage(Window, ReleasedButton, 0, MAKELPARAM(LastPointerPosition.x, LastPointerPosition.y));
+#endif
 		if (GetCapture() == Window)
 		{
 			ReleaseCapture();
@@ -135,11 +151,13 @@ namespace
 			return;
 		}
 
+#if EDITOR_ENGINE
 		if (EditorOwnsPointerAt(Position))
 		{
 			LastEditorClickFrame = ImGui::GetFrameCount();
 			return;
 		}
+#endif
 
 		if (GetCapture() == nullptr)
 		{
@@ -180,12 +198,14 @@ namespace
 		}
 
 		KeysDown[Key] = true;
+#if EDITOR_ENGINE
 		if (!bSystemKey && ViewportInput::CanUseKeyboardShortcuts() && (Key == 'W' || Key == 'E' || Key == 'R' || Key == 'F'))
 		{
 			FInputKey InputKey;
 			InputKey.KeyName = static_cast<char>(Key);
 			ViewportShortcutDelegate.Broadcast(InputKey);
 		}
+#endif
 	}
 }
 
@@ -215,16 +235,20 @@ LRESULT CALLBACK EngineWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
 		// guoyu:ImGui 松键时可能同步触发 WM_CAPTURECHANGED，先结束本次交互以免重复通知。
 		EndPointerSession(MousePosition);
 	}
+#if EDITOR_ENGINE
 	const LRESULT ImGuiResult = ForwardImGuiMessage(hwnd, msg, wParam, lParam);
+#endif
 
 	switch (msg)
 	{
 	case WM_CLOSE:
 		CancelPointerSession(hwnd);
+#if EDITOR_ENGINE
 		if (ImGui::GetCurrentContext() && ImGui::GetFrameCount() > 0 && ImGui::GetIO().IniFilename)
 		{
 			ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
 		}
+#endif
 		PostQuitMessage(0);
 		return 0;
 	case WM_LBUTTONDOWN:
@@ -319,5 +343,11 @@ LRESULT CALLBACK EngineWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
 	}
 	}
 
-	return ImGuiResult ? ImGuiResult : DefWindowProc(hwnd, msg, wParam, lParam);
+#if EDITOR_ENGINE
+	if (ImGuiResult)
+	{
+		return ImGuiResult;
+	}
+#endif
+	return DefWindowProc(hwnd, msg, wParam, lParam);
 }

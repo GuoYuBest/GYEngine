@@ -225,10 +225,12 @@ int CDirectXRenderingEngine::PostInitialize()
 {
 	MeshManage->BuildMesh();
 
+#if EDITOR_ENGINE
 	if (bEditorRenderingEnabled && !CheckRenderResult(EditorPipeline.Initialize(), "Initialize editor rendering"))
 	{
 		return 1;
 	}
+#endif
 
 	if (!CheckRenderResult(GraphicsCommandList->Close(), "GraphicsCommandList::Close (initialization)"))
 	{
@@ -427,6 +429,7 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 			RecordLightingBaselineReadback();
 		}
 	}
+#if EDITOR_ENGINE
 	else if (bEditorRenderingEnabled)
 	{
 		const auto RecordMarker = [&](EFrameGpuMarker Marker)
@@ -447,6 +450,7 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 				0, FrameTimestampCount, FrameTimestampReadback.Get(), 0);
 		}
 	}
+#endif
 	else
 	{
 		ComposeSceneColor();
@@ -1039,7 +1043,9 @@ int CDirectXRenderingEngine::PreShutdown()
 
 int CDirectXRenderingEngine::Shutdown()
 {
+#if EDITOR_ENGINE
 	EditorPipeline.Shutdown();
+#endif
 
 	Engine_Log("Engine exit complete.");
 	return 0;

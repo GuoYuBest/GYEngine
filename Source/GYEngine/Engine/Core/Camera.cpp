@@ -2,7 +2,6 @@
 #include "../Component/Input/Input.h"
 #include "../Component/InputComponent.h"
 #include "../Config/EngineRenderConfig.h"
-#include "../Library/RaycastSystemLibrary.h"
 #include "../Math/EngineMath.h"
 #include "../Core/Construction/MacroConstruction.h"
 #include "CoreMacro.h"
@@ -12,17 +11,20 @@
 
 #if EDITOR_ENGINE
 #include "../../Common/OperationHandleSelectManage.h"
-#endif
+#include "../Library/RaycastSystemLibrary.h"
 
 extern CMeshComponent* SelectAxisComponent;
 extern GActorObject* SelectedObject;
+#endif
 
 namespace
 {
 	constexpr float MouseSensitivityDegreesPerPixel = 0.2f;
 	constexpr float MaximumPitchDegrees = 85.f;
 	constexpr float MoveSpeedUnitsPerSecond = 10.f;
+#if EDITOR_ENGINE
 	constexpr float FocusDurationSeconds = 0.4f;
+#endif
 }
 
 GCamera::GCamera()
@@ -57,11 +59,14 @@ void GCamera::Tick(float DeltaTime)
 		UpdateMovement(DeltaTime);
 	}
 
+#if EDITOR_ENGINE
 	// guoyu: 视口失去快捷键焦点时，让聚焦时间轴到期并释放回调。
 	FocusTimeline.Tick(ViewportInput::CanUseKeyboardShortcuts() ? DeltaTime : FocusDurationSeconds);
+#endif
 	Super::Tick(DeltaTime);
 }
 
+#if EDITOR_ENGINE
 void GCamera::HandleKeyboardInput(const FInputKey& InputKey)
 {
 	if (InputKey.KeyName == "F" && SelectedObject && !bRightMouseDown)
@@ -73,10 +78,13 @@ void GCamera::HandleKeyboardInput(const FInputKey& InputKey)
 	}
 }
 
+#endif
+
 void GCamera::OnRightMouseButtonDown(int X, int Y)
 {
-	// guoyu: 每次接管右键视角都从按下位置开始，并结束之前的聚焦动画。
+#if EDITOR_ENGINE
 	FocusTimeline.Tick(FocusDurationSeconds);
+#endif
 	LastMousePosition = { X, Y };
 	bRightMouseDown = true;
 }
@@ -135,9 +143,9 @@ void GCamera::UpdateMovement(float DeltaTime)
 	SetDirty(true);
 }
 
+#if EDITOR_ENGINE
 void GCamera::OnClickedScreen(int X, int Y)
 {
-#if EDITOR_ENGINE
 	if (SelectedObject && SelectAxisComponent)
 	{
 		return;
@@ -151,7 +159,6 @@ void GCamera::OnClickedScreen(int X, int Y)
 	{
 		Engine_Log("Selected scene actor: %s", Actor->GetName().c_str());
 	}
-#endif
 }
 
 void GCamera::FocusSelectedObject(float InTime, float DeltaTime)
@@ -191,3 +198,4 @@ void GCamera::FocusSelectedObject(float InTime, float DeltaTime)
 	SetRotationQuat(fquat::lerp(GetRotationQuat(), TargetRotation, RotationBlend));
 	SetDirty(true);
 }
+#endif

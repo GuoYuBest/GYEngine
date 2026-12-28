@@ -24,6 +24,10 @@
 #include "../Mesh/SphereMesh.h"
 #include "../Mesh/TorusMesh.h"
 #include "../Mesh/Core/Material/Material.h"
+#if EDITOR_ENGINE
+#include "../Rendering/DirectX12/DDSTextureLoader.h"
+#include <set>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -210,6 +214,199 @@ namespace
 		return DecodePath(AssetPath, Source) && GetContentPath(Source, Absolute, Relative) &&
 			ImportedAsset::GetType(Absolute) == ImportedAsset::EType::Material;
 	}
+
+#if EDITOR_ENGINE
+	class FLevelDependencyCollector
+	{
+	public:
+		FLevelDependencyCollector(fs::path InRoot, std::string& InError)
+			: Root(std::move(InRoot)), Content(Root / L"Content"), Error(InError) {}
+
+		bool AddFile(const fs::path& Relative, bool bOptional = false)
+		{
+			if (!IsRelativeProjectPath(Relative) || !ValidText(Relative.generic_u8string()))
+			{
+				Error = "Invalid project dependency path: " + Relative.generic_u8string();
+				return false;
+			}
+			std::error_code FileError;
+			const auto Path = Root / Relative;
+			if (!fs::exists(Path, FileError) && !FileError && bOptional)
+			{
+				return true;
+			}
+			const auto Absolute = fs::canonical(Path, FileError);
+			const auto CanonicalRelative = Absolute.lexically_relative(Root);
+			if (FileError || !IsRelativeProjectPath(CanonicalRelative) ||
+				!fs::is_regular_file(Absolute, FileError) || FileError)
+			{
+				Error = "Missing or invalid project dependency: " + Relative.generic_u8string();
+				return false;
+			}
+			for (auto Part = Path; Part != Root; Part = Part.parent_path())
+			{
+				if (GetFileAttributesW(Part.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT)
+				{
+					Error = "Project dependency uses a symbolic link or junction: " + Relative.generic_u8string();
+					return false;
+				}
+			}
+			Files.insert(CanonicalRelative);
+			return true;
+		}
+
+		bool IndexRawTextures()
+		{
+			std::error_code FileError;
+			for (fs::recursive_directory_iterator Entry(Content, fs::directory_options::skip_permission_denied, FileError), End;
+				!FileError && Entry != End; Entry.increment(FileError))
+			{
+				const auto& Path = Entry->path();
+				const DWORD Attributes = GetFileAttributesW(Path.c_str());
+				if (Attributes == INVALID_FILE_ATTRIBUTES || (Attributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+					(Path.parent_path() == Content && _wcsicmp(Path.filename().c_str(), L"Lighting") == 0))
+				{
+					Entry.disable_recursion_pending();
+					continue;
+				}
+				if (!(Attributes & FILE_ATTRIBUTE_DIRECTORY) && _wcsicmp(Path.extension().c_str(), L".dds") == 0)
+				{
+					RawTextures.push_back(Path.lexically_relative(Root));
+				}
+			}
+			if (FileError)
+			{
+				Error = "Could not enumerate Content to resolve Level textures.";
+				return false;
+			}
+			return true;
+		}
+
+		bool AddTexture(const std::string& Key, bool bCube, bool bOptional = false)
+		{
+			if (Key.empty())
+			{
+				return true;
+			}
+			// The runtime resolves imported DDS packages by Content path and loose DDS by case-sensitive stem.
+			fs::path Reference(Key);
+			const bool bImported = _wcsicmp(Reference.extension().c_str(), L".gy") == 0;
+			if (bImported && Key.front() == '/')
+			{
+				// Imported texture keys are also serialized in their canonical /content-relative form.
+				Reference = fs::path(Key.substr(1));
+			}
+			if (!IsRelativeProjectPath(Reference))
+			{
+				Error = "Texture key must be portable inside Content: " + Key;
+				return false;
+			}
+			if (bImported)
+			{
+				fs::path Absolute, ContentRelative;
+				std::vector<uint8_t> Payload;
+				bool bIsCube = false;
+				if (!GetContentPath(Reference, Absolute, ContentRelative) ||
+					!ImportedAsset::Read(Absolute, ImportedAsset::EType::Dds, Payload) ||
+					!DirectX::ValidateDDSTextureData(Payload.data(), Payload.size(), bIsCube) || bIsCube != bCube ||
+					_wcsicmp(ContentRelative.begin()->c_str(), L"Lighting") == 0)
+				{
+					Error = "Missing or invalid imported texture for key: " + Key;
+					return false;
+				}
+				return AddFile(fs::path(L"Content") / Reference);
+			}
+			fs::path Match;
+			for (const auto& File : RawTextures)
+			{
+				const auto Stem = File.stem().native();
+				constexpr std::wstring_view CubeSuffix = L"_cubemap";
+				const bool bIsCube = Stem.size() >= CubeSuffix.size() &&
+					_wcsicmp(Stem.c_str() + Stem.size() - CubeSuffix.size(), CubeSuffix.data()) == 0;
+				if (bIsCube == bCube && File.stem() == Reference)
+				{
+					if (!Match.empty())
+					{
+						Error = "Ambiguous loose DDS texture stem: " + Key + ". Use a Content-relative imported texture key.";
+						return false;
+					}
+					Match = File;
+				}
+			}
+			if (Match.empty())
+			{
+				if (!bOptional)
+				{
+					Error = "Missing texture for Level key: " + Key;
+				}
+				return bOptional;
+			}
+			return AddFile(Match);
+		}
+
+		bool AddLighting(const FLevelSettings& Settings, const std::set<std::string>& SkyKeys)
+		{
+			const fs::path Lighting = L"Content/Lighting";
+			if (!AddEnvironment(Lighting))
+			{
+				return false;
+			}
+			std::error_code DirectoryError;
+			for (fs::directory_iterator Entry(Root / Lighting / L"Skies", DirectoryError), End;
+				!DirectoryError && Entry != End; Entry.increment(DirectoryError))
+			{
+				const auto Profile = Entry->path().lexically_relative(Root);
+				const auto Manifest = Profile / L"sky-key.txt";
+				std::ifstream Input(Root / Manifest);
+				char Key[512]{};
+				if (Input.getline(Key, sizeof(Key)) && SkyKeys.count(Key) &&
+					(!AddFile(Manifest) || !AddEnvironment(Profile)))
+				{
+					return false;
+				}
+			}
+			if (Settings.bEnableLocalReflectionProbes)
+			{
+				for (const auto* Index : { L"0", L"1" })
+				{
+					const auto Probe = Lighting / L"Probes" / Index;
+					const auto Manifest = Probe / L"probe.txt";
+					std::ifstream Input(Root / Manifest);
+					float X, Y, Z, Radius;
+					if ((Input >> X >> Y >> Z >> Radius) && std::isfinite(X) && std::isfinite(Y) && std::isfinite(Z) &&
+						std::isfinite(Radius) && Radius > 0.f &&
+						(!AddFile(Manifest) || !AddFile(Probe / L"SkySpecular_CubeMap.dds", true)))
+					{
+						return false;
+					}
+				}
+			}
+			if (!Settings.IndoorBouncePath.empty())
+			{
+				auto Recipe = Settings.IndoorBouncePath;
+				Recipe.replace_extension(L".inl");
+				return AddFile(Settings.IndoorBouncePath) && AddFile(Recipe, true);
+			}
+			return !Settings.bIndoorLightingScene || !Settings.bEnableIndoorBounce ||
+				AddFile(Lighting / (Settings.bUseAlternateIndoorLayout ? L"IndoorAlternateBounce.dds" : L"IndoorCornerBounce.dds"));
+		}
+
+		const fs::path Root;
+		std::set<fs::path> Files;
+
+	private:
+		bool AddEnvironment(const fs::path& Directory)
+		{
+			return AddFile(Directory / L"SkyIrradiance_CubeMap.dds", true) &&
+				AddFile(Directory / L"SkySpecular_CubeMap.dds", true) &&
+				AddFile(Directory / L"EnvironmentBRDF.dds", true);
+		}
+
+		const fs::path Content;
+		std::string& Error;
+		std::vector<fs::path> RawTextures;
+	};
+#endif
 
 	bool ValidSettings(const FLevelSettings& Settings)
 	{
@@ -850,6 +1047,86 @@ std::filesystem::path CLevel::GetContentDirectory()
 {
 	return std::filesystem::path(FEnginePathHelper::GetEngineContentPath()) / L"Levels";
 }
+
+#if EDITOR_ENGINE
+bool CLevel::CollectGameDependencies(const fs::path& LevelPath, std::vector<fs::path>& Files, std::string& Error) const
+{
+	Error.clear();
+	std::error_code FileError;
+	const auto Root = fs::canonical(fs::path(FEnginePathHelper::GetEngineShadersPath()).parent_path(), FileError);
+	if (FileError)
+	{
+		Error = "Could not resolve the development project root.";
+		return false;
+	}
+	const auto AbsoluteLevel = fs::canonical(LevelPath, FileError);
+	const auto ContentLevel = AbsoluteLevel.lexically_relative(Root / L"Content");
+	if (FileError || !IsRelativeProjectPath(ContentLevel))
+	{
+		Error = "The Level must reside inside the project's Content directory.";
+		return false;
+	}
+	FLevelDependencyCollector Collector(Root, Error);
+	if (!Collector.AddFile(fs::path(L"Content") / ContentLevel) || !Collector.IndexRawTextures())
+	{
+		return false;
+	}
+	// The geometry loader selects this cube as its default even in worlds without a sky actor.
+	if (!Collector.AddTexture("x1_CubeMap", true, true) || !Collector.AddTexture(Settings.SkyTextureKey, true))
+	{
+		return false;
+	}
+	std::set<std::string> SkyKeys;
+	if (!Settings.SkyTextureKey.empty())
+	{
+		SkyKeys.insert(Settings.SkyTextureKey);
+	}
+	for (const auto& Actor : Actors)
+	{
+		if (IsAssetMesh(Actor.Type))
+		{
+			std::string Resolved;
+			if (!ResolveMeshAsset(Actor, Resolved))
+			{
+				Error = "Missing or invalid Content mesh for actor " + Actor.Name + ": " + Actor.Mesh.AssetPath;
+				return false;
+			}
+			if (!Collector.AddFile(fs::path(L"Content") / fs::u8path(Actor.Mesh.AssetPath)))
+			{
+				Error = Actor.Name + ": " + Error;
+				return false;
+			}
+		}
+		for (const auto& Material : Actor.Materials)
+		{
+			if (!Material.AssetPath.empty() && (!IsAvailableMaterialAsset(Material.AssetPath) ||
+				!Collector.AddFile(fs::path(L"Content") / fs::u8path(Material.AssetPath))))
+			{
+				Error = "Missing or invalid Content material for actor " + Actor.Name + ": " + Material.AssetPath;
+				return false;
+			}
+			// Populate applies the serialized instance material after mesh import. Its texture keys are authoritative.
+			const bool bSky = Actor.Type == ELevelActorType::Sky;
+			if (!Collector.AddTexture(Material.BaseTexture, bSky) ||
+				!Collector.AddTexture(Material.NormalTexture, false) || !Collector.AddTexture(Material.SpecularTexture, false))
+			{
+				Error = Actor.Name + ": " + Error;
+				return false;
+			}
+			if (bSky && !Material.BaseTexture.empty())
+			{
+				SkyKeys.insert(Material.BaseTexture);
+			}
+		}
+	}
+	if (!Collector.AddLighting(Settings, SkyKeys))
+	{
+		return false;
+	}
+	Files.assign(Collector.Files.begin(), Collector.Files.end());
+	return true;
+}
+#endif
 
 bool CLevel::Capture(const CWorld& World, std::string& Error)
 {

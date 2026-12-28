@@ -833,8 +833,10 @@ InParam->DefaultValue.c_str()));
 				{
 					string GetNativeClassString = "InFunction->GetNativeClass()";
 
+					AnalysisRaw.push_back("#if EDITOR_ENGINE");
 					ParsingMeta(AnalysisRaw, &Tmp, GetNativeClassString, 2);
 					ParsingField(AnalysisRaw, &Tmp, GetNativeClassString, 2);
+					AnalysisRaw.push_back("#endif");
 
 					AnalysisRaw.push_back("");
 
@@ -845,8 +847,10 @@ InParam->DefaultValue.c_str()));
 							AnalysisRaw,
 							&ParamTmp, GetNativeClassString, true, 2);
 
+						AnalysisRaw.push_back("#if EDITOR_ENGINE");
 						ParsingMeta(AnalysisRaw, &ParamTmp, GetNativeClassString, 2);
 						ParsingField(AnalysisRaw, &ParamTmp, GetNativeClassString, 2);
+						AnalysisRaw.push_back("#endif");
 
 						AnalysisRaw.push_back("");
 					}
@@ -856,8 +860,10 @@ InParam->DefaultValue.c_str()));
 						AnalysisRaw,
 						&Tmp.Return,GetNativeClassString, true, 2);
 
+					AnalysisRaw.push_back("#if EDITOR_ENGINE");
 					ParsingMeta(AnalysisRaw, &Tmp.Return, GetNativeClassString, 2);
 					ParsingField(AnalysisRaw, &Tmp.Return, GetNativeClassString, 2);
+					AnalysisRaw.push_back("#endif");
 				}
 				AnalysisRaw.push_back("\t}");
 			}

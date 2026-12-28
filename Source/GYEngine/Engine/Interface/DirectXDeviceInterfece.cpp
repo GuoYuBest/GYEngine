@@ -358,6 +358,11 @@ CEngine* IDirectXDeviceInterfece_Struct::GetEngine()const
 
 #endif
 
+ID3D12Resource* IDirectXDeviceInterfece_Struct::GetDepthStencilBuffer()
+{
+	return Interfece.GetDepthStencilBuffer();
+}
+
 #if EDITOR_ENGINE
 #include "../../EditorEngine/EditorEngine.h"
 CEditorEngine* IDirectXDeviceInterfece::GetEditorEngine()const
@@ -368,11 +373,6 @@ CEditorEngine* IDirectXDeviceInterfece::GetEditorEngine()const
 	}
 
 	return NULL;
-}
-
-ID3D12Resource* IDirectXDeviceInterfece_Struct::GetDepthStencilBuffer()
-{
-	return Interfece.GetDepthStencilBuffer();
 }
 
 CEditorEngine* IDirectXDeviceInterfece_Struct::GetEditorEngine()const

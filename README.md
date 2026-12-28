@@ -63,9 +63,11 @@ Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYComp
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageGame.ps1 -Level .\Content\Levels\Gallery.gylevel
 ```
 
-打包使用 `Release | x64`。游戏构建的二进制和导入库位于 `Binaries/Win64/Game/`，对象文件和反射代码位于 `Intermediate/x64/ReleaseGame/`，发布 ZIP 输出到 `Saved/Packages/`。包内的 `GameStartup.txt` 指定启动关卡，完整解压后双击 `GYGame.exe` 即可进入该关卡。场景使用关卡保存的相机和光照设置铺满窗口，游戏模式默认隐藏编辑器界面和性能统计。运行需要支持 Direct3D 12 的 Windows x64 设备。
+打包使用 `Release | x64`。游戏构建的二进制和导入库位于 `Binaries/Win64/Game/`，对象文件和反射代码位于 `Intermediate/x64/ReleaseGame/`。用于导出资源依赖的编辑器构建位于 `Binaries/Win64/Cook/`，中间文件位于 `Intermediate/x64/ReleaseCook/`。发布 ZIP 输出到 `Saved/Packages/`。
 
-包内只包含选中的 `.gylevel`。网格、贴图、材质和着色器沿用现有资源加载方式，打包时保留 Git 已跟踪的共享资源，新增依赖资源需要先加入 Git。关卡可直接选取尚未加入 Git 的已保存文件。
+包内的 `GameStartup.txt` 指定启动关卡。完整解压后双击 `GYGame.exe`，即可使用关卡保存的相机和光照设置运行。游戏目标将编辑器源码和 ImGui 排除在编译之外。运行需要支持 Direct3D 12 的 Windows x64 设备。
+
+游戏包按关卡收集网格、材质、贴图与烘焙光照等资源，着色器根据 [运行时入口](Tools/GameShaderRoots.txt) 收集包含文件。已保存的引用资源可以直接随包发布，自定义光照烘焙文件会保留原有的项目相对路径。对于代码或脚本在运行中动态加载的资源，使用 `-AssetManifest` 传入 UTF-8 文本，每行填写一个 `Content/` 相对路径，允许空行和 `#` 注释。清单列出的额外 `.gylevel` 也会递归收集关卡依赖，启动关卡仍由 `-Level` 指定。
 
 ## 打包 Windows 编辑器
 

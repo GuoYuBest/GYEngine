@@ -1,7 +1,9 @@
 #pragma once
 #include "../../Core/RenderingEngine.h"
 #include "../../../../Core/Viewport/ViewportInfo.h"
+#if EDITOR_ENGINE
 #include "../../../Core/DirectX/RenderingPipeline/UI/IMGUIPipeline.h"
+#endif
 
 #include <array>
 #include <chrono>
@@ -91,8 +93,12 @@ protected:
 private:
 	struct FSceneReplacement;
 	std::unique_ptr<FSceneReplacement> SceneReplacement;
+#if EDITOR_ENGINE
 	FIMGUIPipeline EditorPipeline;
-	bool bEditorRenderingEnabled = true;
+	static constexpr bool bEditorRenderingEnabled = true;
+#else
+	static constexpr bool bEditorRenderingEnabled = false;
+#endif
 	bool bGameFrameReported = false;
 
 	void InitializeFrameTiming();

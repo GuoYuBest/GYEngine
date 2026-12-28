@@ -2,7 +2,9 @@
 #include "Viewport/ClientViewport.h"
 #include "CodeReflection/CodeReflectionMacroTag.h"
 #include "../Interface/DirectXDeviceInterfece.h"
+#if EDITOR_ENGINE
 #include "../Component/TimelineComponent.h"
+#endif
 #include "Camera.CodeReflection.h"
 
 struct FInputKey;
@@ -19,19 +21,23 @@ public:
 
 	void OnInitialize() override;
 	void Tick(float DeltaTime) override;
+#if EDITOR_ENGINE
 	virtual void OnClickedScreen(int X, int Y);
+#endif
 
 	FORCEINLINE CInputComponent* GetInputComponent() { return InputComponent; }
 
 private:
+#if EDITOR_ENGINE
 	void HandleKeyboardInput(const FInputKey& InputKey);
+	void FocusSelectedObject(float InTime, float DeltaTime);
+	FTimeline FocusTimeline;
+#endif
 	void OnRightMouseButtonDown(int X, int Y);
 	void OnRightMouseButtonUp(int X, int Y);
 	void OnMouseMove(int X, int Y);
 	void UpdateMovement(float DeltaTime);
-	void FocusSelectedObject(float InTime, float DeltaTime);
 
 	POINT LastMousePosition{};
 	bool bRightMouseDown = false;
-	FTimeline FocusTimeline;
 };

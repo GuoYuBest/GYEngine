@@ -9,6 +9,7 @@
 #include <iostream>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 
 namespace fs = std::filesystem;
 
@@ -103,14 +104,14 @@ namespace
         }
     }
 
-    void GenerateReflection(const fs::path& source, const fs::path& output)
+    void GenerateReflection(const fs::path& source, const fs::path& output, bool bEditor)
     {
         std::vector<fs::path> headers;
         for (auto entry = fs::recursive_directory_iterator(source);
              entry != fs::recursive_directory_iterator(); ++entry)
         {
             const auto& path = entry->path();
-            if (entry->is_directory() && path == source / "imgui")
+            if (entry->is_directory() && (path == source / "imgui" || (!bEditor && path == source / "EditorEngine")))
             {
                 entry.disable_recursion_pending();
             }
@@ -185,16 +186,17 @@ namespace
 
 int wmain(int argc, wchar_t* argv[])
 {
-    if (argc != 3)
+    const bool bEditor = argc != 4 || std::wstring_view(argv[3]) != L"--runtime";
+    if (argc != 3 && (argc != 4 || bEditor))
     {
-        std::cerr << "Usage: GYBuildTool <editor source directory> <reflection output directory>\n";
+        std::cerr << "Usage: GYBuildTool <engine source directory> <reflection output directory> [--runtime]\n";
         return 1;
     }
 
     try
     {
         GenerateReflection(fs::absolute(argv[1]).lexically_normal(),
-                           fs::absolute(argv[2]).lexically_normal());
+                           fs::absolute(argv[2]).lexically_normal(), bEditor);
         return 0;
     }
     catch (const std::exception& error)

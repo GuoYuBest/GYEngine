@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CoreMacro.h"
 #include <DirectXMath.h>
 #include <filesystem>
 #include <string>
@@ -44,6 +45,10 @@ public:
 	bool Load(const std::filesystem::path& Path, std::string& Error);
 	bool Populate(CWorld& World, std::string& Error) const;
 	bool MakeChangeSnapshot(std::string& Snapshot) const;
+#if EDITOR_ENGINE
+	bool CollectGameDependencies(const std::filesystem::path& LevelPath,
+		std::vector<std::filesystem::path>& Files, std::string& Error) const;
+#endif
 
 	FLevelSettings Settings;
 

@@ -7,6 +7,7 @@
 CPointLightComponent::CPointLightComponent()
 	:Super()
 {
+#if EDITOR_ENGINE
 	//读取模型资源
 	string MeshPath = FEnginePathHelper::GetEngineContentPath() + "/PointMesh.obj";
 
@@ -27,5 +28,6 @@ CPointLightComponent::CPointLightComponent()
 		}
 	}
 
+#endif
 	LightType = ELightType::PointLight;
 }

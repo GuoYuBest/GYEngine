@@ -2,15 +2,20 @@
     <PropertyGroup>
         <GYRootDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\'))</GYRootDir>
         <GYBinariesDir Condition="'$(Configuration)|$(Platform)'=='Release|x64' and '$(GYPackageGame)'=='true'">$(GYRootDir)Binaries\Win64\Game\</GYBinariesDir>
+        <GYBinariesDir Condition="'$(GYBinariesDir)'=='' and '$(Configuration)|$(Platform)'=='Release|x64' and '$(GYPackageCook)'=='true'">$(GYRootDir)Binaries\Win64\Cook\</GYBinariesDir>
         <GYBinariesDir Condition="'$(GYBinariesDir)'=='' and '$(Configuration)|$(Platform)'=='Release|x64'">$(GYRootDir)Binaries\Win64\Release\</GYBinariesDir>
         <GYBinariesDir Condition="'$(GYBinariesDir)'==''">$(GYRootDir)Binaries\Win64\</GYBinariesDir>
         <GYIntermediateDir>$(GYRootDir)Intermediate\$(Platform)\$(Configuration)\</GYIntermediateDir>
         <GYIntermediateDir Condition="'$(Configuration)|$(Platform)'=='Release|x64' and '$(GYPackageGame)'=='true'">$(GYRootDir)Intermediate\x64\ReleaseGame\</GYIntermediateDir>
+        <GYIntermediateDir Condition="'$(Configuration)|$(Platform)'=='Release|x64' and '$(GYPackageCook)'=='true' and '$(GYPackageGame)'!='true'">$(GYRootDir)Intermediate\x64\ReleaseCook\</GYIntermediateDir>
         <GYReflectionDir>$(GYIntermediateDir)CodeReflection</GYReflectionDir>
+        <GYEditorEngine>1</GYEditorEngine>
+        <GYEditorEngine Condition="'$(Configuration)|$(Platform)'=='Release|x64' and '$(GYPackageGame)'=='true'">0</GYEditorEngine>
     </PropertyGroup>
     <ItemDefinitionGroup>
         <ClCompile>
             <AdditionalOptions>/source-charset:utf-8 %(AdditionalOptions)</AdditionalOptions>
+            <PreprocessorDefinitions>EDITOR_ENGINE=$(GYEditorEngine);%(PreprocessorDefinitions)</PreprocessorDefinitions>
         </ClCompile>
     </ItemDefinitionGroup>
     <PropertyGroup Condition="'$(Platform)'=='x64'">

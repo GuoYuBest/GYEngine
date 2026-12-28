@@ -9,14 +9,12 @@ GEngineMisLibrary::GEngineMisLibrary()
 
 void GEngineMisLibrary::PrintLog(const string& InMsg, bool& bPrint, bool bPrintLog, bool bPrintScreen)
 {
-#if EDITOR_ENGINE
 	if (bPrintLog)
 	{
 		Engine_Log("%s", InMsg.c_str());
 	}
 
 	bPrint = true;
-#endif
 }
 
 string GEngineMisLibrary::Vector3ToString(const fvector_3d& InValue)

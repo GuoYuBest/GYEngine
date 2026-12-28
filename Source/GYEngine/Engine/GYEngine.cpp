@@ -6,6 +6,70 @@
 #include "CodeReflection/ClassManage.h"
 #include "Timer.h"
 
+#if EDITOR_ENGINE
+#include "Core/Level.h"
+#include <shellapi.h>
+#include <cstdio>
+#include <limits>
+#include <string_view>
+
+namespace
+{
+	int WriteGameDependencyManifest(int Count, wchar_t** Arguments)
+	{
+		if (Count != 4)
+		{
+			std::fprintf(stderr, "Usage: --list-game-dependencies <level> <new-manifest>\n");
+			return 1;
+		}
+		try
+		{
+			CLevel Level;
+			std::vector<std::filesystem::path> Files;
+			std::string Error;
+			if (!Level.Load(Arguments[2], Error) || !Level.CollectGameDependencies(Arguments[2], Files, Error))
+			{
+				std::fprintf(stderr, "%s\n", Error.c_str());
+				return 1;
+			}
+			std::string Manifest;
+			for (const auto& Path : Files)
+			{
+				Manifest += Path.generic_u8string();
+				Manifest += '\n';
+			}
+			if (Manifest.size() > (std::numeric_limits<DWORD>::max)())
+			{
+				std::fprintf(stderr, "The dependency manifest exceeds the supported size.\n");
+				return 1;
+			}
+			const HANDLE Output = CreateFileW(Arguments[3], GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+			if (Output == INVALID_HANDLE_VALUE)
+			{
+				std::fprintf(stderr, "Could not create the dependency manifest (Windows error %lu).\n", GetLastError());
+				return 1;
+			}
+			DWORD BytesWritten = 0;
+			const bool bWritten = WriteFile(Output, Manifest.data(), static_cast<DWORD>(Manifest.size()), &BytesWritten, nullptr) &&
+				BytesWritten == Manifest.size();
+			CloseHandle(Output);
+			if (!bWritten)
+			{
+				DeleteFileW(Arguments[3]);
+				std::fprintf(stderr, "Could not completely write the dependency manifest.\n");
+				return 1;
+			}
+			return 0;
+		}
+		catch (const std::exception& Error)
+		{
+			std::fprintf(stderr, "Could not collect game dependencies: %s\n", Error.what());
+			return 1;
+		}
+	}
+}
+#endif
+
 int InitializeEngine(CEngine* InEngine,HINSTANCE hInstance, HINSTANCE prevInstance, PSTR cmdLine, int showCmd)
 {
 #if defined(_WIN32)
@@ -101,6 +165,19 @@ std::unique_ptr<FTimer> Timer = std::make_unique<FTimer>();
 //showCmd 多少条cmd
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE prevInstance, PSTR cmdLine, int showCmd)
 {
+#if EDITOR_ENGINE
+	int ArgumentCount = 0;
+	if (auto* Arguments = CommandLineToArgvW(GetCommandLineW(), &ArgumentCount))
+	{
+		const bool bDependencyCommand = ArgumentCount > 1 && std::wstring_view(Arguments[1]) == L"--list-game-dependencies";
+		const int Result = bDependencyCommand ? WriteGameDependencyManifest(ArgumentCount, Arguments) : 0;
+		LocalFree(Arguments);
+		if (bDependencyCommand)
+		{
+			return Result;
+		}
+	}
+#endif
 	Engine = FEngineFactory::CreateEngine();
 	if (!Engine)
 	{

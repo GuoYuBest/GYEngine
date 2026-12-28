@@ -15,9 +15,11 @@
 
 #include "MeshImportExportToolType.h"
 
+#if EDITOR_ENGINE
 #include "../imgui/imgui.h"
 #include "../imgui/backends/imgui_impl_win32.h"
 #include "../imgui/backends/imgui_impl_dx12.h"
+#endif
 
 #include <d3d12.h>
 #include <tchar.h>
