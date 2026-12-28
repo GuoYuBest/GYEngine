@@ -55,10 +55,15 @@ function Get-AssociatedEngineRoot([IO.FileInfo]$Editor) {
     throw "Could not locate the associated engine's Content and Shaders directories above '$($Editor.FullName)'."
 }
 
-function New-SolutionText([string]$EngineRoot, [string]$Root, [string]$Name, [string]$GameGuid, [string]$SolutionGuid) {
+function New-SolutionText([string]$EngineRoot, [bool]$BuildEngine, [string]$Root, [string]$Name, [string]$GameGuid, [string]$SolutionGuid) {
     $Source = Join-Path $EngineRoot 'GYEngine.sln'
-    if (Test-Path -LiteralPath $Source -PathType Leaf) {
+    if ($BuildEngine) {
         $Text = [IO.File]::ReadAllText($Source)
+        $EditorProjectPattern = '(?im)^Project\("' + [regex]::Escape($CppType) + '"\) = "[^"]+", "' +
+            [regex]::Escape('Source\GYEngine\GYEngine.vcxproj') + '", "(?<Guid>' + $GuidPattern + ')"'
+        $EditorProject = [regex]::Match($Text, $EditorProjectPattern)
+        if (!$EditorProject.Success) { throw 'The engine solution has no GYEngine editor project.' }
+        $EditorGuid = $EditorProject.Groups['Guid'].Value
         $Pattern = '(?m)^(Project\("(?<Type>' + $GuidPattern + ')"\) = "[^"]*", ")(?<Path>[^"]+)'
         $Text = [regex]::Replace($Text, $Pattern, {
             param($Match)
@@ -97,6 +102,10 @@ EndGlobal
     }
     $Newline = [Environment]::NewLine
     $Entry = ('Project("{0}") = "{1}", "{1}.vcxproj", "{2}"' -f $CppType, $Name, $GameGuid)
+    if ($BuildEngine) {
+        $Entry += $Newline + "`tProjectSection(ProjectDependencies) = postProject" + $Newline +
+            "`t`t$EditorGuid = $EditorGuid" + $Newline + "`tEndProjectSection"
+    }
     $Start = [regex]::Match($Text, '(?m)^(?:Project\(|Global\r?$)')
     if (!$Start.Success) { throw 'The engine solution has no Project or Global section.' }
     $Text = $Text.Insert($Start.Index, $Entry + $Newline + 'EndProject' + $Newline)
@@ -118,13 +127,36 @@ EndGlobal
         "`t`tSolutionGuid = $SolutionGuid$Newline`t`t$SlnMarker$Newline").TrimEnd() + $Newline
 }
 
-function New-ProjectText([string]$GameGuid, [string]$Name, [string]$Editor, [string]$Compiler, [string[]]$Items) {
+function New-ProjectText([string]$GameGuid, [string]$Name, [string]$Editor, [string]$SourceEngineRoot, [string]$Compiler, [string[]]$Items) {
     $NameXml = ConvertTo-ProjectXml $Name
     $Manifest = ConvertTo-ProjectXml ($Name + '.gyproject')
     # NMake commands execute in a cmd.exe batch file. Double literal percent signs.
     $CommandManifest = ConvertTo-ProjectXml (($Name + '.gyproject').Replace('%', '%%'))
     $Tool = ConvertTo-ProjectXml ($Compiler.Replace('%', '%%'))
+    $EngineBuildHook = ''
+    $EngineBuildTarget = ''
+    $ReleaseDebuggerCommand = ''
+    if ($SourceEngineRoot) {
+        $Editor = Join-Path $SourceEngineRoot 'Binaries\Win64\GYEngine.exe'
+        $ReleaseEditorXml = ConvertTo-ProjectXml (Join-Path $SourceEngineRoot 'Binaries\Win64\Release\GYEngine.exe')
+        $EngineSolutionXml = ConvertTo-ProjectXml ((Join-Path $SourceEngineRoot 'GYEngine.sln').Replace('%', '%%'))
+        $ReleaseDebuggerCommand = @"
+    <LocalDebuggerCommand Condition="'`$(Configuration)|`$(Platform)'=='Release|x64'">$ReleaseEditorXml</LocalDebuggerCommand>
+"@
+        # A solution build already schedules the engine through ProjectDependencies.
+        # An IDE can also build just the startup vcxproj before launch.
+        $EngineBuildHook = '    <PreNMakeBuildTarget>$(PreNMakeBuildTarget);BuildAssociatedGYEngine</PreNMakeBuildTarget>'
+        $EngineBuildTarget = @"
+  <Target Name="BuildAssociatedGYEngine" Condition="'`$(BuildingSolutionFile)' != 'true'">
+    <Exec Command="&quot;`$(MSBuildBinPath)\MSBuild.exe&quot; &quot;$EngineSolutionXml&quot; -nologo -m -v:minimal -t:Engine\GYEngine -p:Configuration=`$(Configuration) -p:Platform=`$(Platform)" />
+  </Target>
+"@
+    }
     $EditorXml = ConvertTo-ProjectXml $Editor
+    $DebuggerCommands = "    <LocalDebuggerCommand>$EditorXml</LocalDebuggerCommand>"
+    if ($ReleaseDebuggerCommand) {
+        $DebuggerCommands += [Environment]::NewLine + $ReleaseDebuggerCommand
+    }
     $Compile = 'if exist &quot;tsconfig.json&quot; powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File &quot;' +
         $Tool + '&quot; -Project &quot;' + $CommandManifest + '&quot;'
     $Lines = $Items | ForEach-Object { '    <None Include="{0}" />' -f (ConvertTo-ProjectXml $_) }
@@ -149,12 +181,13 @@ $XmlMarker
   <PropertyGroup>
     <OutDir>`$(ProjectDir)Saved\ScriptBuild\</OutDir>
     <IntDir>`$(ProjectDir)Saved\ScriptBuild\IDE\`$(Configuration)\</IntDir>
+$EngineBuildHook
     <NMakeBuildCommandLine>$Compile</NMakeBuildCommandLine>
     <NMakeReBuildCommandLine>$Compile</NMakeReBuildCommandLine>
     <NMakeCleanCommandLine>if exist &quot;Saved\ScriptBuild\Game.js&quot; del /q &quot;Saved\ScriptBuild\Game.js&quot;</NMakeCleanCommandLine>
     <NMakeOutput>`$(OutDir)Game.js</NMakeOutput>
     <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
-    <LocalDebuggerCommand>$EditorXml</LocalDebuggerCommand>
+$DebuggerCommands
     <LocalDebuggerCommandArguments>--project &quot;`$(ProjectDir)$Manifest&quot;</LocalDebuggerCommandArguments>
     <LocalDebuggerWorkingDirectory>`$(ProjectDir)</LocalDebuggerWorkingDirectory>
   </PropertyGroup>
@@ -162,6 +195,7 @@ $XmlMarker
 $($Lines -join [Environment]::NewLine)
   </ItemGroup>
   <Import Project="`$(VCTargetsPath)\Microsoft.Cpp.targets" />
+$EngineBuildTarget
 </Project>
 "@
 }
@@ -249,6 +283,8 @@ try {
     $Root = $ProjectFile.DirectoryName
     $Name = $ProjectFile.BaseName
     $EngineRoot = Get-AssociatedEngineRoot $Editor
+    $BuildEngine = Test-Path -LiteralPath (Join-Path $EngineRoot 'GYEngine.sln') -PathType Leaf
+    $SourceEngineRoot = if ($BuildEngine) { $EngineRoot } else { '' }
     $Compiler = Join-Path $EngineRoot 'Tools\BuildGameScripts.ps1'
     $Solution = Join-Path $Root "$Name.sln"
     $GameProject = Join-Path $Root "$Name.vcxproj"
@@ -274,9 +310,9 @@ try {
             }
         }
         Write-GameSolutionFiles @(
-            @{Path = $GameProject; Exists = ($null -ne $PreviousProject); Text = (New-ProjectText $GameGuid $Name $Editor.FullName $Compiler $Items)}
+            @{Path = $GameProject; Exists = ($null -ne $PreviousProject); Text = (New-ProjectText $GameGuid $Name $Editor.FullName $SourceEngineRoot $Compiler $Items)}
             @{Path = $GameFilters; Exists = ($null -ne $PreviousFilters); Text = (New-FiltersText $Items)}
-            @{Path = $Solution; Exists = ($null -ne $PreviousSolution); Text = (New-SolutionText $EngineRoot $Root $Name $GameGuid $SolutionGuid)}
+            @{Path = $Solution; Exists = ($null -ne $PreviousSolution); Text = (New-SolutionText $EngineRoot $BuildEngine $Root $Name $GameGuid $SolutionGuid)}
         )
         Write-Output $Solution
     } finally {
