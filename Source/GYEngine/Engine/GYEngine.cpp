@@ -79,11 +79,12 @@ namespace
 	{
 		const bool bCreate = Mode == L"--create-project";
 		const bool bEnableTypeScript = Mode == L"--enable-typescript";
+		const bool bGenerateSolution = Mode == L"--generate-project-solution";
 		const bool bSetStartup = Mode == L"--set-project-startup";
-		if (Count != (bCreate || bEnableTypeScript ? 3 : 4))
+		if (Count != (bCreate || bEnableTypeScript || bGenerateSolution ? 3 : 4))
 		{
 			std::fprintf(stderr,
-				"Usage: --create-project <project> | --enable-typescript <project> | "
+				"Usage: --create-project <project> | --enable-typescript <project> | --generate-project-solution <project> | "
 				"--get-project-startup <project> <new-receipt> | --set-project-startup <project> <level>\n");
 			return 1;
 		}
@@ -100,6 +101,10 @@ namespace
 			{
 				bSuccess = FGameProject::EnableTypeScript(Arguments[2], Error);
 			}
+			else if (bGenerateSolution)
+			{
+				bSuccess = FGameProject::GenerateSolution(Arguments[2], Error);
+			}
 			else if (bSetStartup)
 			{
 				bSuccess = FGameProject::Open(Arguments[2], Error) && FGameProject::SetStartupLevel(Arguments[3], Error);
@@ -113,7 +118,7 @@ namespace
 				std::fprintf(stderr, "%s\n", Error.c_str());
 				return 1;
 			}
-			return bCreate || bEnableTypeScript || bSetStartup ||
+			return bCreate || bEnableTypeScript || bGenerateSolution || bSetStartup ||
 				WriteCommandReceipt(Arguments[3], Project.StartupLevel.generic_u8string() + '\n') ? 0 : 1;
 		}
 		catch (const std::exception& Error)
@@ -227,7 +232,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE prevInstance, PSTR cmdLine, in
 		const std::wstring_view Mode = ArgumentCount > 1 ? Arguments[1] : L"";
 		const bool bDependencyCommand = Mode == L"--list-game-dependencies";
 		const bool bProjectCommand = Mode == L"--create-project" || Mode == L"--get-project-startup" ||
-			Mode == L"--enable-typescript" || Mode == L"--set-project-startup";
+			Mode == L"--enable-typescript" || Mode == L"--set-project-startup" || Mode == L"--generate-project-solution";
 		const int Result = bDependencyCommand ? WriteGameDependencyManifest(ArgumentCount, Arguments) :
 			bProjectCommand ? RunProjectCommand(Mode, ArgumentCount, Arguments) : 0;
 		LocalFree(Arguments);

@@ -241,8 +241,8 @@ try {
                 $Startup.Dispose()
             }
         } else {
-            $EditorTools = @('Tools/BakeIndoorCorner.py', 'Tools/BuildGameScripts.ps1', 'Tools/TypeScript/tsconfig.json',
-                'Tools/TypeScript/engine.d.ts', 'Tools/TypeScript/main.ts')
+            $EditorTools = @('Tools/BakeIndoorCorner.py', 'Tools/BuildGameScripts.ps1', 'Tools/GenerateGameSolution.ps1',
+                'Tools/TypeScript/tsconfig.json', 'Tools/TypeScript/engine.d.ts', 'Tools/TypeScript/main.ts')
             foreach ($Tool in $EditorTools) {
                 $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Archive, (Join-Path $Repository $Tool), $Tool)
             }

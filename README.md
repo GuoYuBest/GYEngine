@@ -62,6 +62,8 @@ Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYComp
 | 项目文件或目录 | 用途 |
 | --- | --- |
 | `<项目名>.gyproject` | 记录项目版本、启动关卡和创建时关联的 GYEngine 编辑器。 |
+| `<项目名>.sln` | Rider 和 Visual Studio 的入口，包含游戏工程及引擎工程的引用。 |
+| `<项目名>.vcxproj` 和 `.vcxproj.filters` | 定义游戏的 TypeScript 构建和脚本、资源的 IDE 分组。 |
 | `Content/Levels/Main.gylevel` | 新项目的初始 3D 关卡，可在编辑器内替换。 |
 | `Content/` | 存放本项目的关卡、模型、材质和纹理。 |
 | `Saved/` | 存放本项目的日志、编辑器布局和游戏包。 |
@@ -72,6 +74,14 @@ Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYComp
 .\Binaries\Win64\GYEngine.exe --create-project E:\GYProjects\FirstGame\FirstGame.gyproject
 .\Binaries\Win64\GYEngine.exe --project E:\GYProjects\FirstGame\FirstGame.gyproject
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageGame.ps1 -Project E:\GYProjects\FirstGame\FirstGame.gyproject
+```
+
+打开游戏目录里的 `.sln` 时，游戏工程、**Engine** 和 **Programs** 位于解决方案顶层。引擎节点引用关联的 GYEngine 源码工程。游戏工程使用 `Debug | x64` 和 `Release | x64`，单独构建该节点会调用项目的 TypeScript 编译。IDE 中可以把游戏工程设为启动项目，启动时会打开关联的 GYEngine 编辑器和当前游戏项目。
+
+已有项目可用 **Project → Generate IDE Solution** 补生成解决方案。添加或移动脚本、关卡及资源后，也可通过该入口刷新文件分组。源码版提供引擎项目引用，使用仅含发布文件的编辑器时，生成的解决方案会包含游戏工程。
+
+```powershell
+.\Binaries\Win64\GYEngine.exe --generate-project-solution E:\GYProjects\FirstGame\FirstGame.gyproject
 ```
 
 ## 打包 Windows 游戏关卡

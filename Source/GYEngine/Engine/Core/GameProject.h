@@ -18,6 +18,7 @@ struct FGameProject
 	static bool EnableTypeScript(const std::filesystem::path& ProjectFile, std::string& Error);
 	static bool HasTypeScript();
 	static bool CompileTypeScript(std::filesystem::path& CompiledScript, std::string& Error, bool bPlaySnapshot = false);
+	static bool GenerateSolution(const std::filesystem::path& ProjectFile, std::string& Error);
 
 	std::filesystem::path FilePath;
 	std::filesystem::path StartupLevel;

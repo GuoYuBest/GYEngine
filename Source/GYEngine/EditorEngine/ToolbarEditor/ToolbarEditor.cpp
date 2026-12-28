@@ -454,6 +454,11 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			if (Project)
 			{
 				ImGui::Separator();
+				if (ImGui::MenuItem("Generate IDE Solution") &&
+					FGameProject::GenerateSolution(Project->FilePath, LevelMessage))
+				{
+					LevelMessage = "Generated " + Project->FilePath.stem().u8string() + ".sln in the project folder.";
+				}
 				if (FGameProject::HasTypeScript())
 				{
 					if (ImGui::MenuItem("Compile TypeScript"))

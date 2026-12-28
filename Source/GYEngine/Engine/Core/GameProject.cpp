@@ -131,6 +131,103 @@ namespace
 		return Executable;
 	}
 
+	std::wstring GetToolInvocationId()
+	{
+		return std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
+	}
+
+	bool RunProjectTool(const fs::path& ProjectFile, const wchar_t* ToolName,
+		const std::wstring& Arguments, const fs::path& Diagnostics, std::string& Error)
+	{
+		const auto EngineRoot = fs::path(FEnginePathHelper::GetEngineShadersPath()).parent_path();
+		const auto Tool = EngineRoot / L"Tools" / ToolName;
+		std::error_code FileError;
+		if (!fs::is_regular_file(Tool, FileError))
+		{
+			Error = "Could not access the GYEngine tool " + Tool.filename().u8string() + ".";
+			return false;
+		}
+
+		wchar_t SystemDirectory[MAX_PATH]{};
+		const UINT SystemPathLength = GetSystemDirectoryW(SystemDirectory, _countof(SystemDirectory));
+		if (!SystemPathLength || SystemPathLength >= _countof(SystemDirectory))
+		{
+			Error = "Could not locate Windows PowerShell for " + Tool.filename().u8string() + ".";
+			return false;
+		}
+		const auto PowerShell = fs::path(SystemDirectory) / L"WindowsPowerShell/v1.0/powershell.exe";
+		std::wstring Command = L"\"" + PowerShell.native() +
+			L"\" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File \"" + Tool.native() +
+			L"\" -Project \"" + ProjectFile.native() + L"\" " + Arguments +
+			L" -DiagnosticsFile \"" + Diagnostics.native() + L"\"";
+		STARTUPINFOW Startup{};
+		Startup.cb = sizeof(Startup);
+		PROCESS_INFORMATION Process{};
+		if (!CreateProcessW(PowerShell.c_str(), Command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+			nullptr, ProjectFile.parent_path().c_str(), &Startup, &Process))
+		{
+			Error = "Could not start " + Tool.filename().u8string() + " (Windows error " + std::to_string(GetLastError()) + ").";
+			return false;
+		}
+		CloseHandle(Process.hThread);
+		DWORD ExitCode = 1;
+		const bool bSucceeded = WaitForSingleObject(Process.hProcess, INFINITE) == WAIT_OBJECT_0 &&
+			GetExitCodeProcess(Process.hProcess, &ExitCode) && ExitCode == 0;
+		CloseHandle(Process.hProcess);
+		if (!bSucceeded)
+		{
+			std::ifstream Input(Diagnostics, std::ios::binary);
+			std::array<char, 4096> Text{};
+			Input.read(Text.data(), Text.size());
+			Error.assign(Text.data(), static_cast<size_t>(Input.gcount()));
+			if (Error.empty())
+			{
+				Error = Tool.filename().u8string() + " failed (exit code " + std::to_string(ExitCode) + ").";
+			}
+		}
+		return bSucceeded;
+	}
+
+	bool WriteSolution(const FGameProject& Project, std::string& Error)
+	{
+		const auto Saved = Project.FilePath.parent_path() / L"Saved";
+		std::error_code FileError;
+		fs::create_directories(Saved, FileError);
+		if (FileError)
+		{
+			Error = "Could not access the project's Saved folder.";
+			return false;
+		}
+
+		const auto Editor = fs::is_regular_file(Project.EngineExecutable, FileError)
+			? Project.EngineExecutable : GetCurrentExecutable();
+		if (Editor.empty())
+		{
+			Error = "Could not locate the GYEngine executable for the generated solution.";
+			return false;
+		}
+
+		const auto Diagnostics = Saved / (L"solution-" + GetToolInvocationId() + L".txt");
+		const bool bSucceeded = RunProjectTool(Project.FilePath, L"GenerateGameSolution.ps1",
+			L"-EngineExecutable \"" + Editor.native() + L"\"", Diagnostics, Error);
+		fs::remove(Diagnostics, FileError);
+		if (!bSucceeded)
+		{
+			return false;
+		}
+		for (const auto* Extension : {L".sln", L".vcxproj", L".vcxproj.filters"})
+		{
+			auto Artifact = Project.FilePath;
+			Artifact.replace_extension(Extension);
+			if (!fs::is_regular_file(Artifact, FileError))
+			{
+				Error = "The solution generator did not produce " + Artifact.filename().u8string() + ".";
+				return false;
+			}
+		}
+		return true;
+	}
+
 	bool WriteProject(const FGameProject& Project, bool bReplace, std::string& Error)
 	{
 		const auto Root = Project.FilePath.parent_path();
@@ -207,6 +304,7 @@ bool FGameProject::Create(const fs::path& ProjectFile, std::string& Error)
 		Error = "Choose a new project folder inside an existing writable parent folder.";
 		return false;
 	}
+	bool bCreatedScripts = false;
 	try
 	{
 		if (fs::path(Root.string()) != Root)
@@ -225,13 +323,26 @@ bool FGameProject::Create(const fs::path& ProjectFile, std::string& Error)
 			}
 			else if (CreateTypeScriptFiles(Root, Error))
 			{
-				return true;
+				bCreatedScripts = true;
+				if (WriteSolution(Project, Error))
+				{
+					return true;
+				}
 			}
 		}
 	}
 	catch (const std::exception& Exception)
 	{
 		Error = Exception.what();
+	}
+	if (bCreatedScripts)
+	{
+		std::error_code Ignored;
+		for (const auto& Entry : TypeScriptTemplates)
+		{
+			fs::remove(Root / Entry[1], Ignored);
+		}
+		fs::remove(Root / L"Scripts", Ignored);
 	}
 	for (const auto& Path : {Shortcut, Project.FilePath, Project.StartupLevel, Levels, Levels.parent_path(), Saved, Root})
 	{
@@ -374,56 +485,33 @@ bool FGameProject::CompileTypeScript(fs::path& CompiledScript, std::string& Erro
 		return !FileError;
 	}
 
-	const auto EngineRoot = fs::path(FEnginePathHelper::GetEngineShadersPath()).parent_path();
-	const auto Tool = EngineRoot / L"Tools/BuildGameScripts.ps1";
 	const auto OutputDirectory = ProjectRoot / L"Saved/ScriptBuild";
 	fs::create_directories(OutputDirectory, FileError);
-	if (FileError || !fs::is_regular_file(Tool, FileError))
+	if (FileError)
 	{
-		Error = "Could not access the TypeScript compiler script or Saved/ScriptBuild.";
+		Error = "Could not access Saved/ScriptBuild.";
 		return false;
 	}
-	const auto BuildId = std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
+	const auto BuildId = GetToolInvocationId();
 	const auto Diagnostics = OutputDirectory / (L"compile-" + BuildId + L".txt");
 	const auto Bundle = OutputDirectory / (bPlaySnapshot ? L"Play-" + BuildId + L".js" : L"Game.js");
-	wchar_t SystemDirectory[MAX_PATH]{};
-	const UINT SystemPathLength = GetSystemDirectoryW(SystemDirectory, _countof(SystemDirectory));
-	if (!SystemPathLength || SystemPathLength >= _countof(SystemDirectory))
+	if (!RunProjectTool(ActiveProject->FilePath, L"BuildGameScripts.ps1",
+		L"-OutputFile \"" + Bundle.native() + L"\"", Diagnostics, Error))
 	{
-		Error = "Could not locate Windows PowerShell for TypeScript compilation.";
 		return false;
 	}
-	const auto PowerShell = fs::path(SystemDirectory) / L"WindowsPowerShell/v1.0/powershell.exe";
-	std::wstring Command = L"\"" + PowerShell.native() + L"\" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File \"" +
-		Tool.native() + L"\" -Project \"" + ActiveProject->FilePath.native() + L"\" -OutputFile \"" + Bundle.native() +
-		L"\" -DiagnosticsFile \"" + Diagnostics.native() + L"\"";
-	STARTUPINFOW Startup{};
-	Startup.cb = sizeof(Startup);
-	PROCESS_INFORMATION Process{};
-	if (!CreateProcessW(PowerShell.c_str(), Command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
-		nullptr, ProjectRoot.c_str(), &Startup, &Process))
+	if (!fs::is_regular_file(Bundle, FileError))
 	{
-		Error = "Could not start the TypeScript compiler (Windows error " + std::to_string(GetLastError()) + ").";
-		return false;
-	}
-	CloseHandle(Process.hThread);
-	DWORD ExitCode = 1;
-	const bool bCompiled = WaitForSingleObject(Process.hProcess, INFINITE) == WAIT_OBJECT_0 &&
-		GetExitCodeProcess(Process.hProcess, &ExitCode) && ExitCode == 0;
-	CloseHandle(Process.hProcess);
-	if (!bCompiled || !fs::is_regular_file(Bundle, FileError))
-	{
-		std::ifstream Input(Diagnostics, std::ios::binary);
-		std::array<char, 4096> Text{};
-		Input.read(Text.data(), Text.size());
-		Error.assign(Text.data(), static_cast<size_t>(Input.gcount()));
-		if (Error.empty())
-		{
-			Error = "TypeScript compilation did not produce " + Bundle.filename().u8string() + ".";
-		}
+		Error = "TypeScript compilation did not produce " + Bundle.filename().u8string() + ".";
 		return false;
 	}
 	CompiledScript = Bundle;
 	return true;
+}
+
+bool FGameProject::GenerateSolution(const fs::path& ProjectFile, std::string& Error)
+{
+	FGameProject Project;
+	return Read(ProjectFile, Project, Error) && WriteSolution(Project, Error);
 }
 #endif
