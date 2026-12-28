@@ -242,36 +242,36 @@
         <ClCompile Include="Engine\Shader\Core\Shader.cpp" />
         <ClCompile Include="Engine\Shader\Core\ShaderType.cpp" />
         <ClCompile Include="Engine\Timer.cpp" />
-        <ClCompile Include="Engine\EnginePch.cpp" Condition="'$(Configuration)|$(Platform)'=='Debug|x64' and '$(GYUseEnginePch)'!='false'">
+        <ClCompile Include="Engine\EnginePch.cpp" Condition="'$(Platform)'=='x64' and '$(GYUseEnginePch)'!='false'">
             <PrecompiledHeader>Create</PrecompiledHeader>
             <ForcedIncludeFiles></ForcedIncludeFiles>
             <MultiProcessorCompilation>false</MultiProcessorCompilation>
         </ClCompile>
         <ClCompile Include="imgui\backends\imgui_impl_dx12.cpp">
-            <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
-            <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"></ForcedIncludeFiles>
+            <PrecompiledHeader Condition="'$(Platform)'=='x64'">NotUsing</PrecompiledHeader>
+            <ForcedIncludeFiles Condition="'$(Platform)'=='x64'"></ForcedIncludeFiles>
         </ClCompile>
         <ClCompile Include="imgui\backends\imgui_impl_win32.cpp">
-            <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
-            <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"></ForcedIncludeFiles>
+            <PrecompiledHeader Condition="'$(Platform)'=='x64'">NotUsing</PrecompiledHeader>
+            <ForcedIncludeFiles Condition="'$(Platform)'=='x64'"></ForcedIncludeFiles>
         </ClCompile>
         <ClCompile Include="imgui\imgui.cpp">
-            <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
-            <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"></ForcedIncludeFiles>
+            <PrecompiledHeader Condition="'$(Platform)'=='x64'">NotUsing</PrecompiledHeader>
+            <ForcedIncludeFiles Condition="'$(Platform)'=='x64'"></ForcedIncludeFiles>
         </ClCompile>
         <ClCompile Include="imgui\imgui_draw.cpp">
-            <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
-            <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"></ForcedIncludeFiles>
+            <PrecompiledHeader Condition="'$(Platform)'=='x64'">NotUsing</PrecompiledHeader>
+            <ForcedIncludeFiles Condition="'$(Platform)'=='x64'"></ForcedIncludeFiles>
         </ClCompile>
         <ClCompile Include="imgui\imgui_tables.cpp">
-            <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
-            <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"></ForcedIncludeFiles>
+            <PrecompiledHeader Condition="'$(Platform)'=='x64'">NotUsing</PrecompiledHeader>
+            <ForcedIncludeFiles Condition="'$(Platform)'=='x64'"></ForcedIncludeFiles>
         </ClCompile>
         <ClCompile Include="imgui\imgui_widgets.cpp">
-            <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
-            <ForcedIncludeFiles Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"></ForcedIncludeFiles>
+            <PrecompiledHeader Condition="'$(Platform)'=='x64'">NotUsing</PrecompiledHeader>
+            <ForcedIncludeFiles Condition="'$(Platform)'=='x64'"></ForcedIncludeFiles>
         </ClCompile>
-        <ClCompile Include="$(GYReflectionDir)\LinkCodeReflection.build.cpp" Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Debug|x64&apos;" />
+        <ClCompile Include="$(GYReflectionDir)\LinkCodeReflection.build.cpp" Condition="'$(Platform)'=='x64'" />
     </ItemGroup>
     <ItemGroup>
         <ClInclude Include="Engine\Core\AdvancedLightingScene.h" />
@@ -537,7 +537,7 @@
         <ProjectGuid>{e2d9491c-4ac8-4c0d-b527-fd72e3634400}</ProjectGuid>
         <RootNamespace>GYEngine</RootNamespace>
         <WindowsTargetPlatformVersion>10.0.19041.0</WindowsTargetPlatformVersion>
-        <WindowsTargetPlatformVersion Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Debug|x64&apos;">10.0</WindowsTargetPlatformVersion>
+        <WindowsTargetPlatformVersion Condition="'$(Platform)'=='x64'">10.0</WindowsTargetPlatformVersion>
     </PropertyGroup>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
     <PropertyGroup Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Debug|Win32&apos;" Label="Configuration">
@@ -562,7 +562,7 @@
     <PropertyGroup Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Release|x64&apos;" Label="Configuration">
         <ConfigurationType>Application</ConfigurationType>
         <UseDebugLibraries>false</UseDebugLibraries>
-        <PlatformToolset>v142</PlatformToolset>
+        <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
         <WholeProgramOptimization>true</WholeProgramOptimization>
         <CharacterSet>Unicode</CharacterSet>
     </PropertyGroup>
@@ -589,8 +589,8 @@
     <PropertyGroup Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Release|Win32&apos;">
         <LinkIncremental>false</LinkIncremental>
     </PropertyGroup>
-    <PropertyGroup Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Debug|x64&apos;">
-        <LinkIncremental>true</LinkIncremental>
+    <PropertyGroup Condition="'$(Platform)'=='x64'">
+        <LinkIncremental Condition="'$(Configuration)'=='Debug'">true</LinkIncremental>
         <IncludePath>$(GYRootDir)Source\GYCoreObject;$(GYRootDir)Source\GYMeshImportExportTool;$(GYRootDir)Source\SimpleBaseLibrary;$(GYRootDir)Source\GYAssetHandle;$(GYRootDir)Source\GYEngineCore;$(MSBuildProjectDirectory);$(MSBuildProjectDirectory)\imgui;$(GYReflectionDir);$(IncludePath)</IncludePath>
         <LibraryPath>$(GYBinariesDir);$(LibraryPath)</LibraryPath>
         <OutDir>$(GYBinariesDir)</OutDir>
@@ -656,17 +656,22 @@
             <FunctionLevelLinking>true</FunctionLevelLinking>
             <IntrinsicFunctions>true</IntrinsicFunctions>
             <SDLCheck>true</SDLCheck>
-            <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <PreprocessorDefinitions>NDEBUG;_CONSOLE;FBXSDK_EXPORTS;_CRT_SECURE_NO_WARNINGS;SIMPLE_LIBRARY_EXPORTS;CLOSE_DISABLE_DEBUG_INFOR;EDITOR_ENGINE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <LanguageStandard>stdcpp17</LanguageStandard>
             <ConformanceMode>true</ConformanceMode>
         </ClCompile>
         <Link>
-            <SubSystem>Console</SubSystem>
+            <SubSystem>Windows</SubSystem>
             <EnableCOMDATFolding>true</EnableCOMDATFolding>
             <OptimizeReferences>true</OptimizeReferences>
             <GenerateDebugInformation>true</GenerateDebugInformation>
+            <HeapReserveSize>10000000</HeapReserveSize>
+            <HeapCommitSize>10000000</HeapCommitSize>
+            <StackReserveSize>10000000</StackReserveSize>
+            <StackCommitSize>10000000</StackCommitSize>
         </Link>
     </ItemDefinitionGroup>
-    <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64' and '$(GYUseEnginePch)'!='false'">
+    <ItemDefinitionGroup Condition="'$(Platform)'=='x64' and '$(GYUseEnginePch)'!='false'">
         <ClCompile>
             <PrecompiledHeader>Use</PrecompiledHeader>
             <PrecompiledHeaderFile>Engine/EnginePch.h</PrecompiledHeaderFile>
@@ -676,7 +681,7 @@
     </ItemDefinitionGroup>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
     <ImportGroup Label="ExtensionTargets" />
-    <Target Name="GenerateGYReflection" BeforeTargets="ClCompile" Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Debug|x64&apos;">
+    <Target Name="GenerateGYReflection" BeforeTargets="ClCompile" Condition="'$(Platform)'=='x64'">
         <Exec Command="&quot;$(GYBinariesDir)GYBuildTool.exe&quot; &quot;$(MSBuildProjectDirectory)&quot; &quot;$(GYReflectionDir)&quot;" />
         <ItemGroup>
             <FileWrites Include="$(GYReflectionDir)\*.CodeReflection.*;$(GYReflectionDir)\LinkCodeReflection.build.cpp" />

@@ -46,9 +46,9 @@
         <CharacterSet>Unicode</CharacterSet>
     </PropertyGroup>
     <PropertyGroup Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Release|x64&apos;" Label="Configuration">
-        <ConfigurationType>Application</ConfigurationType>
+        <ConfigurationType>DynamicLibrary</ConfigurationType>
         <UseDebugLibraries>false</UseDebugLibraries>
-        <PlatformToolset>v142</PlatformToolset>
+        <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
         <WholeProgramOptimization>true</WholeProgramOptimization>
         <CharacterSet>Unicode</CharacterSet>
     </PropertyGroup>
@@ -74,8 +74,8 @@
     <PropertyGroup Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Release|Win32&apos;">
         <LinkIncremental>false</LinkIncremental>
     </PropertyGroup>
-    <PropertyGroup Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Debug|x64&apos;">
-        <LinkIncremental>true</LinkIncremental>
+    <PropertyGroup Condition="'$(Platform)'=='x64'">
+        <LinkIncremental Condition="'$(Configuration)'=='Debug'">true</LinkIncremental>
         <IncludePath>$(GYRootDir)Source\GYMeshImportExportTool\;$(GYRootDir)Source\GYMeshImportExportTool\ThirdPartyLibrary\FBX\include\;$(GYRootDir)Source\SimpleBaseLibrary;$(IncludePath)</IncludePath>
         <LibraryPath>$(GYRootDir)Source\GYMeshImportExportTool\ThirdPartyLibrary\FBX\lib\vs2015\x64\debug\;$(GYBinariesDir);$(LibraryPath)</LibraryPath>
         <OutDir>$(GYBinariesDir)</OutDir>
@@ -130,7 +130,7 @@
             <FunctionLevelLinking>true</FunctionLevelLinking>
             <IntrinsicFunctions>true</IntrinsicFunctions>
             <SDLCheck>true</SDLCheck>
-            <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <PreprocessorDefinitions>NDEBUG;_CONSOLE;MESHIMPORTEXPORTTOOL_EXPORTS;FBXSDK_SHARED;%(PreprocessorDefinitions)</PreprocessorDefinitions>
             <ConformanceMode>true</ConformanceMode>
         </ClCompile>
         <Link>
@@ -390,7 +390,7 @@
         <ClInclude Include="ThirdPartyLibrary\FBX\include\fbxsdk\utils\fbxusernotification.h" />
         <ClInclude Include="ThirdPartyLibrary\FBX\include\fbxsdk.h" />
     </ItemGroup>
-    <Target Name="CopyGYFbxRuntime" AfterTargets="Build" Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Debug|x64&apos;">
+    <Target Name="CopyGYFbxRuntime" AfterTargets="Build" Condition="'$(Platform)'=='x64'">
         <Copy SourceFiles="$(MSBuildProjectDirectory)\ThirdPartyLibrary\FBX\lib\vs2015\x64\debug\libfbxsdk.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true">
             <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
         </Copy>

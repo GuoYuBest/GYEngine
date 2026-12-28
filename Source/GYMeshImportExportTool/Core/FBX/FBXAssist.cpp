@@ -7,8 +7,6 @@
 #include <set>
 
 #pragma comment(lib, "libfbxsdk.lib")
-#pragma comment(lib, "libfbxsdk-md.lib")
-#pragma comment(lib, "libfbxsdk-mt.lib")
 
 //FBX基础API
 void InitializeSdkObjects(class FbxManager*& InManager, FbxScene*& InScene, bool bLoadPlugins = true);

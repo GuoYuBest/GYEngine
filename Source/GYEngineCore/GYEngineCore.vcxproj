@@ -46,9 +46,9 @@
         <CharacterSet>Unicode</CharacterSet>
     </PropertyGroup>
     <PropertyGroup Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Release|x64&apos;" Label="Configuration">
-        <ConfigurationType>Application</ConfigurationType>
+        <ConfigurationType>StaticLibrary</ConfigurationType>
         <UseDebugLibraries>false</UseDebugLibraries>
-        <PlatformToolset>v142</PlatformToolset>
+        <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
         <WholeProgramOptimization>true</WholeProgramOptimization>
         <CharacterSet>Unicode</CharacterSet>
     </PropertyGroup>
@@ -74,8 +74,8 @@
     <PropertyGroup Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Release|Win32&apos;">
         <LinkIncremental>false</LinkIncremental>
     </PropertyGroup>
-    <PropertyGroup Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Debug|x64&apos;">
-        <LinkIncremental>true</LinkIncremental>
+    <PropertyGroup Condition="'$(Platform)'=='x64'">
+        <LinkIncremental Condition="'$(Configuration)'=='Debug'">true</LinkIncremental>
         <OutDir>$(GYBinariesDir)</OutDir>
         <IntDir>$(GYIntermediateDir)$(MSBuildProjectName)\</IntDir>
         <IncludePath>$(GYRootDir)Source\GYEngineCore\;$(GYRootDir)Source\SimpleBaseLibrary\;$(IncludePath)</IncludePath>
@@ -127,6 +127,7 @@
     </ItemDefinitionGroup>
     <ItemDefinitionGroup Condition="&apos;$(Configuration)|$(Platform)&apos;==&apos;Release|x64&apos;">
         <ClCompile>
+            <LanguageStandard>stdcpp17</LanguageStandard>
             <WarningLevel>Level3</WarningLevel>
             <FunctionLevelLinking>true</FunctionLevelLinking>
             <IntrinsicFunctions>true</IntrinsicFunctions>

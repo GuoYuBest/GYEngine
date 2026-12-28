@@ -55,6 +55,18 @@ GYEngine 是运行在 Windows 上的 C++ 3D 引擎和场景编辑器。启动编
 
 Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYCompileJobs=4` 可调低并行数。GYEngine 主工程使用由稳定 SDK 和标准库头组成的预编译头，排查包含依赖时可用 `-p:GYUseEnginePch=false` 构建。
 
+## 打包 Windows 编辑器
+
+在安装了 C++ 桌面开发工作负载、Windows SDK 和 Git LFS 的 Windows 开发机上，使用 MSBuild 17.8 或更新版本执行以下命令。
+
+```powershell
+& .\Tools\PackageEditor.ps1
+```
+
+脚本构建 `Release | x64`。编译产物位于 `Binaries/Win64/Release/`，反射代码和中间文件位于 `Intermediate/x64/Release/`，发布 ZIP 写到 `Saved/Packages/`。
+
+包内包括 `GYEngine.exe`、运行库、关卡资源、着色器和室内光照烘焙脚本。打包资产来自 Git 已跟踪的 `Content/` 和 `Shaders/`，新建资源需要先加入 Git 才会随包发布。编辑器运行需要支持 Direct3D 12 的 Windows x64 设备。把 ZIP 完整解压到可写目录后，双击 `GYEngine.exe`。室内光照重新烘焙另需 Python，打开已烘焙关卡可以直接渲染。
+
 ## 当前功能
 
 ### 场景编辑

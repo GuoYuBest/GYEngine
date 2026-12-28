@@ -1,7 +1,8 @@
 <Project>
     <PropertyGroup>
         <GYRootDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\'))</GYRootDir>
-        <GYBinariesDir>$(GYRootDir)Binaries\Win64\</GYBinariesDir>
+        <GYBinariesDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(GYRootDir)Binaries\Win64\Release\</GYBinariesDir>
+        <GYBinariesDir Condition="'$(GYBinariesDir)'==''">$(GYRootDir)Binaries\Win64\</GYBinariesDir>
         <GYIntermediateDir>$(GYRootDir)Intermediate\$(Platform)\$(Configuration)\</GYIntermediateDir>
         <GYReflectionDir>$(GYIntermediateDir)CodeReflection</GYReflectionDir>
     </PropertyGroup>
@@ -10,13 +11,18 @@
             <AdditionalOptions>/source-charset:utf-8 %(AdditionalOptions)</AdditionalOptions>
         </ClCompile>
     </ItemDefinitionGroup>
-    <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <PropertyGroup Condition="'$(Platform)'=='x64'">
         <GYCompileJobs Condition="'$(GYCompileJobs)'==''">8</GYCompileJobs>
     </PropertyGroup>
-    <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ItemDefinitionGroup Condition="'$(Platform)'=='x64'">
         <ClCompile>
             <MultiProcessorCompilation>true</MultiProcessorCompilation>
             <ProcessorNumber>$(GYCompileJobs)</ProcessorNumber>
+        </ClCompile>
+    </ItemDefinitionGroup>
+    <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+        <ClCompile>
+            <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
         </ClCompile>
     </ItemDefinitionGroup>
 </Project>
