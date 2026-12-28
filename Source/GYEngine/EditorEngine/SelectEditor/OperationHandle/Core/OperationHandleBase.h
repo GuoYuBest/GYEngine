@@ -39,6 +39,7 @@ protected:
 	CCustomMeshComponent* AxisComponent;
 public:
 	GOperationHandleBase();
+	bool IsLevelActor() const override { return false; }
 
 	virtual void SetMeshRenderLayerType(EMeshRenderLayerType InRenderLayerType);
 

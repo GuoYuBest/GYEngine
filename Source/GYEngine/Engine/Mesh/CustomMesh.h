@@ -13,5 +13,5 @@ public:
 
 	virtual void Draw(float DeltaTime);
 
-	void CreateMesh(const string &InPath, const FIEParam& InParam = FIEParam());
+	bool CreateMesh(const string &InPath, const FIEParam& InParam = FIEParam());
 };

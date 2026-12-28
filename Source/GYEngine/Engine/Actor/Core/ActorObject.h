@@ -25,6 +25,7 @@ public:
 	virtual void OnInitialize();
 	virtual void Tick(float DeltaTime);
 	virtual void OnShutdown();
+	virtual bool IsLevelActor() const { return true; }
 
 public:
 	CDIAPER(CodeType = Event, Category = "Event", DisplayName = "Begin")

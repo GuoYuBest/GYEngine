@@ -29,5 +29,8 @@ void GTorusMesh::Draw(float DeltaTime)
 
 void GTorusMesh::CreateMesh(float InRadius, float InSectionRadius, uint32_t InAxialSubdivision, uint32_t InHeightSubdivision)
 {
-	CREATE_RENDER_DATA(CTorusMeshComponent, InRadius, InSectionRadius, InAxialSubdivision, InHeightSubdivision);
+	if (ActorMeshConstruction::CreateMeshRenderData<CTorusMeshComponent>(GetMeshManage(), this, InRadius, InSectionRadius, InAxialSubdivision, InHeightSubdivision))
+	{
+		MeshSource = {{double(InRadius), double(InSectionRadius), double(InAxialSubdivision), double(InHeightSubdivision)}, {}, true, true};
+	}
 }

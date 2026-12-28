@@ -32,5 +32,8 @@ void GBoxMesh::Draw(float DeltaTime)
 
 void GBoxMesh::CreateMesh(float InHeight, float InWidth, float InDepth)
 {
-	CREATE_RENDER_DATA(CBoxMeshComponent,InHeight, InWidth, InDepth);
+	if (ActorMeshConstruction::CreateMeshRenderData<CBoxMeshComponent>(GetMeshManage(), this, InHeight, InWidth, InDepth))
+	{
+		MeshSource = {{double(InHeight), double(InWidth), double(InDepth)}, {}, true, true};
+	}
 }

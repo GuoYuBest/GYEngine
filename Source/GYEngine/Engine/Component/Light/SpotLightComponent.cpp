@@ -38,7 +38,7 @@ void CSpotLightComponent::SetConicalInnerCorner(float InConicalInnerCorner)
 		ConicalOuterCorner = InConicalInnerCorner;
 		ConicalInnerCorner = InConicalInnerCorner;
 	}
-	else if (ConicalOuterCorner > InConicalInnerCorner)
+	else
 	{
 		ConicalInnerCorner = InConicalInnerCorner;
 	}
@@ -51,7 +51,7 @@ void CSpotLightComponent::SetConicalOuterCorner(float InConicalOuterCorner)
 		ConicalOuterCorner = InConicalOuterCorner;
 		ConicalInnerCorner = InConicalOuterCorner;
 	}
-	else if (ConicalInnerCorner < InConicalOuterCorner)
+	else
 	{
 		ConicalOuterCorner = InConicalOuterCorner;
 	}

@@ -248,7 +248,7 @@ namespace
 		if (ImGui::Button("Apply to Selection"))
 		{
 			Document.bStatusError = !ValidateMaterialTextures(Data, Document.Status) ||
-				!ApplyMaterialAssetToSelection(Data, Document.Status);
+				!ApplyMaterialAssetToSelection(Data, Document.Path, Document.Status);
 			if (!Document.bStatusError)
 			{
 				Document.Status = "Applied to the first material slot.";

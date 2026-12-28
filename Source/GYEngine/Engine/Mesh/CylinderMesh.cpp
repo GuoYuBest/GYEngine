@@ -25,5 +25,8 @@ void GCylinderMesh::Draw(float DeltaTime)
 
 void GCylinderMesh::CreateMesh(float InTopRadius, float InBottomRadius, float InHeight, uint32_t InAxialSubdivision, uint32_t InHeightSubdivision)
 {
-	CREATE_RENDER_DATA(CCylinderMeshComponent, InTopRadius, InBottomRadius, InHeight, InAxialSubdivision, InHeightSubdivision);
+	if (ActorMeshConstruction::CreateMeshRenderData<CCylinderMeshComponent>(GetMeshManage(), this, InTopRadius, InBottomRadius, InHeight, InAxialSubdivision, InHeightSubdivision))
+	{
+		MeshSource = {{double(InTopRadius), double(InBottomRadius), double(InHeight), double(InAxialSubdivision), double(InHeightSubdivision)}, {}, true, true};
+	}
 }

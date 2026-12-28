@@ -27,5 +27,8 @@ void GPyramidMesh::Draw(float DeltaTime)
 
 void GPyramidMesh::CreateMesh(EPyramidNumberSides InPyramidNumberSidesType, uint32_t InHeightSubdivide, uint32_t InSize)
 {
-	CREATE_RENDER_DATA(CPyramidMeshComponent, InPyramidNumberSidesType, InHeightSubdivide, InSize);
+	if (ActorMeshConstruction::CreateMeshRenderData<CPyramidMeshComponent>(GetMeshManage(), this, InPyramidNumberSidesType, InHeightSubdivide, InSize))
+	{
+		MeshSource = {{double(InPyramidNumberSidesType), double(InHeightSubdivide), double(InSize)}, {}, true, true};
+	}
 }

@@ -13,6 +13,7 @@ public:
 	virtual void SetRotation(const fvector_3d& InNewRotation);//add 旋转
 	virtual void SetRotation(const frotator& InNewRotation);
 	virtual void SetRotationQuat(const fquat& InNewQuatRotation);
+	void SetRotationBasis(const XMFLOAT3& InRight, const XMFLOAT3& InUp, const XMFLOAT3& InForward);
 	virtual void SetScale(const fvector_3d& InNewScale);
 
 	virtual void SetForwardVector(const XMFLOAT3& InForwardVector);

@@ -25,5 +25,10 @@ void GSkinnedMesh::Draw(float DeltaTime)
 
 bool GSkinnedMesh::CreateMesh(const string& InPath, const FIEParam& InParam)
 {
-	return ActorMeshConstruction::CreateSkinnedMeshRenderData<CSkinnedMeshComponent>(GetMeshManage(), this, InPath, InParam) != nullptr;
+	if (!ActorMeshConstruction::CreateSkinnedMeshRenderData<CSkinnedMeshComponent>(GetMeshManage(), this, InPath, InParam))
+	{
+		return false;
+	}
+	MeshSource = {{}, InPath, InParam.bOriginalCoordinate, true};
+	return true;
 }

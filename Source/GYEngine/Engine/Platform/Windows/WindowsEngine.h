@@ -4,6 +4,7 @@
 #include "../../Core/Engine.h"
 #include "../../Core/Viewport/ViewportInfo.h"
 #include "../../Rendering/Enigne/Core/RenderingEngine.h"
+#include <filesystem>
 
 enum class ELightingBaselineScene;
 class CDirectXRenderingEngine;
@@ -46,6 +47,8 @@ protected:
 	FViewportInfo LightingBaselineViewport{};
 	bool bLightingBaseline = false;
 	bool bTestScene = false;
+	bool bNewLevel = false;
+	std::filesystem::path StartupLevelPath;
 
 protected:
 	CDirectXRenderingEngine* RenderingEngine;

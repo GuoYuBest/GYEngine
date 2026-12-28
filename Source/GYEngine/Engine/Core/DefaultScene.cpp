@@ -1,11 +1,13 @@
 #include "DefaultScene.h"
 #include "World.h"
+#include "Camera.h"
 #include "Core/Path/EnginePath.h"
 #include "../Actor/Light/ParallelLight.h"
 #include "../Actor/Sky/Fog.h"
 #include "../Actor/Sky/Sky.h"
 #include "../Component/Mesh/Core/MeshComponentType.h"
 #include "../Debug/Log/SimpleLog.h"
+#include "../Math/EngineMath.h"
 #include "../Mesh/BoxMesh.h"
 #include "../Mesh/Core/Material/Material.h"
 #include "../Mesh/CustomMesh.h"
@@ -319,6 +321,18 @@ namespace
 #undef GY_INDOOR_LIGHT
 #undef GY_INDOOR_BOUNDS
 	}
+}
+
+void PopulateNewLevelScene(CWorld& World)
+{
+	AddBaselineDaylight(World, 45.f, -35.f, 1.5f);
+	AddBaselineGround(World, XMFLOAT3(0.f, 0.f, 0.f), 30.f, 30.f,
+		fvector_4d(0.45f, 0.45f, 0.45f, 1.f), "Level Ground");
+	const fvector_3d Eye(0.f, 8.f, -18.f);
+	auto* Camera = World.GetCamera();
+	Camera->SetPosition(EngineMath::ToFloat3(Eye));
+	Camera->FaceTarget(Eye, fvector_3d(0.f, 0.f, 0.f));
+	Camera->BuildViewMatrix(0.f);
 }
 
 void PopulateLightingBaselineScene(CWorld& World, ELightingBaselineScene Scene,

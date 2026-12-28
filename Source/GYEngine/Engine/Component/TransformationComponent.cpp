@@ -152,6 +152,21 @@ void CTransformationComponent::SetRotationQuat(const fquat& InNewQuatRotation)
 	});
 }
 
+void CTransformationComponent::SetRotationBasis(const XMFLOAT3& InRight, const XMFLOAT3& InUp, const XMFLOAT3& InForward)
+{
+	RightVector = InRight;
+	UPVector = InUp;
+	ForwardVector = InForward;
+	Rotation = GetRotation();
+	CallChildren<CTransformationComponent>([&](CTransformationComponent* Component)
+	{
+		if (Component)
+		{
+			Component->SetRotationBasis(InRight, InUp, InForward);
+		}
+	});
+}
+
 void CTransformationComponent::SetScale(const fvector_3d& InNewScale)
 {
 	Scale.x = InNewScale.x;

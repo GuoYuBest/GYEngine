@@ -3,6 +3,7 @@
 class CWorld;
 
 void PopulateDefaultScene(CWorld& World);
+void PopulateNewLevelScene(CWorld& World);
 
 namespace DirectX
 {

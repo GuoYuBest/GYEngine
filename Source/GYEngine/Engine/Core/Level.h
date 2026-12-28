@@ -1,0 +1,50 @@
+#pragma once
+
+#include <DirectXMath.h>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+class CWorld;
+struct FLevelActorRecord;
+
+struct FLevelSettings
+{
+	DirectX::XMFLOAT3 CameraPosition{};
+	DirectX::XMFLOAT3 CameraForward{0.f, 0.f, 1.f};
+	DirectX::XMFLOAT3 CameraUp{0.f, 1.f, 0.f};
+	bool bEnableSSAO = false;
+	bool bIndoorLightingScene = false;
+	bool bEnableIndoorBounce = false;
+	bool bUseAlternateIndoorLayout = false;
+	bool bEnableCascadedShadows = false;
+	bool bEnableSoftShadows = false;
+	bool bEnablePointShadowFiltering = false;
+	bool bEnableVolumetricLighting = false;
+	bool bEnableScreenSpaceReflections = false;
+	bool bEnableScreenSpaceIndirectLighting = false;
+	bool bEnableLocalReflectionProbes = false;
+	std::string SkyTextureKey;
+	std::filesystem::path IndoorBouncePath;
+};
+
+class CLevel
+{
+public:
+	static constexpr wchar_t FileExtension[] = L".gylevel";
+
+	CLevel();
+	~CLevel();
+	CLevel(CLevel&&) noexcept;
+	CLevel& operator=(CLevel&&) noexcept;
+
+	bool Capture(const CWorld& World, std::string& Error);
+	bool Save(const std::filesystem::path& Path, std::string& Error) const;
+	bool Load(const std::filesystem::path& Path, std::string& Error);
+	bool Populate(CWorld& World, std::string& Error) const;
+
+	FLevelSettings Settings;
+
+private:
+	std::vector<FLevelActorRecord> Actors;
+};

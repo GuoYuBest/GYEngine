@@ -131,6 +131,13 @@ foreach ($preset in 'material', 'outdoor', 'indoor') {
 - 引擎以 `CWorld` 组织场景，使用 Actor、组件和变换描述对象。构建工具生成类、属性与函数的反射信息，供详情面板和蓝图使用。
 - 蓝图编辑器支持创建事件与函数节点、连接引脚、保存图以及编译可达节点。工具栏的 `Simulation Play` 会模拟执行 `Begin` 和一次 `Tick` 事件。
 
+### 关卡资产
+
+- **Scenes → New Level** 在独立窗口创建带地面和基本光照的关卡。**Open Level…** 打开 `.gylevel`，**Save Level** 和 **Save Level As…** 保存当前关卡。现有测试场景也可以另存为关卡。
+- 每个 `CWorld` 加载一个关卡。首版保存内置网格、导入模型、灯光、天空和雾，以及它们的变换、材质实例参数、资源引用和编辑器相机视角。遇到其他 Actor 类型会提示对象名称。操作手柄、选中状态和窗口布局属于编辑器会话。
+- 光照测试场景自带的静态反弹数据只用于匹配的布局和灯光。修改后可在 **Lighting → Indoor Bake** 中重新烘焙，应用结果后再保存关卡。重开关卡时会核对烘焙数据与场景是否匹配。
+- `GYEngine.exe --open-level <file.gylevel>` 可直接打开关卡。`GYEngine.exe --level-baseline <file.gylevel> <new-output-directory>` 使用关卡保存的相机采集图像和 D3D12 时间戳。
+
 ## 引擎架构
 
 `WinMain` 负责消息循环。Windows 层处理窗口、输入和尺寸变化，`CWindowsEngine` 统一初始化场景和编辑器，并在每帧更新对象。渲染层读取相机、网格、材质和动画姿态，更新 GPU 资源并执行绘制。

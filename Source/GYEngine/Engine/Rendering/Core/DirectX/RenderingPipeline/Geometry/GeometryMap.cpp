@@ -525,7 +525,7 @@ void FGeometryMap::LoadTexture()
 	LoadLocalReflectionProbes(LightingPath / L"Probes");
 	const auto* Config = FEngineRenderConfig::GetRenderConfig();
 	LoadedIndoorBakeRevision = Config->IndoorBakeRevision;
-	if (Config->bIndoorLightingScene)
+	if (Config->bIndoorLightingScene && (!Config->IndoorBouncePath.empty() || Config->bUseBuiltInIndoorBounce))
 	{
 		const bool bAuthored = !Config->IndoorBouncePath.empty();
 		const auto BuiltInName = Config->bUseAlternateIndoorLayout
@@ -687,7 +687,8 @@ void FGeometryMap::BuildDescriptorHeap()
 void FGeometryMap::BuildMeshConstantBuffer()
 {
 	//创建常量缓冲区
-	MeshConstantBufferViews.CreateConstant(sizeof(FObjectTransformation), GetDrawMeshObjectNumber());
+	// A Level can have no meshes. D3D12 buffer resources still require a nonzero size.
+	MeshConstantBufferViews.CreateConstant(sizeof(FObjectTransformation), (std::max)(1u, GetDrawMeshObjectNumber()));
 
 }
 
@@ -718,7 +719,7 @@ void FGeometryMap::BuildMaterialShaderResourceView()
 	//创建常量缓冲区
 	MaterialConstantBufferViews.CreateConstant(
 		sizeof(FMaterialConstantBuffer),
-		GetDrawMaterialObjectNumber(),
+		(std::max)(1u, GetDrawMaterialObjectNumber()),
 		false);
 }
 

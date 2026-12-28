@@ -22,5 +22,8 @@ void GPipeMesh::Draw(float DeltaTime)
 
 void GPipeMesh::CreateMesh(float InTopRadius, float InBottomRadius, float InHeight, float InThickness, uint32_t InAxialSubdivision, uint32_t InHeightSubdivision)
 {
-	CREATE_RENDER_DATA(CPipeMeshComponent, InTopRadius, InBottomRadius, InHeight, InThickness, InAxialSubdivision, InHeightSubdivision);
+	if (ActorMeshConstruction::CreateMeshRenderData<CPipeMeshComponent>(GetMeshManage(), this, InTopRadius, InBottomRadius, InHeight, InThickness, InAxialSubdivision, InHeightSubdivision))
+	{
+		MeshSource = {{double(InTopRadius), double(InBottomRadius), double(InHeight), double(InThickness), double(InAxialSubdivision), double(InHeightSubdivision)}, {}, true, true};
+	}
 }

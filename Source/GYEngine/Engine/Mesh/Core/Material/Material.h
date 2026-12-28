@@ -26,6 +26,7 @@ public:
 	void SetDynamicReflection(bool InDynamicReflection);
 	void SetRefractiveValue(float InRefractiveValue);
 	void SetMetallicity(float InMetallicity);
+	void SetSourceAssetPath(const std::string& InPath) { SourceAssetPath = InPath; }
 
 	//自定义参数
 public:
@@ -57,6 +58,7 @@ public:
 	FORCEINLINE const std::string &GetBaseColorIndexKey() const { return BaseColorIndexKey; }
 	FORCEINLINE const std::string& GetNormalIndexKey() const { return NormalIndexKey; }
 	FORCEINLINE const std::string& GetSpecularKey() const { return SpecularIndexKey; }
+	const std::string& GetSourceAssetPath() const { return SourceAssetPath; }
 	FORCEINLINE int GetMaterialIndex() const { return MaterialIndex; }
 
 private:
@@ -72,6 +74,7 @@ private:
 	std::string BaseColorIndexKey;
 	std::string NormalIndexKey;
 	std::string SpecularIndexKey;
+	std::string SourceAssetPath;
 
 	EMaterialDisplayStatusType MaterialDisplayStatus;
 	XMFLOAT4X4 MaterialTransform;

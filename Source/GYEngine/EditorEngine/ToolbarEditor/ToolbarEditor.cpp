@@ -12,8 +12,12 @@
 #include "../../Engine/Config/EngineRenderConfig.h"
 #include "../../Engine/Debug/Log/SimpleLog.h"
 
+#include <commdlg.h>
 #include <shellapi.h>
+#include <cwchar>
+#include <filesystem>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -24,23 +28,91 @@ namespace
 		return Materials && !Materials->empty() ? Materials->front() : nullptr;
 	}
 
-	void OpenTestScene(const wchar_t* Preset)
+	bool LaunchSceneWindow(const std::wstring& Arguments, std::string& Error)
 	{
 		std::wstring Executable(32768, L'\0');
 		const DWORD Length = GetModuleFileNameW(nullptr, Executable.data(), static_cast<DWORD>(Executable.size()));
 		if (!Length || Length == Executable.size())
 		{
-			Engine_Log_Error("Could not find the GYEngine executable to open the test scene.");
-			return;
+			Error = "Could not locate the GYEngine executable.";
+			return false;
 		}
 		Executable.resize(Length);
-		const std::wstring Arguments = std::wstring(L"--test-scene ") + Preset;
 		const auto Result = reinterpret_cast<INT_PTR>(
-			ShellExecuteW(nullptr, L"open", Executable.c_str(), Arguments.c_str(), nullptr, SW_SHOWNORMAL));
+			ShellExecuteW(IDirectXDeviceInterfece{}.GetMainWindowHandle(), L"open",
+				Executable.c_str(), Arguments.c_str(), nullptr, SW_SHOWNORMAL));
 		if (Result <= 32)
 		{
-			Engine_Log_Error("Could not open the lighting test scene (shell error %d).", static_cast<int>(Result));
+			Error = "Could not launch GYEngine (shell error " + std::to_string(Result) + ").";
+			return false;
 		}
+		return true;
+	}
+
+	void OpenTestScene(const wchar_t* Preset)
+	{
+		std::string Error;
+		if (!LaunchSceneWindow(std::wstring(L"--test-scene ") + Preset, Error))
+		{
+			Engine_Log_Error("Could not open the lighting test scene. %s", Error.c_str());
+		}
+	}
+
+	std::filesystem::path ChooseLevelPath(const std::filesystem::path& CurrentPath, bool bSave, std::string& Error)
+	{
+		const auto& Extension = CLevel::FileExtension;
+		const auto Directory = CurrentPath.empty() ? std::filesystem::path(FEnginePathHelper::GetEngineContentPath())
+			: CurrentPath.parent_path();
+		std::wstring FileName;
+		if (bSave)
+		{
+			FileName = CurrentPath.empty() ? L"Untitled.gylevel" : CurrentPath.filename().wstring();
+		}
+		FileName.resize(32768, L'\0');
+		OPENFILENAMEW Dialog{};
+		Dialog.lStructSize = sizeof(Dialog);
+		Dialog.hwndOwner = IDirectXDeviceInterfece{}.GetMainWindowHandle();
+		Dialog.lpstrFilter = L"GYEngine Level (*.gylevel)\0*.gylevel\0";
+		Dialog.nFilterIndex = 1;
+		Dialog.lpstrInitialDir = Directory.c_str();
+		Dialog.lpstrFile = FileName.data();
+		Dialog.nMaxFile = static_cast<DWORD>(FileName.size());
+		Dialog.lpstrTitle = bSave ? L"Save Level As" : L"Open Level";
+		Dialog.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR |
+			(bSave ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+		if (!(bSave ? GetSaveFileNameW(&Dialog) : GetOpenFileNameW(&Dialog)))
+		{
+			const DWORD DialogError = CommDlgExtendedError();
+			if (DialogError)
+			{
+				Error = "Could not open the Level file picker (Windows error " + std::to_string(DialogError) + ").";
+			}
+			return {};
+		}
+
+		std::filesystem::path Path(FileName.c_str());
+		if (bSave && !Path.has_extension())
+		{
+			Path.replace_extension(Extension);
+			std::error_code PathError;
+			const bool bExists = std::filesystem::exists(Path, PathError);
+			if (PathError)
+			{
+				Error = "Could not check the Level destination.";
+				return {};
+			}
+			if (bExists && MessageBoxW(Dialog.hwndOwner, (L"Replace " + Path.filename().wstring() + L"?").c_str(),
+				L"Save Level As", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+			{
+				return {};
+			}
+		}
+		if (_wcsicmp(Path.extension().c_str(), Extension) != 0)
+		{
+			Error = "Choose a filename with the .gylevel extension.";
+			return {};
+		}
+		return Path;
 	}
 }
 
@@ -51,6 +123,8 @@ void FToolbarEditor::InitializeEditor()
 
 void FToolbarEditor::DrawEditor(float DeltaTime)
 {
+	auto* World = IDirectXDeviceInterfece{}.GetWorld();
+	std::string LevelMessage;
 	if (ImGui::BeginMainMenuBar())
 	{
 		if (ImGui::BeginMenu("Windows"))
@@ -69,6 +143,35 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 
 		if (ImGui::BeginMenu("Scenes"))
 		{
+			if (ImGui::MenuItem("New Level"))
+			{
+				LaunchSceneWindow(L"--new-level", LevelMessage);
+			}
+			if (ImGui::MenuItem("Open Level..."))
+			{
+				const auto Path = ChooseLevelPath(World ? World->GetLevelPath() : std::filesystem::path{}, false, LevelMessage);
+				if (!Path.empty())
+				{
+					LaunchSceneWindow(L"--open-level \"" + Path.wstring() + L"\"", LevelMessage);
+				}
+			}
+			const bool bSave = ImGui::MenuItem("Save Level", nullptr, false, World != nullptr);
+			const bool bSaveAs = ImGui::MenuItem("Save Level As...", nullptr, false, World != nullptr);
+			if (World && (bSave || bSaveAs))
+			{
+				std::filesystem::path Path = World->GetLevelPath();
+				if (bSaveAs || Path.empty())
+				{
+					Path = ChooseLevelPath(Path, true, LevelMessage);
+				}
+				if (!Path.empty() && World->SaveLevel(Path, LevelMessage))
+				{
+					LevelMessage = "Saved " + Path.filename().u8string() + ".";
+					const auto Title = L"GYEngine - " + Path.stem().wstring();
+					SetWindowTextW(IDirectXDeviceInterfece{}.GetMainWindowHandle(), Title.c_str());
+				}
+			}
+			ImGui::Separator();
 			if (ImGui::MenuItem("Material Test"))
 			{
 				OpenTestScene(L"material");
@@ -126,8 +229,7 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			ImGui::MenuItem("Point Shadow Filtering", nullptr, &Config->bEnablePointShadowFiltering);
 			ImGui::MenuItem("Volumetric Lighting", nullptr, &Config->bEnableVolumetricLighting);
 			ImGui::MenuItem("Screen-Space Diffuse Bounce", nullptr, &Config->bEnableScreenSpaceIndirectLighting);
-			if (auto* World = IDirectXDeviceInterfece{}.GetWorld(); World && World->GetCamera() &&
-				ImGui::MenuItem("Add Rectangle Light"))
+			if (World && World->GetCamera() && ImGui::MenuItem("Add Rectangle Light"))
 			{
 				auto* Camera = World->GetCamera();
 				auto* Light = World->CreateActorObject<GRectLight>();
@@ -152,7 +254,23 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 
 		ImGui::EndMainMenuBar();
 	}
-	if (auto* World = IDirectXDeviceInterfece{}.GetWorld())
+	if (!LevelMessage.empty())
+	{
+		LevelStatus = std::move(LevelMessage);
+		ImGui::OpenPopup("Level");
+	}
+	if (ImGui::BeginPopupModal("Level", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+	{
+		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 360.f);
+		ImGui::TextUnformatted(LevelStatus.c_str());
+		ImGui::PopTextWrapPos();
+		if (ImGui::Button("OK"))
+		{
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndPopup();
+	}
+	if (World)
 	{
 		FIndoorBakeAuthoring::Draw(*World);
 	}

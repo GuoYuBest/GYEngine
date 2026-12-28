@@ -14,6 +14,7 @@ struct FEngineRenderConfig
 	bool bEnableSSAO;
 	bool bIndoorLightingScene = false;
 	bool bEnableIndoorBounce = false;
+	bool bUseBuiltInIndoorBounce = true;
 	bool bEnableCascadedShadows = false;
 	bool bEnableSoftShadows = false;
 	bool bEnablePointShadowFiltering = false;

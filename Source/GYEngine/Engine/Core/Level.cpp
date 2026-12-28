@@ -1,0 +1,1044 @@
+#include "Level.h"
+#include "Camera.h"
+#include "World.h"
+#include "Core/ImportedAsset.h"
+#include "Core/Path/EnginePath.h"
+#include "../Actor/Light/ParallelLight.h"
+#include "../Actor/Light/PointLight.h"
+#include "../Actor/Light/RectLight.h"
+#include "../Actor/Light/SpotLight.h"
+#include "../Actor/Sky/Fog.h"
+#include "../Actor/Sky/Sky.h"
+#include "../Component/Light/RectLightComponent.h"
+#include "../Component/Light/SpotLightComponent.h"
+#include "../Component/Mesh/Core/MeshComponent.h"
+#include "../Component/Sky/FogComponent.h"
+#include "../Mesh/BoxMesh.h"
+#include "../Mesh/ConeMesh.h"
+#include "../Mesh/CustomMesh.h"
+#include "../Mesh/CylinderMesh.h"
+#include "../Mesh/PipeMesh.h"
+#include "../Mesh/PlaneMesh.h"
+#include "../Mesh/PyramidMesh.h"
+#include "../Mesh/SkinnedMesh.h"
+#include "../Mesh/SphereMesh.h"
+#include "../Mesh/TorusMesh.h"
+#include "../Mesh/Core/Material/Material.h"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <fstream>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
+#include <string_view>
+#include <typeindex>
+
+namespace
+{
+	namespace fs = std::filesystem;
+	constexpr size_t MaxLevelBytes = 16 * 1024 * 1024;
+	constexpr size_t MaxActors = 2048;
+	constexpr size_t MaxMaterials = 256;
+	constexpr size_t MaxText = 1024;
+	constexpr unsigned LevelVersion = 1;
+
+	enum class ELevelActorType
+	{
+		Box, Plane, Sphere, Cylinder, Cone, Pyramid, Torus, Pipe, StaticMesh, SkinnedMesh, Sky,
+		DirectionalLight, PointLight, SpotLight, RectLight, Fog, Unsupported
+	};
+	constexpr std::array<std::string_view, static_cast<size_t>(ELevelActorType::Unsupported)> ActorTypes{
+		"box", "plane", "sphere", "cylinder", "cone", "pyramid", "torus", "pipe", "static-mesh", "skinned-mesh", "sky",
+		"directional-light", "point-light", "spot-light", "rect-light", "fog"
+	};
+
+	struct FLevelTransform
+	{
+		XMFLOAT3 Position{};
+		XMFLOAT3 Scale{1.f, 1.f, 1.f};
+		XMFLOAT3 Right{1.f, 0.f, 0.f};
+		XMFLOAT3 Up{0.f, 1.f, 0.f};
+		XMFLOAT3 Forward{0.f, 0.f, 1.f};
+	};
+
+	struct FLevelMaterial
+	{
+		int Type = 0;
+		int Display = 0;
+		bool bDynamicReflection = false;
+		fvector_4d BaseColor;
+		fvector_3d Specular;
+		fvector_3d Fresnel;
+		float Roughness = 0.f;
+		float Metallicity = 0.f;
+		float Transparency = 0.f;
+		float Refraction = 0.f;
+		std::array<float, 3> Params{};
+		XMFLOAT4X4 Transform{};
+		std::string BaseTexture;
+		std::string NormalTexture;
+		std::string SpecularTexture;
+		std::string AssetPath;
+	};
+}
+
+struct FLevelActorRecord
+{
+	ELevelActorType Type = ELevelActorType::Unsupported;
+	std::string Name;
+	FLevelTransform Root;
+	FLevelTransform Component;
+	FLevelTransform LightMesh;
+	FMeshSource Mesh;
+	std::vector<FLevelMaterial> Materials;
+	int Layer = 0;
+	bool bVisible = true;
+	bool bCastShadow = true;
+	bool bPickup = true;
+	bool bAnimatePosition = false;
+	bool bLightMesh = false;
+	fvector_3d Intensity;
+	float Start = 0.f;
+	float End = 0.f;
+	float InnerAngle = 0.f;
+	float OuterAngle = 0.f;
+	float Width = 0.f;
+	float Height = 0.f;
+	float PointPhase = 0.f;
+	fvector_color FogColor;
+	float FogStart = 0.f;
+	float FogRange = 0.f;
+	float FogHeight = 0.f;
+	float FogTransparency = 0.f;
+};
+
+namespace
+{
+	template<class... T>
+	bool ValidNumbers(T... Values)
+	{
+		return (... && (std::isfinite(Values) && std::abs(Values) <= 1.e8));
+	}
+
+	bool ValidVector(const XMFLOAT3& Value)
+	{
+		return ValidNumbers(Value.x, Value.y, Value.z);
+	}
+
+	bool ValidText(std::string_view Text)
+	{
+		return Text.size() <= MaxText && std::none_of(Text.begin(), Text.end(), [](unsigned char Character)
+		{
+			return Character < 32 || Character == 127;
+		});
+	}
+
+	bool IsRelativeProjectPath(const fs::path& Path)
+	{
+		return !Path.empty() && !Path.has_root_path() && std::none_of(Path.begin(), Path.end(), [](const fs::path& Part)
+		{
+			return Part == L".." || Part == L"." || Part.empty() || Part.native().find(L':') != std::wstring::npos;
+		});
+	}
+
+	bool DecodePath(const std::string& Text, fs::path& Path)
+	{
+		try
+		{
+			Path = fs::u8path(Text);
+			return Text.empty() || IsRelativeProjectPath(Path);
+		}
+		catch (const std::exception&)
+		{
+			return false;
+		}
+	}
+
+	bool GetContentPath(const fs::path& Source, fs::path& Absolute, fs::path& Relative)
+	{
+		std::error_code Error;
+		const auto Root = fs::canonical(FEnginePathHelper::GetEngineContentPath(), Error);
+		if (Error)
+		{
+			return false;
+		}
+		Absolute = fs::canonical(Root / Source, Error);
+		Relative = Absolute.lexically_relative(Root);
+		return !Error && IsRelativeProjectPath(Relative) && fs::is_regular_file(Absolute, Error) && !Error;
+	}
+
+	bool ResolveMeshAsset(const FLevelActorRecord& Actor, std::string& Resolved)
+	{
+		fs::path Source, Absolute, Relative;
+		if (!DecodePath(Actor.Mesh.AssetPath, Source) || !GetContentPath(Source, Absolute, Relative))
+		{
+			return false;
+		}
+		const auto Extension = Absolute.extension().native();
+		const bool bSkinned = Actor.Type == ELevelActorType::SkinnedMesh;
+		const bool bFbx = _wcsicmp(Extension.c_str(), L".fbx") == 0;
+		const bool bObj = _wcsicmp(Extension.c_str(), L".obj") == 0;
+		const auto Type = _wcsicmp(Extension.c_str(), L".gy") == 0
+			? ImportedAsset::GetType(Absolute) : ImportedAsset::EType::NotImported;
+		if (!(bFbx || Type == ImportedAsset::EType::Fbx || (!bSkinned && (bObj || Type == ImportedAsset::EType::Obj))))
+		{
+			return false;
+		}
+		try
+		{
+			Resolved = Absolute.string();
+			return true;
+		}
+		catch (const std::exception&)
+		{
+			return false;
+		}
+	}
+
+	bool IsAvailableMaterialAsset(const std::string& AssetPath)
+	{
+		if (AssetPath.empty())
+		{
+			return true;
+		}
+		fs::path Source, Absolute, Relative;
+		return DecodePath(AssetPath, Source) && GetContentPath(Source, Absolute, Relative) &&
+			ImportedAsset::GetType(Absolute) == ImportedAsset::EType::Material;
+	}
+
+	bool ValidSettings(const FLevelSettings& Settings)
+	{
+		if (!ValidVector(Settings.CameraPosition) || !ValidVector(Settings.CameraForward) || !ValidVector(Settings.CameraUp) ||
+			!ValidText(Settings.SkyTextureKey) || !ValidText(Settings.IndoorBouncePath.generic_u8string()))
+		{
+			return false;
+		}
+		const auto Forward = XMLoadFloat3(&Settings.CameraForward);
+		const auto Up = XMLoadFloat3(&Settings.CameraUp);
+		return XMVectorGetX(XMVector3LengthSq(XMVector3Cross(Forward, Up))) > 1.e-6f &&
+			(Settings.IndoorBouncePath.empty() || (IsRelativeProjectPath(Settings.IndoorBouncePath) &&
+				Settings.IndoorBouncePath.extension() == L".dds"));
+	}
+
+	bool IsMesh(ELevelActorType Type)
+	{
+		return Type <= ELevelActorType::Sky;
+	}
+
+	bool IsLight(ELevelActorType Type)
+	{
+		return Type >= ELevelActorType::DirectionalLight && Type <= ELevelActorType::RectLight;
+	}
+
+	bool IsAssetMesh(ELevelActorType Type)
+	{
+		return Type == ELevelActorType::StaticMesh || Type == ELevelActorType::SkinnedMesh;
+	}
+
+	bool ValidMeshGeometry(const FLevelActorRecord& Actor)
+	{
+		const auto& P = Actor.Mesh.Parameters;
+		const auto Size = [](double Value) { return Value >= .0001 && Value <= 100000.; };
+		const auto Radius = [&](double Value) { return Value == 0. || Size(Value); };
+		const auto Count = [](double Value, unsigned Minimum) { return Value >= Minimum && Value <= 128. && Value == std::floor(Value); };
+		if (!Actor.Mesh.bInitialized || !ValidText(Actor.Mesh.AssetPath) ||
+			!std::all_of(P.begin(), P.end(), [](double Value) { return ValidNumbers(Value); }))
+		{
+			return false;
+		}
+		switch (Actor.Type)
+		{
+		case ELevelActorType::Box:
+			return Size(P[0]) && Size(P[1]) && Size(P[2]);
+		case ELevelActorType::Plane:
+			return Size(P[0]) && Size(P[1]) && Count(P[2], 2) && Count(P[3], 2);
+		case ELevelActorType::Sphere:
+			// The existing index builder uses the axial count as its ring stride.
+			return Size(P[0]) && Count(P[1], 3) && Count(P[2], 2) && P[2] <= P[1] &&
+				(P[3] == 0. || P[3] == 1.);
+		case ELevelActorType::Sky:
+			return P[0] == 2. && P[1] == 100. && P[2] == 100. && P[3] == 1.;
+		case ELevelActorType::Cylinder:
+			return Radius(P[0]) && Radius(P[1]) && P[0] + P[1] > 0. && Size(P[2]) && Count(P[3], 3) && Count(P[4], 1);
+		case ELevelActorType::Cone:
+		case ELevelActorType::Torus:
+			return Size(P[0]) && Size(P[1]) && Count(P[2], 3) && Count(P[3], 1);
+		case ELevelActorType::Pyramid:
+			return P[0] <= 5. && Count(P[0], 3) && Count(P[1], 1) && P[2] >= 1. && P[2] <= 100000. && P[2] == std::floor(P[2]);
+		case ELevelActorType::Pipe:
+			return Size(P[0]) && Size(P[1]) && Size(P[2]) && Size(P[3]) && P[3] < (std::min)(P[0], P[1]) &&
+				Count(P[4], 3) && Count(P[5], 1) && (P[4] + 1.) * (P[5] + 3.) * 4. <= 65535.;
+		case ELevelActorType::StaticMesh:
+		case ELevelActorType::SkinnedMesh:
+		{
+			fs::path Path;
+			return !Actor.Mesh.AssetPath.empty() && DecodePath(Actor.Mesh.AssetPath, Path);
+		}
+		default:
+			return false;
+		}
+	}
+
+	bool ValidTransform(const FLevelTransform& Transform)
+	{
+		if (!ValidVector(Transform.Position) || !ValidVector(Transform.Scale) || !ValidVector(Transform.Right) ||
+			!ValidVector(Transform.Up) || !ValidVector(Transform.Forward))
+		{
+			return false;
+		}
+		const auto Right = XMLoadFloat3(&Transform.Right);
+		const auto Up = XMLoadFloat3(&Transform.Up);
+		const auto Forward = XMLoadFloat3(&Transform.Forward);
+		return std::abs(XMVectorGetX(XMVector3LengthSq(Right)) - 1.f) < .05f &&
+			std::abs(XMVectorGetX(XMVector3LengthSq(Up)) - 1.f) < .05f &&
+			std::abs(XMVectorGetX(XMVector3LengthSq(Forward)) - 1.f) < .05f &&
+			XMVectorGetX(XMVector3Dot(XMVector3Cross(Right, Up), Forward)) > .95f;
+	}
+
+	bool ValidMaterial(const FLevelMaterial& M)
+	{
+		const bool bMaterialType = (M.Type >= 0 && M.Type <= 15) || M.Type == PBR || M.Type == SubsurfaceSkin ||
+			M.Type == Fresnel || M.Type == ShadowTexture;
+		fs::path SourcePath;
+		if (!bMaterialType || (M.Display != PointDisplay && M.Display != WireframeDisplay && M.Display != TriangleDisplay) ||
+			!ValidText(M.BaseTexture) || !ValidText(M.NormalTexture) || !ValidText(M.SpecularTexture) ||
+			!ValidText(M.AssetPath) || !DecodePath(M.AssetPath, SourcePath) ||
+			(!SourcePath.empty() && _wcsicmp(SourcePath.extension().c_str(), L".gy") != 0) ||
+			!ValidNumbers(M.BaseColor.x, M.BaseColor.y, M.BaseColor.z, M.BaseColor.w, M.Specular.x, M.Specular.y, M.Specular.z,
+				M.Fresnel.x, M.Fresnel.y, M.Fresnel.z, M.Roughness, M.Metallicity, M.Transparency, M.Refraction,
+				M.Params[0], M.Params[1], M.Params[2]))
+		{
+			return false;
+		}
+		for (const auto& Row : M.Transform.m)
+		{
+			if (!ValidNumbers(Row[0], Row[1], Row[2], Row[3]))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	bool ValidActor(const FLevelActorRecord& Actor)
+	{
+		if (Actor.Type == ELevelActorType::Unsupported || Actor.Name.empty() || !ValidText(Actor.Name) ||
+			!ValidTransform(Actor.Root))
+		{
+			return false;
+		}
+		if (IsMesh(Actor.Type))
+		{
+			const bool bLayer = Actor.Type == ELevelActorType::Sky ? Actor.Layer == RENDERLAYER_BACKGROUND :
+				Actor.Type == ELevelActorType::SkinnedMesh ? Actor.Layer == RENDERLAYER_SKINNED_OPAQUE :
+				Actor.Layer == RENDERLAYER_OPAQUE || Actor.Layer == RENDERLAYER_TRANSPARENT ||
+				Actor.Layer == RENDERLAYER_OPAQUE_REFLECTOR;
+			return bLayer && ValidTransform(Actor.Component) && ValidMeshGeometry(Actor) &&
+				!Actor.Materials.empty() && Actor.Materials.size() <= MaxMaterials &&
+				std::all_of(Actor.Materials.begin(), Actor.Materials.end(), ValidMaterial);
+		}
+		if (IsLight(Actor.Type))
+		{
+			return ValidTransform(Actor.Component) && (!Actor.bLightMesh || ValidTransform(Actor.LightMesh)) &&
+				ValidNumbers(Actor.Intensity.x, Actor.Intensity.y, Actor.Intensity.z, Actor.Start, Actor.End,
+					Actor.InnerAngle, Actor.OuterAngle, Actor.Width, Actor.Height, Actor.PointPhase) &&
+				(Actor.Type != ELevelActorType::SpotLight || Actor.InnerAngle <= Actor.OuterAngle) &&
+				(Actor.Type != ELevelActorType::RectLight || (Actor.Width >= .01f && Actor.Width <= 1000.f &&
+					Actor.Height >= .01f && Actor.Height <= 1000.f));
+		}
+		return ValidNumbers(Actor.FogColor.r, Actor.FogColor.g, Actor.FogColor.b, Actor.FogColor.a,
+			Actor.FogStart, Actor.FogRange, Actor.FogHeight, Actor.FogTransparency);
+	}
+
+	struct FLevelWriter
+	{
+		std::ostream& Stream;
+
+		template<class... T>
+		bool Fields(const T&... Values) { return (... && Write(Values)); }
+
+		template<class T>
+		bool Write(const T& Value) { return bool(Stream << ' ' << Value); }
+
+		bool Write(const std::string& Value) { return bool(Stream << ' ' << std::quoted(Value)); }
+		bool Write(const fs::path& Value) { return Write(Value.generic_u8string()); }
+		bool Write(const XMFLOAT3& V) { return Fields(V.x, V.y, V.z); }
+	};
+
+	struct FLevelReader
+	{
+		std::istream& Stream;
+
+		template<class... T>
+		bool Fields(T&... Values) { return (... && Read(Values)); }
+
+		template<class T>
+		bool Read(T& Value) { return bool(Stream >> Value); }
+
+		bool Read(std::string& Value)
+		{
+			Stream >> std::ws;
+			return Stream.peek() == '"' && bool(Stream >> std::quoted(Value)) && ValidText(Value);
+		}
+		bool Read(fs::path& Value)
+		{
+			std::string Text;
+			return Read(Text) && DecodePath(Text, Value);
+		}
+		bool Read(XMFLOAT3& V) { return Fields(V.x, V.y, V.z); }
+	};
+
+	template<class FArchive, class FSettings>
+	bool ExchangeSettings(FArchive& File, FSettings& S)
+	{
+		return File.Fields(S.CameraPosition, S.CameraForward, S.CameraUp, S.bEnableSSAO, S.bIndoorLightingScene,
+			S.bEnableIndoorBounce, S.bUseAlternateIndoorLayout, S.bEnableCascadedShadows, S.bEnableSoftShadows,
+			S.bEnablePointShadowFiltering, S.bEnableVolumetricLighting, S.bEnableScreenSpaceReflections,
+			S.bEnableScreenSpaceIndirectLighting, S.bEnableLocalReflectionProbes, S.SkyTextureKey, S.IndoorBouncePath);
+	}
+
+	template<class FArchive, class FTransform>
+	bool ExchangeTransform(FArchive& File, FTransform& T)
+	{
+		return File.Fields(T.Position, T.Scale, T.Right, T.Up, T.Forward);
+	}
+
+	template<class FArchive, class FMaterial>
+	bool ExchangeMaterial(FArchive& File, FMaterial& M)
+	{
+		if (!File.Fields(M.Type, M.Display, M.bDynamicReflection, M.BaseColor.x, M.BaseColor.y, M.BaseColor.z, M.BaseColor.w,
+			M.Specular.x, M.Specular.y, M.Specular.z, M.Fresnel.x, M.Fresnel.y, M.Fresnel.z,
+			M.Roughness, M.Metallicity, M.Transparency, M.Refraction, M.Params[0], M.Params[1], M.Params[2],
+			M.BaseTexture, M.NormalTexture, M.SpecularTexture, M.AssetPath))
+		{
+			return false;
+		}
+		for (auto& Row : M.Transform.m)
+		{
+			if (!File.Fields(Row[0], Row[1], Row[2], Row[3]))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	template<class FArchive, class FActor>
+	bool ExchangeActor(FArchive& File, FActor& A)
+	{
+		if (!File.Fields(A.Name) || !ExchangeTransform(File, A.Root))
+		{
+			return false;
+		}
+		if (IsMesh(A.Type))
+		{
+			return ExchangeTransform(File, A.Component) && File.Fields(A.Layer, A.bVisible, A.bCastShadow, A.bPickup,
+				A.Mesh.AssetPath, A.Mesh.bOriginalCoordinate, A.Mesh.Parameters[0], A.Mesh.Parameters[1], A.Mesh.Parameters[2],
+				A.Mesh.Parameters[3], A.Mesh.Parameters[4], A.Mesh.Parameters[5]);
+		}
+		if (IsLight(A.Type))
+		{
+			return ExchangeTransform(File, A.Component) && File.Fields(A.Intensity.x, A.Intensity.y, A.Intensity.z,
+				A.Start, A.End, A.InnerAngle, A.OuterAngle, A.Width, A.Height, A.bAnimatePosition, A.PointPhase, A.bLightMesh) &&
+				(!A.bLightMesh || ExchangeTransform(File, A.LightMesh));
+		}
+		return File.Fields(A.FogColor.r, A.FogColor.g, A.FogColor.b, A.FogColor.a,
+			A.FogStart, A.FogRange, A.FogHeight, A.FogTransparency);
+	}
+
+	bool ReadActor(FLevelReader& File, FLevelActorRecord& Actor)
+	{
+		std::string Kind;
+		if (!(File.Stream >> Kind))
+		{
+			return false;
+		}
+		const auto Found = std::find(ActorTypes.begin(), ActorTypes.end(), Kind);
+		if (Found == ActorTypes.end())
+		{
+			return false;
+		}
+		Actor.Type = static_cast<ELevelActorType>(Found - ActorTypes.begin());
+		if (!ExchangeActor(File, Actor))
+		{
+			return false;
+		}
+		if (IsMesh(Actor.Type))
+		{
+			size_t Count = 0;
+			if (!File.Fields(Count) || Count == 0 || Count > MaxMaterials)
+			{
+				return false;
+			}
+			Actor.Mesh.bInitialized = true;
+			Actor.Materials.resize(Count);
+			for (auto& Material : Actor.Materials)
+			{
+				if (!ExchangeMaterial(File, Material))
+				{
+					return false;
+				}
+			}
+		}
+		return ValidActor(Actor);
+	}
+
+	bool WriteAtomic(const fs::path& Path, const std::string& Text, std::string& Error)
+	{
+		static std::atomic_uint NextFile{0};
+		const fs::path Temporary(Path.native() + L".tmp-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+			std::to_wstring(NextFile.fetch_add(1, std::memory_order_relaxed)));
+		const HANDLE Output = CreateFileW(Temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+		if (Output == INVALID_HANDLE_VALUE)
+		{
+			Error = "Could not create the temporary Level file (Windows error " + std::to_string(GetLastError()) + ").";
+			return false;
+		}
+		DWORD Written = 0;
+		const bool bWritten = WriteFile(Output, Text.data(), static_cast<DWORD>(Text.size()), &Written, nullptr) &&
+			Written == Text.size() && FlushFileBuffers(Output);
+		CloseHandle(Output);
+		if (!bWritten || !MoveFileExW(Temporary.c_str(), Path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+		{
+			DeleteFileW(Temporary.c_str());
+			Error = "Could not write the Level file. Check the directory and file permissions.";
+			return false;
+		}
+		return true;
+	}
+
+	FLevelTransform CaptureTransform(CTransformationComponent& Component)
+	{
+		const auto Scale = Component.GetScale();
+		return {Component.GetPosition(), XMFLOAT3(Scale.x, Scale.y, Scale.z),
+			Component.GetRightVector(), Component.GetUPVector(), Component.GetForwardVector()};
+	}
+
+	void ApplyTransform(CTransformationComponent& Component, const FLevelTransform& T)
+	{
+		Component.SetPosition(T.Position);
+		Component.SetScale(fvector_3d(T.Scale.x, T.Scale.y, T.Scale.z));
+		Component.SetRotationBasis(T.Right, T.Up, T.Forward);
+	}
+
+	FLevelMaterial CaptureMaterial(CMaterial& Material)
+	{
+		return {Material.GetMaterialType(), Material.GetMaterialDisplayStatus(), Material.IsDynamicReflection() != 0.f,
+			Material.GetBaseColor(), Material.GetSpecularColor(), Material.GetFresnelF0(), Material.GetRoughness(),
+			Material.GetMetallicity().x, Material.GetTransparency(), Material.GetRefractiveValue(),
+			{Material.GetFloatParam(0), Material.GetFloatParam(1), Material.GetFloatParam(2)}, Material.GetMaterialTransform(),
+			Material.GetBaseColorIndexKey(), Material.GetNormalIndexKey(), Material.GetSpecularKey(), Material.GetSourceAssetPath()};
+	}
+
+	void ApplyMaterial(CMaterial& Material, const FLevelMaterial& M)
+	{
+		Material.SetMaterialType(static_cast<EMaterialType>(M.Type));
+		Material.SetMaterialDisplayStatus(static_cast<EMaterialDisplayStatusType>(M.Display));
+		Material.SetDynamicReflection(M.bDynamicReflection);
+		Material.SetBaseColor(M.BaseColor);
+		Material.SetSpecular(M.Specular);
+		Material.SetFresnelF0(M.Fresnel);
+		Material.SetRoughness(M.Roughness);
+		Material.SetMetallicity(M.Metallicity);
+		Material.SetTransparency(M.Transparency);
+		Material.SetRefractiveValue(M.Refraction);
+		for (int Index = 0; Index < static_cast<int>(M.Params.size()); ++Index)
+		{
+			Material.SetFloatParam(Index, M.Params[Index]);
+		}
+		Material.GetMaterialTransform() = M.Transform;
+		Material.SetBaseColor(M.BaseTexture);
+		Material.SetNormal(M.NormalTexture);
+		Material.SetSpecular(M.SpecularTexture);
+		Material.SetSourceAssetPath(M.AssetPath);
+	}
+
+	ELevelActorType GetActorType(const GActorObject& Actor)
+	{
+		static const std::array<std::type_index, ActorTypes.size()> NativeTypes{
+			typeid(GBoxMesh), typeid(GPlaneMesh), typeid(GSphereMesh), typeid(GCylinderMesh), typeid(GConeMesh),
+			typeid(GPyramidMesh), typeid(GTorusMesh), typeid(GPipeMesh), typeid(GCustomMesh), typeid(GSkinnedMesh),
+			typeid(GSky), typeid(GParallelLight), typeid(GPointLight), typeid(GSpotLight), typeid(GRectLight), typeid(GFog)
+		};
+		return static_cast<ELevelActorType>(std::find(NativeTypes.begin(), NativeTypes.end(), std::type_index(typeid(Actor))) -
+			NativeTypes.begin());
+	}
+
+	bool CaptureMesh(GMesh& Mesh, FLevelActorRecord& Actor, std::string& Error)
+	{
+		Actor.Mesh = Mesh.GetMeshSource();
+		if (!Actor.Mesh.bInitialized)
+		{
+			Error = "Mesh has no saved source geometry: " + Actor.Name;
+			return false;
+		}
+		if (IsAssetMesh(Actor.Type))
+		{
+			fs::path Absolute, Relative;
+			if (!GetContentPath(fs::path(Actor.Mesh.AssetPath), Absolute, Relative))
+			{
+				Error = "Mesh source must exist under Content: " + Actor.Name;
+				return false;
+			}
+			Actor.Mesh.AssetPath = Relative.generic_u8string();
+			std::string Resolved;
+			if (!ResolveMeshAsset(Actor, Resolved))
+			{
+				Error = "Invalid Content mesh for actor " + Actor.Name + ": " + Actor.Mesh.AssetPath;
+				return false;
+			}
+		}
+		const auto* Materials = Mesh.GetMaterials();
+		if (Materials->empty() || Materials->size() > MaxMaterials)
+		{
+			Error = "Mesh must have between 1 and 256 material slots: " + Actor.Name;
+			return false;
+		}
+		auto& Component = *Mesh.GetMeshComponent();
+		Actor.Component = CaptureTransform(Component);
+		Actor.Layer = Component.GetRenderLayerType();
+		Actor.bVisible = Component.IsVisible();
+		Actor.bCastShadow = Component.IsCastShadow();
+		Actor.bPickup = Component.IsPickup();
+		for (auto* Material : *Materials)
+		{
+			if (!Material)
+			{
+				Error = "Mesh contains an empty material slot: " + Actor.Name;
+				return false;
+			}
+			if (!IsAvailableMaterialAsset(Material->GetSourceAssetPath()))
+			{
+				Error = "Missing or invalid Content material for actor " + Actor.Name + ": " + Material->GetSourceAssetPath();
+				return false;
+			}
+			Actor.Materials.push_back(CaptureMaterial(*Material));
+		}
+		return true;
+	}
+
+	void CaptureLight(GLight& Light, FLevelActorRecord& Actor)
+	{
+		auto& Component = *const_cast<CLightComponent*>(Light.GetLightComponent());
+		Actor.Component = CaptureTransform(Component);
+		Actor.Intensity = Component.GetLightIntensity();
+		if (auto* Glyph = Component.GetLightMesh())
+		{
+			Actor.bLightMesh = true;
+			Actor.LightMesh = CaptureTransform(*Glyph);
+		}
+		if (const auto* Range = dynamic_cast<const GRangeLight*>(&Light))
+		{
+			Actor.Start = Range->GetStartAttenuation();
+			Actor.End = Range->GetEndAttenuation();
+		}
+		if (const auto* Point = dynamic_cast<const GPointLight*>(&Light))
+		{
+			Actor.bAnimatePosition = Point->IsPositionAnimated();
+			Actor.PointPhase = Point->time;
+		}
+		if (const auto* Spot = dynamic_cast<const CSpotLightComponent*>(&Component))
+		{
+			Actor.InnerAngle = Spot->GetConicalInnerCorner();
+			Actor.OuterAngle = Spot->GetConicalOuterCorner();
+		}
+		if (const auto* Rect = dynamic_cast<const CRectLightComponent*>(&Component))
+		{
+			Actor.Width = 2.f * Rect->GetHalfWidth();
+			Actor.Height = 2.f * Rect->GetHalfHeight();
+		}
+	}
+
+	void CaptureFog(const GFog& Fog, FLevelActorRecord& Actor)
+	{
+		const auto& Component = *Fog.GetFogComponent();
+		Actor.FogColor = Component.GetFogColor();
+		Actor.FogStart = Component.GetFogStart();
+		Actor.FogRange = Component.GetFogRange();
+		Actor.FogHeight = Component.GetFogHeight();
+		Actor.FogTransparency = Component.GetFogTransparentCoefficient();
+	}
+
+	bool ShouldSkip(GActorObject& Actor)
+	{
+		return !Actor.IsLevelActor() || dynamic_cast<GCamera*>(&Actor) || Actor.IsPeriodOfDestruction();
+	}
+
+	GMesh* PopulateMesh(CWorld& World, const FLevelActorRecord& A, const std::string& ResolvedPath)
+	{
+		const auto& P = A.Mesh.Parameters;
+		const auto MakePlacedMesh = [&](auto* Type) -> auto*
+		{
+			using TMesh = std::remove_pointer_t<decltype(Type)>;
+			auto* Mesh = World.CreateActorObject<TMesh>();
+			Mesh->SetMeshRenderLayerType(static_cast<EMeshRenderLayerType>(A.Layer));
+			return Mesh;
+		};
+		GMesh* Mesh = nullptr;
+		FIEParam Import;
+		Import.bOriginalCoordinate = A.Mesh.bOriginalCoordinate;
+		switch (A.Type)
+		{
+		case ELevelActorType::Box:
+		{
+			auto* Box = MakePlacedMesh(static_cast<GBoxMesh*>(nullptr));
+			Box->CreateMesh(float(P[0]), float(P[1]), float(P[2]));
+			Mesh = Box;
+			break;
+		}
+		case ELevelActorType::Plane:
+		{
+			auto* Plane = MakePlacedMesh(static_cast<GPlaneMesh*>(nullptr));
+			Plane->CreateMesh(float(P[0]), float(P[1]), uint32_t(P[2]), uint32_t(P[3]));
+			Mesh = Plane;
+			break;
+		}
+		case ELevelActorType::Sphere:
+		{
+			auto* Sphere = MakePlacedMesh(static_cast<GSphereMesh*>(nullptr));
+			Sphere->CreateMesh(float(P[0]), uint32_t(P[1]), uint32_t(P[2]), P[3] != 0.);
+			Mesh = Sphere;
+			break;
+		}
+		case ELevelActorType::Sky:
+			Mesh = World.CreateActorObject<GSky>();
+			break;
+		case ELevelActorType::Cylinder:
+		{
+			auto* Cylinder = MakePlacedMesh(static_cast<GCylinderMesh*>(nullptr));
+			Cylinder->CreateMesh(float(P[0]), float(P[1]), float(P[2]), uint32_t(P[3]), uint32_t(P[4]));
+			Mesh = Cylinder;
+			break;
+		}
+		case ELevelActorType::Cone:
+		{
+			auto* Cone = MakePlacedMesh(static_cast<GConeMesh*>(nullptr));
+			Cone->CreateMesh(float(P[0]), float(P[1]), uint32_t(P[2]), uint32_t(P[3]));
+			Mesh = Cone;
+			break;
+		}
+		case ELevelActorType::Pyramid:
+		{
+			auto* Pyramid = MakePlacedMesh(static_cast<GPyramidMesh*>(nullptr));
+			Pyramid->CreateMesh(static_cast<EPyramidNumberSides>(uint32_t(P[0])), uint32_t(P[1]), uint32_t(P[2]));
+			Mesh = Pyramid;
+			break;
+		}
+		case ELevelActorType::Torus:
+		{
+			auto* Torus = MakePlacedMesh(static_cast<GTorusMesh*>(nullptr));
+			Torus->CreateMesh(float(P[0]), float(P[1]), uint32_t(P[2]), uint32_t(P[3]));
+			Mesh = Torus;
+			break;
+		}
+		case ELevelActorType::Pipe:
+		{
+			auto* Pipe = MakePlacedMesh(static_cast<GPipeMesh*>(nullptr));
+			Pipe->CreateMesh(float(P[0]), float(P[1]), float(P[2]), float(P[3]), uint32_t(P[4]), uint32_t(P[5]));
+			Mesh = Pipe;
+			break;
+		}
+		case ELevelActorType::StaticMesh:
+		{
+			auto* Static = MakePlacedMesh(static_cast<GCustomMesh*>(nullptr));
+			Mesh = Static->CreateMesh(ResolvedPath, Import) ? Static : nullptr;
+			break;
+		}
+		case ELevelActorType::SkinnedMesh:
+		{
+			auto* Skinned = MakePlacedMesh(static_cast<GSkinnedMesh*>(nullptr));
+			Mesh = Skinned->CreateMesh(ResolvedPath, Import) ? Skinned : nullptr;
+			break;
+		}
+		default:
+			return nullptr;
+		}
+		if (!Mesh || !Mesh->GetMeshSource().bInitialized || Mesh->GetMaterialNum() != A.Materials.size())
+		{
+			return nullptr;
+		}
+		ApplyTransform(*Mesh->GetRootComponent(), A.Root);
+		auto& Component = *Mesh->GetMeshComponent();
+		ApplyTransform(Component, A.Component);
+		Component.SetVisible(A.bVisible);
+		Component.SetCastShadow(A.bCastShadow);
+		Component.SetPickup(A.bPickup);
+		for (size_t Index = 0; Index < A.Materials.size(); ++Index)
+		{
+			ApplyMaterial(*(*Mesh->GetMaterials())[Index], A.Materials[Index]);
+		}
+		return Mesh;
+	}
+
+	GLight* PopulateLight(CWorld& World, const FLevelActorRecord& A)
+	{
+		GLight* Light = nullptr;
+		switch (A.Type)
+		{
+		case ELevelActorType::DirectionalLight:
+			Light = World.CreateActorObject<GParallelLight>();
+			break;
+		case ELevelActorType::PointLight:
+		{
+			auto* Point = World.CreateActorObject<GPointLight>();
+			Point->SetAnimatePosition(A.bAnimatePosition);
+			Point->time = A.PointPhase;
+			Light = Point;
+			break;
+		}
+		case ELevelActorType::SpotLight:
+		{
+			auto* Spot = World.CreateActorObject<GSpotLight>();
+			Spot->SetConicalInnerCorner(A.InnerAngle);
+			Spot->SetConicalOuterCorner(A.OuterAngle);
+			Light = Spot;
+			break;
+		}
+		case ELevelActorType::RectLight:
+		{
+			auto* Rect = World.CreateActorObject<GRectLight>();
+			Rect->SetDimensions(A.Width, A.Height);
+			Light = Rect;
+			break;
+		}
+		default:
+			return nullptr;
+		}
+		if (auto* Range = dynamic_cast<GRangeLight*>(Light))
+		{
+			Range->SetStartAttenuation(A.Start);
+			Range->SetEndAttenuation(A.End);
+		}
+		ApplyTransform(*Light->GetRootComponent(), A.Root);
+		auto& Component = *const_cast<CLightComponent*>(Light->GetLightComponent());
+		ApplyTransform(Component, A.Component);
+		if (A.bLightMesh && Component.GetLightMesh())
+		{
+			ApplyTransform(*Component.GetLightMesh(), A.LightMesh);
+		}
+		Light->SetLightIntensity(A.Intensity);
+		return Light;
+	}
+
+	GFog* PopulateFog(CWorld& World, const FLevelActorRecord& A)
+	{
+		auto* Fog = World.CreateActorObject<GFog>();
+		ApplyTransform(*Fog->GetRootComponent(), A.Root);
+		Fog->SetFogColor(A.FogColor);
+		Fog->SetFogStart(A.FogStart);
+		Fog->SetFogRange(A.FogRange);
+		Fog->SetFogHeight(A.FogHeight);
+		Fog->SetFogTransparentCoefficient(A.FogTransparency);
+		return Fog;
+	}
+}
+
+CLevel::CLevel() = default;
+CLevel::~CLevel() = default;
+CLevel::CLevel(CLevel&&) noexcept = default;
+CLevel& CLevel::operator=(CLevel&&) noexcept = default;
+
+bool CLevel::Capture(const CWorld& World, std::string& Error)
+{
+	Error.clear();
+	std::vector<FLevelActorRecord> Snapshot;
+	for (auto* Instance : World.GetActors())
+	{
+		if (!Instance || ShouldSkip(*Instance))
+		{
+			continue;
+		}
+		if (Snapshot.size() >= MaxActors)
+		{
+			Error = "A Level can contain at most 2048 actors.";
+			return false;
+		}
+		FLevelActorRecord A;
+		A.Type = GetActorType(*Instance);
+		A.Name = Instance->GetName();
+		A.Root = CaptureTransform(*Instance->GetRootComponent());
+		if (IsMesh(A.Type))
+		{
+			if (!CaptureMesh(static_cast<GMesh&>(*Instance), A, Error))
+			{
+				return false;
+			}
+		}
+		else if (IsLight(A.Type))
+		{
+			CaptureLight(static_cast<GLight&>(*Instance), A);
+		}
+		else if (A.Type == ELevelActorType::Fog)
+		{
+			CaptureFog(static_cast<GFog&>(*Instance), A);
+		}
+		else
+		{
+			Error = "This actor type cannot yet be saved in a Level: " + A.Name;
+			return false;
+		}
+		if (!ValidActor(A))
+		{
+			Error = "Actor has invalid or unsupported Level data: " + A.Name;
+			return false;
+		}
+		Snapshot.push_back(std::move(A));
+	}
+	Actors = std::move(Snapshot);
+	return true;
+}
+
+bool CLevel::Save(const fs::path& Path, std::string& Error) const
+{
+	Error.clear();
+	if (_wcsicmp(Path.extension().c_str(), FileExtension) != 0 || !ValidSettings(Settings))
+	{
+		Error = "Level needs a .gylevel filename and valid camera and lighting settings.";
+		return false;
+	}
+	std::ostringstream Stream;
+	Stream.imbue(std::locale::classic());
+	Stream << std::setprecision(std::numeric_limits<double>::max_digits10) << "GYLEVEL " << LevelVersion << '\n';
+	FLevelWriter File{Stream};
+	if (!ExchangeSettings(File, Settings))
+	{
+		Error = "Could not write Level settings.";
+		return false;
+	}
+	Stream << '\n' << Actors.size() << '\n';
+	for (const auto& A : Actors)
+	{
+		Stream << ActorTypes[static_cast<size_t>(A.Type)];
+		if (!ExchangeActor(File, A))
+		{
+			Error = "Could not write Level actor: " + A.Name;
+			return false;
+		}
+		if (IsMesh(A.Type))
+		{
+			Stream << ' ' << A.Materials.size();
+			for (const auto& Material : A.Materials)
+			{
+				Stream << '\n';
+				if (!ExchangeMaterial(File, Material))
+				{
+					Error = "Could not write Level material for actor: " + A.Name;
+					return false;
+				}
+			}
+		}
+		Stream << '\n';
+	}
+	const auto Text = Stream.str();
+	if (Text.size() > MaxLevelBytes)
+	{
+		Error = "Level file would exceed 16 MiB.";
+		return false;
+	}
+	return WriteAtomic(Path, Text, Error);
+}
+
+bool CLevel::Load(const fs::path& Path, std::string& Error)
+{
+	Error.clear();
+	std::error_code FileError;
+	const auto Size = fs::file_size(Path, FileError);
+	if (_wcsicmp(Path.extension().c_str(), FileExtension) != 0 || FileError || Size == 0 || Size > MaxLevelBytes)
+	{
+		Error = "Level file is missing, empty, or larger than 16 MiB.";
+		return false;
+	}
+	std::ifstream Input(Path, std::ios::binary);
+	std::string Text(static_cast<size_t>(Size), '\0');
+	if (!Input.read(Text.data(), static_cast<std::streamsize>(Text.size())) || Input.peek() != std::char_traits<char>::eof())
+	{
+		Error = "Could not read a complete Level file.";
+		return false;
+	}
+	std::istringstream Stream(std::move(Text));
+	Stream.imbue(std::locale::classic());
+	std::string Magic;
+	unsigned Version = 0;
+	if (!(Stream >> Magic >> Version) || Magic != "GYLEVEL" || Version != LevelVersion)
+	{
+		Error = "Invalid or unsupported Level file format.";
+		return false;
+	}
+	FLevelReader File{Stream};
+	FLevelSettings LoadedSettings;
+	size_t Count = 0;
+	if (!ExchangeSettings(File, LoadedSettings) || !ValidSettings(LoadedSettings) || !File.Fields(Count) || Count > MaxActors)
+	{
+		Error = "Invalid Level settings or actor count.";
+		return false;
+	}
+	std::vector<FLevelActorRecord> LoadedActors(Count);
+	for (size_t Index = 0; Index < Count; ++Index)
+	{
+		if (!ReadActor(File, LoadedActors[Index]))
+		{
+			Error = "Invalid or unsupported Level actor record " + std::to_string(Index + 1) + ".";
+			return false;
+		}
+	}
+	Stream >> std::ws;
+	if (!Stream.eof())
+	{
+		Error = "Unexpected data at the end of the Level file.";
+		return false;
+	}
+	Settings = std::move(LoadedSettings);
+	Actors = std::move(LoadedActors);
+	return true;
+}
+
+bool CLevel::Populate(CWorld& World, std::string& Error) const
+{
+	Error.clear();
+	std::vector<std::string> ResolvedAssets(Actors.size());
+	for (size_t Index = 0; Index < Actors.size(); ++Index)
+	{
+		const auto& A = Actors[Index];
+		if (IsAssetMesh(A.Type) && !ResolveMeshAsset(A, ResolvedAssets[Index]))
+		{
+			Error = "Missing or invalid Content mesh for actor " + A.Name + ": " + A.Mesh.AssetPath;
+			return false;
+		}
+		for (const auto& Material : A.Materials)
+		{
+			if (!IsAvailableMaterialAsset(Material.AssetPath))
+			{
+				Error = "Missing or invalid Content material for actor " + A.Name + ": " + Material.AssetPath;
+				return false;
+			}
+		}
+	}
+	for (size_t Index = 0; Index < Actors.size(); ++Index)
+	{
+		const auto& A = Actors[Index];
+		GActorObject* Instance = nullptr;
+		if (IsMesh(A.Type))
+		{
+			Instance = PopulateMesh(World, A, ResolvedAssets[Index]);
+		}
+		else if (IsLight(A.Type))
+		{
+			Instance = PopulateLight(World, A);
+		}
+		else if (A.Type == ELevelActorType::Fog)
+		{
+			Instance = PopulateFog(World, A);
+		}
+		if (!Instance)
+		{
+			Error = "Could not recreate actor and its material slots: " + A.Name;
+			return false;
+		}
+		Instance->Rename(A.Name);
+	}
+	return true;
+}

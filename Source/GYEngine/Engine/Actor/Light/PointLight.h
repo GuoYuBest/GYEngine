@@ -12,6 +12,7 @@ public:
 
 	virtual void Tick(float DeltaTime);
 	void SetAnimatePosition(bool bInAnimatePosition) { bAnimatePosition = bInAnimatePosition; }
+	bool IsPositionAnimated() const { return bAnimatePosition; }
 	float time;
 
 private:

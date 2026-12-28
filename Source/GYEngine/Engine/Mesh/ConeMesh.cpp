@@ -29,5 +29,8 @@ void GConeMesh::CreateMesh(
 	uint32_t InAxialSubdivision,
 	uint32_t InHeightSubdivision)
 {
-	CREATE_RENDER_DATA(CConeMeshComponent, InRadius, InHeight, InAxialSubdivision, InHeightSubdivision);
+	if (ActorMeshConstruction::CreateMeshRenderData<CConeMeshComponent>(GetMeshManage(), this, InRadius, InHeight, InAxialSubdivision, InHeightSubdivision))
+	{
+		MeshSource = {{double(InRadius), double(InHeight), double(InAxialSubdivision), double(InHeightSubdivision)}, {}, true, true};
+	}
 }

@@ -11,7 +11,8 @@
 #include <algorithm>
 #include <list>
 
-bool ApplyMaterialAssetToSelection(const FMaterialAssetData& Data, std::string& Error)
+bool ApplyMaterialAssetToSelection(const FMaterialAssetData& Data,
+	const std::filesystem::path& AssetPath, std::string& Error)
 {
 	auto* Actor = dynamic_cast<GMesh*>(FOperationHandleSelectManage::Get()->GetSelectedActor());
 	auto* Mesh = Actor ? Actor->GetMeshComponent() : nullptr;
@@ -28,6 +29,13 @@ bool ApplyMaterialAssetToSelection(const FMaterialAssetData& Data, std::string& 
 		Error = "The selected mesh has no first material slot.";
 		return false;
 	}
+	std::error_code PathError;
+	const auto RelativePath = std::filesystem::relative(AssetPath, FEnginePathHelper::GetEngineContentPath(), PathError);
+	if (PathError || RelativePath.empty() || *RelativePath.begin() == L"..")
+	{
+		Error = "The applied material asset must be inside Content.";
+		return false;
+	}
 
 	CMaterial& Material = *Materials->front();
 	Material.SetMaterialType(EMaterialType::PBR);
@@ -36,6 +44,7 @@ bool ApplyMaterialAssetToSelection(const FMaterialAssetData& Data, std::string& 
 	Material.SetNormal(Data.NormalTexture);
 	Material.SetRoughness(Data.Roughness);
 	Material.SetMetallicity(Data.Metallic);
+	Material.SetSourceAssetPath(RelativePath.generic_u8string());
 	Error.clear();
 	return true;
 }

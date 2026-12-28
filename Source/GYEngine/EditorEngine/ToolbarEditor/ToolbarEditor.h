@@ -1,6 +1,8 @@
 #pragma once
 #include "../Core/EditorBase.h"
 
+#include <string>
+
 struct FEditorWindowVisibility;
 
 class FToolbarEditor :public FEditorBase
@@ -17,4 +19,5 @@ public:
 
 private:
 	FEditorWindowVisibility& WindowVisibility;
+	std::string LevelStatus;
 };

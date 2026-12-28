@@ -303,11 +303,18 @@ namespace
 			else if (Record == "GY_INDOOR_SUN" && !bFoundSun)
 			{
 				if (!ReadVector(Arguments, Scene.TowardSun) || !ReadVector(Arguments, Scene.SunIntensity) ||
-					Scene.SunIntensity.x < 0.f || Scene.SunIntensity.y < 0.f || Scene.SunIntensity.z < 0.f ||
-					XMVectorGetX(XMVector3LengthSq(XMLoadFloat3(&Scene.TowardSun))) < 1.e-6f)
+					Scene.SunIntensity.x < 0.f || Scene.SunIntensity.y < 0.f || Scene.SunIntensity.z < 0.f)
 				{
 					return false;
 				}
+				const XMVECTOR TowardSun = XMLoadFloat3(&Scene.TowardSun);
+				const float LengthSquared = XMVectorGetX(XMVector3LengthSq(TowardSun));
+				if (!std::isfinite(LengthSquared) || LengthSquared < 1.e-6f)
+				{
+					return false;
+				}
+				// The bake uses the normalized direction. The bundle fingerprint still covers the raw recipe bytes.
+				XMStoreFloat3(&Scene.TowardSun, XMVector3Normalize(TowardSun));
 				bFoundSun = true;
 			}
 			else if (Record == "GY_INDOOR_BOX" || Record == "GY_INDOOR_FLOOR")
@@ -394,17 +401,52 @@ namespace
 			});
 	}
 
+	FIndoorSceneRecipe GetBuiltInSceneRecipe(bool bAlternate)
+	{
+		FIndoorSceneRecipe Scene;
+#define GY_INDOOR_BOUNDS(MinX, MinY, MinZ, MaxX, MaxY, MaxZ)
+#define GY_INDOOR_LIGHT(Pitch, Yaw, Intensity) \
+		XMStoreFloat3(&Scene.TowardSun, XMVector3TransformNormal( \
+			XMVectorSet(0.f, 0.f, -1.f, 0.f), XMMatrixRotationRollPitchYaw( \
+				XMConvertToRadians(float(Pitch)), XMConvertToRadians(float(Yaw)), 0.f))); \
+		Scene.SunIntensity = XMFLOAT3(float(Intensity), float(Intensity), float(Intensity));
+#define GY_INDOOR_FLOOR(Name, X, Y, Z, Width, Depth, R, G, B) \
+		Scene.Surfaces.push_back({ Name, {float(X), float(Y), float(Z)}, \
+			{float(Width), 0.f, float(Depth)}, {float(R), float(G), float(B)}, true });
+#define GY_INDOOR_BOX(Name, X, Y, Z, DX, DY, DZ, R, G, B) \
+		Scene.Surfaces.push_back({ Name, {float(X), float(Y), float(Z)}, \
+			{float(DX), float(DY), float(DZ)}, {float(R), float(G), float(B)}, false });
+		if (bAlternate)
+		{
+#include "IndoorAlternateLayout.inl"
+		}
+		else
+		{
+#include "IndoorCornerLayout.inl"
+		}
+#undef GY_INDOOR_BOX
+#undef GY_INDOOR_FLOOR
+#undef GY_INDOOR_LIGHT
+#undef GY_INDOOR_BOUNDS
+		return Scene;
+	}
+
 	void SpawnScene(CWorld& World, const FIndoorSceneRecipe& Scene)
 	{
 		auto* Light = World.CreateActorObject<GParallelLight>();
 		Light->Rename("Indoor Baked Key Light");
 		Light->SetPosition(XMFLOAT3(0.f, 75.f, -80.f));
 		Light->SetLightIntensity(fvector_3d(Scene.SunIntensity.x, Scene.SunIntensity.y, Scene.SunIntensity.z));
-		const XMVECTOR Sun = XMVector3Normalize(XMLoadFloat3(&Scene.TowardSun));
-		Light->SetRotation(fvector_3d(XMConvertToDegrees(std::asin(XMVectorGetY(Sun))),
-			XMConvertToDegrees(std::atan2(-XMVectorGetX(Sun), -XMVectorGetZ(Sun))), 0.f));
-		auto* Component = const_cast<CLightComponent*>(Light->GetLightComponent());
-		Component->SetForwardVector(XMFLOAT3(-Scene.TowardSun.x, -Scene.TowardSun.y, -Scene.TowardSun.z));
+		const XMVECTOR Forward = XMVectorNegate(XMLoadFloat3(&Scene.TowardSun));
+		const XMVECTOR ReferenceUp = std::abs(XMVectorGetY(Forward)) < .99f ?
+			XMVectorSet(0.f, 1.f, 0.f, 0.f) : XMVectorSet(0.f, 0.f, 1.f, 0.f);
+		const XMVECTOR Right = XMVector3Normalize(XMVector3Cross(ReferenceUp, Forward));
+		XMFLOAT3 ForwardVector, RightVector, UpVector;
+		XMStoreFloat3(&ForwardVector, Forward);
+		XMStoreFloat3(&RightVector, Right);
+		XMStoreFloat3(&UpVector, XMVector3Cross(Forward, Right));
+		// Keep the light and its child transforms in the same orthonormal frame.
+		Light->GetRootComponent()->SetRotationBasis(RightVector, UpVector, ForwardVector);
 		World.CreateActorObject<GSky>()->Rename("Indoor Bake Sky");
 
 		for (const auto& Surface : Scene.Surfaces)
@@ -499,4 +541,14 @@ bool FIndoorBakeRecipe::PopulateBundleScene(CWorld& World, const std::filesystem
 	}
 	SpawnScene(World, Scene);
 	return true;
+}
+
+bool FIndoorBakeRecipe::MatchesBuiltInLayout(const CWorld& World, bool bAlternate)
+{
+	const FIndoorBakeBounds Bounds;
+	std::string Recipe;
+	std::string Error;
+	FIndoorSceneRecipe Current;
+	return BuildRecipe(World, Bounds, Recipe, Error) && ParseSceneRecipe(Recipe, Bounds, Current) &&
+		IsEquivalentScene(Current, GetBuiltInSceneRecipe(bAlternate));
 }

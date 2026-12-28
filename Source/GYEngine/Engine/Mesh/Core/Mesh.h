@@ -5,11 +5,20 @@
 #include "../../Interface/DirectXDeviceInterfece.h"
 #include "../Core/MeshManage.h"
 #include "Mesh.CodeReflection.h"
+#include <array>
 
 class CTransformationComponent;
 class CMeshComponent;
 class CMaterial;
 enum EMeshRenderLayerType;
+
+struct FMeshSource
+{
+	std::array<double, 6> Parameters{};
+	std::string AssetPath;
+	bool bOriginalCoordinate = true;
+	bool bInitialized = false;
+};
 
 class GMesh :public GActorObject,public IRenderingInterface,public IDirectXDeviceInterfece
 {
@@ -48,9 +57,11 @@ public:
 public:
 	void SetCastShadow(bool bNewCastShadow);
 	bool IsCastShadow()const;
+	const FMeshSource& GetMeshSource() const { return MeshSource; }
 
 protected:
 	virtual void SetMeshComponent(CMeshComponent* InMeshComponent);
+	FMeshSource MeshSource;
 
 public:
 	UINT GetMaterialNum()const;

@@ -26,5 +26,8 @@ void GSphereMesh::Draw(float DeltaTime)
 
 void GSphereMesh::CreateMesh(float InRadius, uint32_t InAxialSubdivision, uint32_t InHeightSubdivision, bool bReverse)
 {
-	CREATE_RENDER_DATA(CSphereMeshComponent, InRadius, InAxialSubdivision, InHeightSubdivision, bReverse);
+	if (ActorMeshConstruction::CreateMeshRenderData<CSphereMeshComponent>(GetMeshManage(), this, InRadius, InAxialSubdivision, InHeightSubdivision, bReverse))
+	{
+		MeshSource = {{double(InRadius), double(InAxialSubdivision), double(InHeightSubdivision), double(bReverse)}, {}, true, true};
+	}
 }

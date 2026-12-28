@@ -23,7 +23,12 @@ void GCustomMesh::Draw(float DeltaTime)
 
 }
 
-void GCustomMesh::CreateMesh(const string& InPath, const FIEParam& InParam)
+bool GCustomMesh::CreateMesh(const string& InPath, const FIEParam& InParam)
 {
-	CREATE_RENDER_DATA(CCustomMeshComponent, InPath, InParam);
+	if (!ActorMeshConstruction::CreateMeshRenderData<CCustomMeshComponent>(GetMeshManage(), this, InPath, InParam))
+	{
+		return false;
+	}
+	MeshSource = {{}, InPath, InParam.bOriginalCoordinate, true};
+	return true;
 }

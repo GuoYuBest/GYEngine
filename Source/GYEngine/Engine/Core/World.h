@@ -3,6 +3,7 @@
 #include "CoreObject/CoreMinimalObject.h"
 #include "CodeReflection/CodeReflectionMacroTag.h"
 #include "../EngineType.h"
+#include "Level.h"
 #include "World.CodeReflection.h"
 
 struct FInputKey;
@@ -18,6 +19,9 @@ public:
 	CWorld();
 
 	GCamera* GetCamera() const { return Camera; }
+	const std::filesystem::path& GetLevelPath() const { return LevelPath; }
+	bool SaveLevel(const std::filesystem::path& Path, std::string& Error);
+	bool LoadLevel(const std::filesystem::path& Path, std::string& Error);
 
 	template<class T>
 	T *CreateActorObject(CClassObject* InObjectClass = NULL)
@@ -47,4 +51,8 @@ protected:
 	//存储我们的Actors
 	CVARIABLE()
 	vector<GActorObject*> ActorObjects;
+
+private:
+	CLevel ActiveLevel;
+	std::filesystem::path LevelPath;
 };

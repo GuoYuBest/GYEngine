@@ -181,6 +181,45 @@ bool CWindowsEngine::ConfigureStartupScene()
 		return false;
 	}
 	const std::wstring_view Mode = Count > 1 ? Args[1] : L"";
+	const bool bOpenLevel = Mode == L"--open-level";
+	const bool bCaptureLevel = Mode == L"--level-baseline";
+	bNewLevel = Mode == L"--new-level";
+	if (bNewLevel || bOpenLevel || bCaptureLevel)
+	{
+		const bool bValidArguments = Count == (bNewLevel ? 2 : bOpenLevel ? 3 : 4);
+		std::filesystem::path CaptureDirectory;
+		std::error_code PathError;
+		if (bValidArguments && !bNewLevel)
+		{
+			StartupLevelPath = std::filesystem::absolute(Args[2], PathError);
+			if (bCaptureLevel)
+			{
+				CaptureDirectory = Args[3];
+			}
+		}
+		LocalFree(Args);
+		if (!bValidArguments || PathError || (!bNewLevel &&
+			_wcsicmp(StartupLevelPath.extension().c_str(), CLevel::FileExtension) != 0))
+		{
+			Engine_Log_Error("Usage: --new-level, --open-level <file.gylevel>, or --level-baseline <file.gylevel> <new-output-directory>.");
+			return false;
+		}
+		if (bCaptureLevel)
+		{
+			std::error_code Error;
+			if (!std::filesystem::create_directories(CaptureDirectory, Error))
+			{
+				Engine_Log_Error("Level baseline requires a new writable output directory.");
+				return false;
+			}
+			auto* Config = FEngineRenderConfig::GetRenderConfig();
+			Config->ClientWidth = LightingBaselineWidth;
+			Config->ClientHeight = LightingBaselineHeight;
+			bLightingBaseline = true;
+			RenderingEngine->EnableLightingBaseline(CaptureDirectory);
+		}
+		return true;
+	}
 	const bool bCaptureRequested = Mode == L"--lighting-baseline";
 	const bool bTestSceneRequested = Mode == L"--test-scene";
 	if (!bCaptureRequested && !bTestSceneRequested)
@@ -284,13 +323,36 @@ int CWindowsEngine::PostInitialize()
 		return 1;
 	}
 
+	if (!StartupLevelPath.empty())
+	{
+		std::string Error;
+		if (!World->LoadLevel(StartupLevelPath, Error))
+		{
+			Engine_Log_Error("Could not open Level: %s", Error.c_str());
+			if (!bLightingBaseline)
+			{
+				MessageBoxA(MainWindowHandle, Error.c_str(), "Could not open Level", MB_OK | MB_ICONERROR);
+			}
+			return 1;
+		}
+		if (bLightingBaseline)
+		{
+			const auto* Camera = World->GetCamera();
+			const auto Position = World->GetCamera()->GetPosition();
+			LightingBaselineViewport.ViewPosition = XMFLOAT4(Position.x, Position.y, Position.z, 1.f);
+			LightingBaselineViewport.ViewMatrix = Camera->ViewMatrix;
+			XMStoreFloat4x4(&LightingBaselineViewport.ProjectMatrix,
+				XMMatrixPerspectiveFovLH(XM_PIDIV4, static_cast<float>(LightingBaselineWidth) / LightingBaselineHeight, 1.f, 10000.f));
+		}
+	}
+
 #if EDITOR_ENGINE
 	if (!bLightingBaseline)
 	{
 		EditorEngine->InitializeOperationHandles(*World);
 	}
 #endif
-	if (bLightingBaseline || bTestScene)
+	if (StartupLevelPath.empty() && (bLightingBaseline || bTestScene))
 	{
 		XMFLOAT3 Eye{}, Target{};
 		const auto* Config = FEngineRenderConfig::GetRenderConfig();
@@ -332,7 +394,11 @@ int CWindowsEngine::PostInitialize()
 			Camera->BuildViewMatrix(0.f);
 		}
 	}
-	else
+	else if (bNewLevel)
+	{
+		PopulateNewLevelScene(*World);
+	}
+	else if (StartupLevelPath.empty())
 	{
 		PopulateDefaultScene(*World);
 	}
@@ -344,7 +410,7 @@ int CWindowsEngine::PostInitialize()
 	}
 
 #if EDITOR_ENGINE
-	if (bLightingBaseline || bTestScene)
+	if (bLightingBaseline || bTestScene || bNewLevel || !StartupLevelPath.empty())
 	{
 		// Test windows use a session-only layout so they do not overwrite the main editor's layout.
 		ImGui::GetIO().IniFilename = nullptr;
@@ -359,9 +425,9 @@ int CWindowsEngine::PostInitialize()
 	{
 		Engine_Log("Lighting baseline scene ready: %u actors.", ActorCount);
 	}
-	else if (bTestScene)
+	else if (bTestScene || bNewLevel || !StartupLevelPath.empty())
 	{
-		Engine_Log("Lighting test scene ready: %u actors (including environment and editor helpers).", ActorCount);
+		Engine_Log("Editor scene ready: %u actors (including environment and editor helpers).", ActorCount);
 	}
 	else
 	{
@@ -584,9 +650,12 @@ bool CWindowsEngine::CreateMainWindow(FWinMainCommandParameters InParameters)
 		WindowY = WorkArea.top + (WorkHeight - WindowHeight) / 2;
 	}
 
-	const wchar_t* WindowTitle = bTestScene ? GetTestSceneWindowTitle(LightingScene) : EngineWindowName;
+	const std::wstring WindowTitle = !StartupLevelPath.empty()
+		? L"GYEngine - " + StartupLevelPath.stem().wstring()
+		: bNewLevel ? L"GYEngine - Untitled Level"
+		: bTestScene ? GetTestSceneWindowTitle(LightingScene) : EngineWindowName;
 	MainWindowHandle = CreateWindowExW(
-		0, EngineWindowName, WindowTitle, WindowStyle,
+		0, EngineWindowName, WindowTitle.c_str(), WindowStyle,
 		WindowX, WindowY, WindowWidth, WindowHeight,
 		nullptr, nullptr, InParameters.HInstance, nullptr);
 	if (!MainWindowHandle)

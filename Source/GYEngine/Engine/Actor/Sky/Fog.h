@@ -16,6 +16,7 @@ public:
 
 public:
 	GFog();
+	const CFogComponent* GetFogComponent() const { return FogComponent; }
 
 	void SetFogColor(const fvector_color& InNewColor);
 	void SetFogStart(float InNewFogStart);
