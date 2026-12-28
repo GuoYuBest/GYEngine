@@ -1,0 +1,13 @@
+<idea-plugin>
+    <id>com.gyengine.rider.navigation</id>
+    <name>GYEngine Script Navigation</name>
+    <vendor>GYEngine</vendor>
+    <version>1.0.0</version>
+    <idea-version since-build="253" until-build="253.*"/>
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.rider</depends>
+    <description>Navigate from GYEngine TypeScript APIs to their native C++ callbacks.</description>
+    <extensions defaultExtensionNs="com.intellij">
+        <gotoDeclarationHandler implementation="com.gyengine.rider.GYEngineDeclarationHandler" order="first"/>
+    </extensions>
+</idea-plugin>
