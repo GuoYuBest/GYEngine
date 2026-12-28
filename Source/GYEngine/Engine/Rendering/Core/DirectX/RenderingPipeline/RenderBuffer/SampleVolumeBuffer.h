@@ -4,6 +4,7 @@
 struct FSampleVolumeBuffer
 {
 	FSampleVolumeBuffer();
+	static void ReuseInitialOffsets();
 
 public:
 	void BuildVolumeBuffer();

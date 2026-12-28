@@ -19,7 +19,6 @@ public:
 	virtual void BuildRTVDescriptors();
 
 	virtual void BuildUploadBuffer(const D3D12_RESOURCE_DESC& InResourceDesc,ComPtr<ID3D12Resource>& InResource);
-	D3D12_SUBRESOURCE_DATA GetSubResourceData(XMCOLOR *InBuffer, int InWidth, int InHeight);
 	void UpdateToDefaultResource(UINT NumSubResources,const D3D12_SUBRESOURCE_DATA &InSubResource, ComPtr<ID3D12Resource>& InResource);
 
 protected:

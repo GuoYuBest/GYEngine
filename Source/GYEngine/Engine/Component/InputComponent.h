@@ -2,6 +2,7 @@
 #include "Component/Component.h"
 #include "Input/InputType.h"
 #include "InputComponent.CodeReflection.h"
+#include <optional>
 
 DEFINITION_SIMPLE_SINGLE_DELEGATE(FCaptureKeyboardInforDelegate, void,const FInputKey& );
 DEFINITION_SIMPLE_SINGLE_DELEGATE(FCaptureOnMouseDelegate, void,int,int);
@@ -12,6 +13,7 @@ class CInputComponent :public CComponent
 	CODEREFLECTION()
 public:
 	CInputComponent(){}
+	~CInputComponent() override;
 
 	CVARIABLE(hello world)
 	FCaptureKeyboardInforDelegate CaptureKeyboardInforDelegate;
@@ -36,6 +38,7 @@ public:
 
 public:
 	virtual void OnInitialize();
+	void OnShutdown() override;
 
 	virtual void OnLeftMouseButtonDown(int X, int Y);
 	virtual void OnLeftMouseButtonUp(int X, int Y);
@@ -45,6 +48,18 @@ public:
 	virtual void OnMouseWheel(int X, int Y,float InDelta);
 
 private:
+	struct FViewportBindings
+	{
+		FDelegateHandle LeftMouseDown;
+		FDelegateHandle LeftMouseUp;
+		FDelegateHandle MouseDown;
+		FDelegateHandle MouseUp;
+		FDelegateHandle MouseMove;
+		FDelegateHandle MouseWheel;
+		FDelegateHandle Shortcut;
+	};
+
+	std::optional<FViewportBindings> ViewportBindings;
 	void OnViewportShortcut(const FInputKey& InKey);
 };
 

@@ -109,6 +109,7 @@ struct FLevelActorRecord
 	float Width = 0.f;
 	float Height = 0.f;
 	float PointPhase = 0.f;
+	std::array<float, 3> AuthoredPointPositionX{};
 	fvector_color FogColor;
 	float FogStart = 0.f;
 	float FogRange = 0.f;
@@ -641,6 +642,8 @@ namespace
 		{
 			Actor.bAnimatePosition = Point->IsPositionAnimated();
 			Actor.PointPhase = Point->time;
+			Actor.AuthoredPointPositionX = { Point->GetAuthoredPositionX(Actor.Root.Position.x),
+				Point->GetAuthoredPositionX(Actor.Component.Position.x), Point->GetAuthoredPositionX(Actor.LightMesh.Position.x) };
 		}
 		if (const auto* Spot = dynamic_cast<const CSpotLightComponent*>(&Component))
 		{
@@ -901,16 +904,41 @@ bool CLevel::Capture(const CWorld& World, std::string& Error)
 bool CLevel::Save(const fs::path& Path, std::string& Error, bool bReplaceExisting) const
 {
 	Error.clear();
-	if (_wcsicmp(Path.extension().c_str(), FileExtension) != 0 || !ValidSettings(Settings))
+	if (_wcsicmp(Path.extension().c_str(), FileExtension) != 0)
 	{
-		Error = "Level needs a .gylevel filename and valid camera and lighting settings.";
+		Error = "Level needs a .gylevel filename.";
+		return false;
+	}
+	std::string Text;
+	return Serialize(Text, Error, false) && WriteAtomic(Path, Text, Error, bReplaceExisting);
+}
+
+bool CLevel::MakeChangeSnapshot(std::string& Snapshot) const
+{
+	std::string Error;
+	return Serialize(Snapshot, Error, true);
+}
+
+bool CLevel::Serialize(std::string& Text, std::string& Error, bool bForChangeDetection) const
+{
+	FLevelSettings SavedSettings = Settings;
+	if (bForChangeDetection)
+	{
+		// Navigating the viewport is not a scene edit.
+		SavedSettings.CameraPosition = {};
+		SavedSettings.CameraForward = {0.f, 0.f, 1.f};
+		SavedSettings.CameraUp = {0.f, 1.f, 0.f};
+	}
+	if (!ValidSettings(SavedSettings))
+	{
+		Error = "Invalid Level camera or lighting settings.";
 		return false;
 	}
 	std::ostringstream Stream;
 	Stream.imbue(std::locale::classic());
 	Stream << std::setprecision(std::numeric_limits<double>::max_digits10) << "GYLEVEL " << LevelVersion << '\n';
 	FLevelWriter File{Stream};
-	if (!ExchangeSettings(File, Settings))
+	if (!ExchangeSettings(File, SavedSettings))
 	{
 		Error = "Could not write Level settings.";
 		return false;
@@ -918,8 +946,19 @@ bool CLevel::Save(const fs::path& Path, std::string& Error, bool bReplaceExistin
 	Stream << '\n' << Actors.size() << '\n';
 	for (const auto& A : Actors)
 	{
+		FLevelActorRecord Stationary;
+		const auto* Record = &A;
+		if (bForChangeDetection && A.bAnimatePosition)
+		{
+			Stationary = A;
+			Stationary.Root.Position.x = A.AuthoredPointPositionX[0];
+			Stationary.Component.Position.x = A.AuthoredPointPositionX[1];
+			Stationary.LightMesh.Position.x = A.AuthoredPointPositionX[2];
+			Stationary.PointPhase = 0.f;
+			Record = &Stationary;
+		}
 		Stream << ActorTypes[static_cast<size_t>(A.Type)];
-		if (!ExchangeActor(File, A))
+		if (!ExchangeActor(File, *Record))
 		{
 			Error = "Could not write Level actor: " + A.Name;
 			return false;
@@ -939,13 +978,13 @@ bool CLevel::Save(const fs::path& Path, std::string& Error, bool bReplaceExistin
 		}
 		Stream << '\n';
 	}
-	const auto Text = Stream.str();
+	Text = Stream.str();
 	if (Text.size() > MaxLevelBytes)
 	{
 		Error = "Level file would exceed 16 MiB.";
 		return false;
 	}
-	return WriteAtomic(Path, Text, Error, bReplaceExisting);
+	return true;
 }
 
 bool CLevel::Load(const fs::path& Path, std::string& Error)

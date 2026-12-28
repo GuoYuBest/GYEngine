@@ -98,7 +98,7 @@ bool FCollisionSceneQuery::RaycastSingle(
 	const XMVECTOR WorldOrigin = XMVector3TransformCoord(OriginPoint, ViewInverseMatrix);
 	const XMVECTOR WorldDirection = XMVector3Normalize(XMVector3TransformNormal(Direction, ViewInverseMatrix));
 	float ClosestWorldDistance = FLT_MAX;
-	for (const std::shared_ptr<FRenderingData>& RenderingData : FGeometry::RenderingDatas)
+	for (const std::shared_ptr<FRenderingData>& RenderingData : FGeometry::GetActiveRenderingDatas())
 	{
 		CMeshComponent* Mesh = RenderingData ? RenderingData->Mesh : nullptr;
 		if (!Mesh || !Mesh->IsVisible() || !Mesh->IsPickup())
@@ -173,10 +173,8 @@ bool FCollisionSceneQuery::RaycastSingle(
 {
 	const XMVECTOR WorldOrigin = XMVector3TransformCoord(OriginPoint, ViewInverseMatrix);
 	const XMVECTOR WorldDirection = XMVector3TransformNormal(Direction, ViewInverseMatrix);
-	for (size_t i = 0; i < FGeometry::RenderingDatas.size(); i++)
+	for (const auto& InRenderingData : FGeometry::GetActiveRenderingDatas())
 	{
-		std::shared_ptr<FRenderingData>& InRenderingData = FGeometry::RenderingDatas[i];
-
 		if (InRenderingData->Mesh->IsPickup())
 		{
 			if (!IsIgnoreComponents(InRenderingData->Mesh,IgnoreComponents))

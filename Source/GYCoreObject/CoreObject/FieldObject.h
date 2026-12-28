@@ -10,5 +10,5 @@ public:
 	CFieldObject(int)
 		:Super(0){}
 
-	CFieldObject* Nest;
+	CFieldObject* Nest = nullptr;
 };

@@ -1,10 +1,12 @@
 #pragma once
 #include "../../Core/RenderingEngine.h"
 #include "../../../../Core/Viewport/ViewportInfo.h"
+#include "../../../Core/DirectX/RenderingPipeline/UI/IMGUIPipeline.h"
 
 #include <array>
 #include <chrono>
 #include <filesystem>
+#include <memory>
 
 class CLightManage;
 class CMeshManage;
@@ -52,6 +54,9 @@ public:
 
 	void EnableLightingBaseline(const std::filesystem::path& OutputDirectory);
 	int GetLightingBaselineResult() const;
+	bool BeginSceneReplacement();
+	bool CommitSceneReplacement();
+	void CancelSceneReplacement();
 	const FFramePerformance& GetFramePerformance() const { return FramePerformance; }
 public:
 	void StartSetMainViewportRenderTarget();
@@ -84,6 +89,10 @@ protected:
 	bool ResizeSceneColor(int Width, int Height);
 
 private:
+	struct FSceneReplacement;
+	std::unique_ptr<FSceneReplacement> SceneReplacement;
+	FIMGUIPipeline EditorPipeline;
+
 	void InitializeFrameTiming();
 	void SuspendFramePerformance();
 	void UpdateFramePerformance(double CpuRenderMilliseconds);

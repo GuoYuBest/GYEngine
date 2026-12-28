@@ -8,7 +8,7 @@ struct FIMGUIPipeline :public IDirectXDeviceInterfece_Struct
 
 	FIMGUIPipeline();
 
-	void Initialize(ID3D12DescriptorHeap* InHeap, UINT InOffset);
+	HRESULT Initialize();
 
 	void Draw(float DeltaTime, D3D12_CPU_DESCRIPTOR_HANDLE EditorTarget);
 
@@ -22,4 +22,5 @@ private:
 
 	ImGuiStyle UnscaledStyle;
 	UINT AppliedDpi = 0;
+	ComPtr<ID3D12DescriptorHeap> DescriptorHeap;
 };

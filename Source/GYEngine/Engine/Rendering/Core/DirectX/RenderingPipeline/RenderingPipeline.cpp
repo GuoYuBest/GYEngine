@@ -3,6 +3,7 @@
 #include "../../../../Config/EngineRenderConfig.h"
 
 FRenderingPipeline::FRenderingPipeline()
+	: GeometryMap(RenderLayer)
 {
 
 }
@@ -96,15 +97,6 @@ void FRenderingPipeline::BuildPipeline()
 	GeometryMap.BuildDescriptorHeap();
 
 	SSAO.BuildDescriptors();
-
-	//初始化我们的UI管线
-	UIPipeline.Initialize(
-		GeometryMap.GetHeap(),
-		GeometryMap.GetDrawTexture2DResourcesNumber() + //Texture2D
-		GeometryMap.GetDrawCubeMapResourcesNumber() + //静态Cube贴图
-		1 + //动态Cube贴图
-		1 + //Shadow
-		1);//ShadowCubeMap
 
 	//初始化CubeMap 摄像机
 	DynamicCubeMap.BuildViewport(fvector_3d(0.f, 0.f, 0.f));
@@ -253,12 +245,4 @@ void FRenderingPipeline::PostDraw(float DeltaTime)
 	RenderLayer.PostDraw(DeltaTime);
 	DirectXPipelineState.PostDraw(DeltaTime);
 	RenderLayer.EndSceneDrawStatistics();
-}
-
-void FRenderingPipeline::DrawEditor(float DeltaTime, D3D12_CPU_DESCRIPTOR_HANDLE EditorTarget)
-{
-	// guoyu:色调映射绑定了独立描述符堆，界面绘制前恢复字体所在的堆。
-	ID3D12DescriptorHeap* Heap = GeometryMap.GetHeap();
-	GetGraphicsCommandList()->SetDescriptorHeaps(1, &Heap);
-	UIPipeline.Draw(DeltaTime, EditorTarget);
 }

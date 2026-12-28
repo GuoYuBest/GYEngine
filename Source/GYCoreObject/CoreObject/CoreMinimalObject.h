@@ -77,6 +77,7 @@ public:
 
 public:
 	FNativeClass &GetNativeClass() { return NativeClass; }
+	void ReleaseInstanceReflection();
 
 protected:
 	virtual void InitializeReflectionContent() {};

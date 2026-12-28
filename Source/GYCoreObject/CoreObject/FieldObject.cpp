@@ -2,7 +2,6 @@
 
 CFieldObject::CFieldObject()
 	:Super()
-	,Nest(nullptr)
 {
 
 }

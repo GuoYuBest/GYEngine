@@ -40,7 +40,10 @@ public:
 
 public:
 #if EDITOR_ENGINE
-	void InitializeOperationHandles(CWorld& World);
+	void InitializeOperationHandles(CWorld& World, bool bBindToEditor = true);
+	void BindLevelOperationHandles(CWorld& World);
+	void ResetLevelSelection();
+	void ReportLevelSwitchError(std::string Error);
 	void ConfigureTestSceneWorkspace();
 #endif
 	virtual void InitializeEditor();

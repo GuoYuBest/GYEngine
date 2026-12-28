@@ -3,6 +3,7 @@
 #include "../../../../../Mesh/Core/ObjectTransformation.h"
 #include "../../../../../Core/Viewport/ViewportTransformation.h"
 #include "../../../../../Mesh/Core/Mesh.h"
+#include "../../../../../Mesh/Core/MeshManage.h"
 #include "../../../../../Mesh/Core/Material/MaterialConstantBuffer.h"
 #include "../../../../../Component/Light/Core/LightConstantBuffer.h"
 #include "../../../../../Component/Light/SpotLightComponent.h"
@@ -13,7 +14,7 @@
 #include "../../../../../Component/Light/Core/LightComponent.h"
 #include "../../../RenderingTextureResourcesUpdate.h"
 #include "../RenderLayer/RenderLayerManage.h"
-#include "../UI/IMGUIPipeline.h"
+#include "../RenderingPipeline.h"
 #include "Core/AssetPackage.h"
 #include "Core/ImportedAsset.h"
 #include <algorithm>
@@ -25,6 +26,7 @@
 #include "../../../../../Component/Mesh/SkinnedMeshComponent.h"
 #include "../../../../../Mesh/Core/SkinnedTransformation.h"
 #include "../../../../../Actor/Sky/Sky.h"
+#include "../../../../../Actor/Sky/Fog.h"
 #include "../../../../../Core/World.h"
 #include "../../../../../Config/EngineRenderConfig.h"
 #include "../../../../../Component/Light/RectLightComponent.h"
@@ -49,16 +51,12 @@ namespace
 	};
 }
 
-UINT MeshObjectCount = 0;
-
-map<size_t, std::shared_ptr<FRenderingData>> FGeometry::UniqueRenderingDatas;
-vector<std::shared_ptr<FRenderingData>> FGeometry::RenderingDatas;
-
-FGeometryMap::FGeometryMap()
+FGeometryMap::FGeometryMap(FRenderLayerManage& InRenderLayer)
+	: RenderLayer(InRenderLayer)
 {
 	for (int i = 0; i < ERenderingMeshType::MAX_TYPE; i++)
 	{
-		Geometrys.insert(pair<int, FGeometry>(i, FGeometry()));
+		Geometrys.try_emplace(i, *this);
 	}
 
 	RenderingTexture2DResources = std::make_shared<FRenderingTextureResourcesUpdate>();
@@ -68,11 +66,6 @@ FGeometryMap::FGeometryMap()
 	RenderingCubeMapResources->SetViewDimension(D3D12_SRV_DIMENSION_TEXTURECUBE);
 
 	Fog = NULL;
-}
-
-FGeometryMap::~FGeometryMap()
-{
-	MeshObjectCount = 0;
 }
 
 void FGeometryMap::PreDraw(float DeltaTime)
@@ -357,7 +350,7 @@ void FGeometryMap::UpdateFog(float DeltaTime, const FViewportInfo& ViewportInfo)
 void FGeometryMap::UpdateSkinned(float DeltaTime)
 {
 	// guoyu:每帧在任何绘制通道之前采样一次，同一对象的所有绘制共享这份姿态。
-	for (const auto& RenderingData : FGeometry::RenderingDatas)
+	for (const auto& RenderingData : RenderingDatas)
 	{
 		if (RenderingData->SkinnedMeshObjectIndex < 0)
 		{
@@ -380,11 +373,16 @@ void FGeometryMap::UpdateSkinned(float DeltaTime)
 
 void FGeometryMap::BuildFog()
 {
-	for (auto& Tmp : GObjects)
+	const auto* World = GetWorld();
+	if (!World)
 	{
-		if (CFogComponent* InFogComponent = dynamic_cast<CFogComponent*>(Tmp))
+		return;
+	}
+	for (auto* Actor : World->GetActors())
+	{
+		if (const auto* InFog = dynamic_cast<const GFog*>(Actor))
 		{
-			Fog = InFogComponent;
+			Fog = const_cast<CFogComponent*>(InFog->GetFogComponent());
 			break;
 		}
 	}
@@ -402,19 +400,19 @@ void FGeometryMap::BuildShadow()
 void FGeometryMap::BuildMesh(const size_t InMeshHash, CMeshComponent* InMesh, const FSkinnedMeshRenderingData& MeshData)
 {
 	int MeshIndex = (int)InMesh->GetMeshType();
-	Geometrys[MeshIndex].BuildMesh(InMeshHash, InMesh, MeshData, MeshIndex);
+	Geometrys.at(MeshIndex).BuildMesh(InMeshHash, InMesh, MeshData, MeshIndex);
 }
 
 void FGeometryMap::BuildDynamicReflectionMesh()
 {
-	for (auto& Tmp : GObjects)
+	for (const auto& Data : RenderingDatas)
 	{
-		if (CMeshComponent* InMeshComponent = dynamic_cast<CMeshComponent*>(Tmp))
+		auto* Mesh = Data->Mesh;
+		if (Mesh && Mesh->IsDynamicReflection() &&
+			std::find(DynamicReflectionMeshComponents.begin(), DynamicReflectionMeshComponents.end(), Mesh) ==
+				DynamicReflectionMeshComponents.end())
 		{
-			if (InMeshComponent->IsDynamicReflection())
-			{
-				DynamicReflectionMeshComponents.push_back(InMeshComponent);
-			}
+			DynamicReflectionMeshComponents.push_back(Mesh);
 		}
 	}
 }
@@ -422,13 +420,13 @@ void FGeometryMap::BuildDynamicReflectionMesh()
 void FGeometryMap::BuildMesh(const size_t InMeshHash, CMeshComponent* InMesh, const FMeshRenderingData& MeshData)
 {
 	int MeshIndex = (int)InMesh->GetMeshType();
-	Geometrys[MeshIndex].BuildMesh(InMeshHash, InMesh, MeshData, MeshIndex);
+	Geometrys.at(MeshIndex).BuildMesh(InMeshHash, InMesh, MeshData, MeshIndex);
 }
 
 void FGeometryMap::DuplicateMesh(CMeshComponent* InMesh, std::shared_ptr<FRenderingData>& MeshData)
 {
 	int MeshIndex = (int)InMesh->GetMeshType();
-	Geometrys[MeshIndex].DuplicateMesh(InMesh, MeshData, MeshIndex);
+	Geometrys.at(MeshIndex).DuplicateMesh(InMesh, MeshData, MeshIndex);
 }
 
 bool FGeometryMap::FindMeshRenderingDataByHash(const size_t& InHash, std::shared_ptr<FRenderingData>& MeshData, int InRenderLayerIndex)
@@ -672,14 +670,10 @@ void FGeometryMap::BuildDescriptorHeap()
 		1 + //动态Cube贴图 反射
 		1 + //Shadow 直射灯 聚光灯 Shadow
 		1 + //ShadowCubeMap 点光源的 Shadow
-		1 + //UI
 		1 + //法线
 		1 + //深度
 		1 + //Noise图
 		1 + //SSAO
-#if EDITOR_ENGINE
-		FIMGUIPipeline::PreviewDescriptorCount + // Asset and material preview SRVs, reserved at the end.
-#endif
 		static_cast<UINT>(EnvironmentLightingSets.size()) * EnvironmentDescriptorStride +
 		1); //双边模糊
 }
@@ -702,7 +696,7 @@ void FGeometryMap::BuildMaterialShaderResourceView()
 {
 	//收集材质
 	//正真更新Shader-Index
-	for (auto& InData : FGeometry::RenderingDatas)
+	for (auto& InData : RenderingDatas)
 	{
 		if (auto InMaterials = InData->Mesh->GetMaterials())
 		{
@@ -733,7 +727,7 @@ void FGeometryMap::BuildLightConstantBuffer()
 void FGeometryMap::BuildSkinnedMeshConstantBuffer()
 {
 	int SkinnedMeshCount = 0;
-	for (const auto& RenderingData : FGeometry::RenderingDatas)
+	for (const auto& RenderingData : RenderingDatas)
 	{
 		if (dynamic_cast<CSkinnedMeshComponent*>(RenderingData->Mesh))
 		{
@@ -749,7 +743,7 @@ void FGeometryMap::BuildSkinnedMeshConstantBuffer()
 
 UINT FGeometryMap::GetDrawMeshObjectNumber()
 {
-	return Geometrys[0].GetDrawObjectNumber();
+	return MeshObjectCount;
 }
 
 UINT FGeometryMap::GetDrawMaterialObjectNumber()
@@ -803,10 +797,7 @@ void FGeometryMap::BuildTextureConstantBuffer()
 
 UINT FGeometryMap::GetEnvironmentLightingDescriptorIndex() const
 {
-	UINT End = GetHeap()->GetDesc().NumDescriptors;
-#if EDITOR_ENGINE
-	End -= FIMGUIPipeline::PreviewDescriptorCount;
-#endif
+	const UINT End = GetHeap()->GetDesc().NumDescriptors;
 	return End - static_cast<UINT>(EnvironmentLightingSets.size()) * EnvironmentDescriptorStride;
 }
 
@@ -1032,7 +1023,7 @@ void FGeometryMap::DrawEmptySkinned(float DeltaTime)
 
 bool FGeometry::HasRenderingDataForMesh(CMeshComponent* InKey)
 {
-	if (std::shared_ptr<FRenderLayer> InRenderLayer = FRenderLayerManage::FindByRenderLayer((int)InKey->GetRenderLayerType()))
+	if (std::shared_ptr<FRenderLayer> InRenderLayer = Owner.RenderLayer.FindByRenderLayer((int)InKey->GetRenderLayerType()))
 	{
 		for (auto& Tmp : InRenderLayer->RenderDatas)
 		{
@@ -1057,10 +1048,10 @@ void FGeometry::DuplicateMesh_Interior(
 	FMeshData<T>& InMyRenderingData, 
 	int InKey)
 {
-	if (std::shared_ptr<FRenderLayer> InRenderLayer = FRenderLayerManage::FindByRenderLayer((int)InMesh->GetRenderLayerType()))
+	if (std::shared_ptr<FRenderLayer> InRenderLayer = Owner.RenderLayer.FindByRenderLayer((int)InMesh->GetRenderLayerType()))
 	{
-		RenderingDatas.push_back(std::make_shared<FRenderingData>());
-		std::shared_ptr<FRenderingData> InRenderingData = RenderingDatas[RenderingDatas.size() - 1];
+		std::shared_ptr<FRenderingData> InRenderingData = std::make_shared<FRenderingData>();
+		Owner.RenderingDatas.push_back(InRenderingData);
 
 		InRenderLayer->RenderDatas.push_back(InRenderingData);
 
@@ -1089,11 +1080,12 @@ void FGeometry::BuildMesh_Interior(
 	std::function<void(std::shared_ptr<FRenderingData>)> InFun)
 {
 	//找到对应层级
-	if (std::shared_ptr<FRenderLayer> InRenderLayer = FRenderLayerManage::FindByRenderLayer((int)InMesh->GetRenderLayerType()))
+	if (std::shared_ptr<FRenderLayer> InRenderLayer = Owner.RenderLayer.FindByRenderLayer((int)InMesh->GetRenderLayerType()))
 	{
+		auto& UniqueRenderingDatas = Owner.UniqueRenderingDatas;
 		UniqueRenderingDatas.insert(std::make_pair(InMeshHash, std::make_shared<FRenderingData>()));
-		RenderingDatas.push_back(std::make_shared<FRenderingData>());
-		std::shared_ptr<FRenderingData> InRenderingData = RenderingDatas[RenderingDatas.size() - 1];
+		std::shared_ptr<FRenderingData> InRenderingData = std::make_shared<FRenderingData>();
+		Owner.RenderingDatas.push_back(InRenderingData);
 
 		InRenderLayer->RenderDatas.push_back(InRenderingData);
 
@@ -1173,7 +1165,7 @@ void FGeometry::BuildRenderingSection(
 			FRenderingDataSection& InSection = InRenderingData->Sections[
 				InRenderingData->Sections.size() - 1];
 
-			InSection.MeshObjectIndex = MeshObjectCount++;
+			InSection.MeshObjectIndex = Owner.MeshObjectCount++;
 
 			//每个Section的大小
 			InSection.IndexSize = Tmp.IndexSize;
@@ -1262,8 +1254,8 @@ void FGeometry::DuplicateMesh(CMeshComponent* InMesh,std::shared_ptr<FRenderingD
 
 bool FGeometry::FindMeshRenderingDataByHash(const size_t& InHash, std::shared_ptr<FRenderingData>& MeshData, int InRenderLayerIndex)
 {
-	auto FindElement = UniqueRenderingDatas.find(InHash);
-	if (FindElement != UniqueRenderingDatas.end())
+	auto FindElement = Owner.UniqueRenderingDatas.find(InHash);
+	if (FindElement != Owner.UniqueRenderingDatas.end())
 	{
 		MeshData = FindElement->second;
 
@@ -1271,22 +1263,6 @@ bool FGeometry::FindMeshRenderingDataByHash(const size_t& InHash, std::shared_pt
 	}
 
 	return false;
-}
-
-UINT FGeometry::GetDrawObjectNumber() const
-{
-	return MeshObjectCount;
-
-	int Count = 0;
-	for (auto& Tmp : FRenderLayerManage::RenderLayers)
-	{
-		for (auto& SubTmp : Tmp->RenderDatas)
-		{
-			Count++;
-		}
-	}
-
-	return Count;
 }
 
 void FGeometry::Build(int InType)
@@ -1415,13 +1391,25 @@ D3D12_INDEX_BUFFER_VIEW FGeometry::GetIndexBufferView(int InType)
 
 void FGeometry::FindRenderingDatas(std::function<EFindValueType(std::shared_ptr<FRenderingData>&)> InFun)
 {
-	for (auto &Tmp : RenderingDatas)
+	const auto* MeshManage = IDirectXDeviceInterfece{}.GetMeshManage();
+	if (!MeshManage)
 	{
-		if (InFun(Tmp) == EFindValueType::TYPE_COMPLETE)
+		return;
+	}
+	for (auto& Data : MeshManage->GetRenderingPipeline()->GetGeometryMap().RenderingDatas)
+	{
+		if (InFun(Data) == EFindValueType::TYPE_COMPLETE)
 		{
 			break;
 		}
 	}
+}
+
+const std::vector<std::shared_ptr<FRenderingData>>& FGeometry::GetActiveRenderingDatas()
+{
+	static const std::vector<std::shared_ptr<FRenderingData>> Empty;
+	const auto* MeshManage = IDirectXDeviceInterfece{}.GetMeshManage();
+	return MeshManage ? MeshManage->GetRenderingPipeline()->GetGeometryMap().RenderingDatas : Empty;
 }
 
 void FGeometry::DuplicateMeshRenderingSection(
@@ -1434,7 +1422,7 @@ void FGeometry::DuplicateMeshRenderingSection(
 		FRenderingDataSection& MeshRendering = InMeshRenderingData->Sections[
 			InMeshRenderingData->Sections.size() - 1];
 
-		MeshRendering.MeshObjectIndex = MeshObjectCount++;
+		MeshRendering.MeshObjectIndex = Owner.MeshObjectCount++;
 
 		MeshRendering.IndexSize = Tmp.IndexSize;
 		MeshRendering.VertexSize = Tmp.VertexSize;

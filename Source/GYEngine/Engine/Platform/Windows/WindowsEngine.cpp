@@ -21,8 +21,10 @@
 #include "WindowsMessageProcessing.h"
 
 #include <shellapi.h>
+#include <exception>
 #include <filesystem>
 #include <string_view>
+#include <utility>
 
 #pragma comment(lib, "Shell32.lib")
 
@@ -211,7 +213,7 @@ bool CWindowsEngine::ConfigureStartupScene()
 	}
 	if (bNewLevel || bOpenLevel || bCaptureLevel)
 	{
-		const bool bValidArguments = Count == (bNewLevel ? 2 : bOpenLevel ? 3 : 4);
+		const bool bValidArguments = bCaptureLevel ? Count >= 4 && Count <= 20 : Count == (bNewLevel ? 2 : 3);
 		std::filesystem::path CaptureDirectory;
 		std::error_code PathError;
 		if (bValidArguments && !bNewLevel)
@@ -220,13 +222,17 @@ bool CWindowsEngine::ConfigureStartupScene()
 			if (bCaptureLevel)
 			{
 				CaptureDirectory = Args[3];
+				for (int Index = 4; Index < Count; ++Index)
+				{
+					BaselineLevelSwitches.emplace_back(Args[Index]);
+				}
 			}
 		}
 		LocalFree(Args);
 		if (!bValidArguments || PathError || (!bNewLevel &&
 			_wcsicmp(StartupLevelPath.extension().c_str(), CLevel::FileExtension) != 0))
 		{
-			Engine_Log_Error("Usage: --new-level, --open-level <file.gylevel>, or --level-baseline <file.gylevel> <new-output-directory>.");
+			Engine_Log_Error("Usage: --new-level, --open-level <file.gylevel>, or --level-baseline <file.gylevel> <new-output-directory> [levels-to-switch-through...].");
 			return false;
 		}
 		if (bCaptureLevel)
@@ -373,12 +379,7 @@ int CWindowsEngine::PostInitialize()
 		}
 		if (bLightingBaseline)
 		{
-			const auto* Camera = World->GetCamera();
-			const auto Position = World->GetCamera()->GetPosition();
-			LightingBaselineViewport.ViewPosition = XMFLOAT4(Position.x, Position.y, Position.z, 1.f);
-			LightingBaselineViewport.ViewMatrix = Camera->ViewMatrix;
-			XMStoreFloat4x4(&LightingBaselineViewport.ProjectMatrix,
-				XMMatrixPerspectiveFovLH(XM_PIDIV4, static_cast<float>(LightingBaselineWidth) / LightingBaselineHeight, 1.f, 10000.f));
+			UpdateLevelBaselineViewport();
 		}
 	}
 
@@ -474,6 +475,11 @@ int CWindowsEngine::PostInitialize()
 	{
 		Tmp->OnInitialize();
 	}
+	World->RememberLevelState();
+	if (!BaselineLevelSwitches.empty())
+	{
+		Engine_Log("Level switch baseline started in window %p with %zu live objects.", MainWindowHandle, GObjects.size());
+	}
 
 	bRenderingReady = true;
 	if (!LevelExportPath.empty())
@@ -491,13 +497,136 @@ int CWindowsEngine::PostInitialize()
 	return 0;
 }
 
+bool CWindowsEngine::QueueLevelSwitch(const std::filesystem::path& Path, std::string& Error)
+{
+	if (!PendingLevelPath.empty())
+	{
+		Error = "Another Level switch is already pending.";
+		return false;
+	}
+	std::error_code PathError;
+	const auto Absolute = std::filesystem::absolute(Path, PathError);
+	if (PathError || _wcsicmp(Absolute.extension().c_str(), CLevel::FileExtension) != 0 ||
+		!std::filesystem::is_regular_file(Absolute, PathError))
+	{
+		Error = "Could not find a valid .gylevel file: " + Path.filename().u8string();
+		return false;
+	}
+	PendingLevelPath = Absolute;
+	return true;
+}
+
+bool CWindowsEngine::SwitchLevel(const std::filesystem::path& Path, std::string& Error)
+{
+	auto& Config = *FEngineRenderConfig::GetRenderConfig();
+	const auto PreviousConfig = Config;
+	if (!RenderingEngine->BeginSceneReplacement())
+	{
+		Error = "Could not begin loading the Level on the current renderer.";
+		return false;
+	}
+	CWorld* PreviousWorld = World;
+	std::unique_ptr<CWorld> Candidate;
+	const auto RestorePreviousScene = [&]()
+	{
+		World = PreviousWorld;
+		RenderingEngine->World = PreviousWorld;
+		Config = PreviousConfig;
+		RenderingEngine->CancelSceneReplacement();
+	};
+	try
+	{
+		EngineDebug::FScopedRenderErrorRecovery RecoverRenderErrors;
+		BUILD_OBJECT_PARAMETERS_BY_NO_COMPONENT(, this);
+		Candidate.reset(CreateObject<CWorld>(Param, new CWorld()));
+		World = Candidate.get();
+		RenderingEngine->World = World;
+		if (!World->LoadLevel(Path, Error))
+		{
+			RestorePreviousScene();
+			return false;
+		}
+		World->GetCamera()->OnResize(Config.ClientWidth, Config.ClientHeight);
+#if EDITOR_ENGINE
+		if (!bLightingBaseline)
+		{
+			EditorEngine->InitializeOperationHandles(*World, false);
+		}
+#endif
+		if (!RenderingEngine->CommitSceneReplacement())
+		{
+			RestorePreviousScene();
+			Error = "Could not finish loading the Level's render resources.";
+			return false;
+		}
+	}
+	catch (const std::exception& Exception)
+	{
+		RestorePreviousScene();
+		Error = "Could not load the Level: " + std::string(Exception.what());
+		return false;
+	}
+	Candidate.release();
+	ResetViewportInputForLevelSwitch(MainWindowHandle);
+#if EDITOR_ENGINE
+	if (!bLightingBaseline)
+	{
+		EditorEngine->ResetLevelSelection();
+		EditorEngine->BindLevelOperationHandles(*World);
+	}
+#endif
+	delete PreviousWorld;
+	World->InitializeLevelObjects();
+	World->RememberLevelState();
+	const auto Title = L"GYEngine - " + Path.stem().wstring();
+	SetWindowTextW(MainWindowHandle, Title.c_str());
+	if (bLightingBaseline)
+	{
+		UpdateLevelBaselineViewport();
+	}
+	Engine_Log("Level switched in the current window (%p), %zu live objects: %s",
+		MainWindowHandle, GObjects.size(), Path.filename().u8string().c_str());
+	return true;
+}
+
+void CWindowsEngine::UpdateLevelBaselineViewport()
+{
+	auto* Camera = World->GetCamera();
+	const auto Position = Camera->GetPosition();
+	LightingBaselineViewport.ViewPosition = XMFLOAT4(Position.x, Position.y, Position.z, 1.f);
+	LightingBaselineViewport.ViewMatrix = Camera->ViewMatrix;
+	XMStoreFloat4x4(&LightingBaselineViewport.ProjectMatrix,
+		XMMatrixPerspectiveFovLH(XM_PIDIV4, static_cast<float>(LightingBaselineWidth) / LightingBaselineHeight, 1.f, 10000.f));
+}
+
 void CWindowsEngine::Tick(float DeltaTime)
 {
+	std::string SwitchError;
+	if (bLightingBaseline && bBaselineFrameDrawn && NextBaselineLevelSwitch < BaselineLevelSwitches.size())
+	{
+		QueueLevelSwitch(BaselineLevelSwitches[NextBaselineLevelSwitch++], SwitchError);
+	}
+	if (!PendingLevelPath.empty())
+	{
+		auto Path = std::exchange(PendingLevelPath, {});
+		SwitchLevel(Path, SwitchError);
+	}
+	if (!SwitchError.empty())
+	{
+		Engine_Log_Error("Level switch failed: %s", SwitchError.c_str());
+#if EDITOR_ENGINE
+		if (!bLightingBaseline)
+		{
+			EditorEngine->ReportLevelSwitchError(std::move(SwitchError));
+		}
+#endif
+	}
 	if (bLightingBaseline)
 	{
 		constexpr float FixedDelta = 1.f / 60.f;
 		RenderingEngine->UpdateCalculations(FixedDelta, LightingBaselineViewport);
 		RenderingEngine->Tick(FixedDelta);
+		bBaselineFrameDrawn = true;
 		const int Result = RenderingEngine->GetLightingBaselineResult();
 		if (Result >= 0)
 		{

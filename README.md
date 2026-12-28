@@ -91,7 +91,7 @@ Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYComp
 
 #### 光照基线
 
-在编辑器顶部的 **Scenes** 菜单可打开材质、室外阴影、两套室内布局和扩展光照关卡。每项在独立窗口中打开 `Content/Levels` 内对应的 `.gylevel`，可以移动相机、选择对象、调整参数并保存。下方资源浏览器也可以双击打开同一份资产。
+在编辑器顶部的 **Scenes** 菜单可打开材质、室外阴影、两套室内布局和扩展光照关卡。每项在当前窗口中加载 `Content/Levels` 内对应的 `.gylevel`，资源浏览器也可以双击打开同一份资产。
 
 在仓库根目录运行以下 PowerShell 命令。每组在独立进程中采集并自动退出，使用固定相机、灯光、1280 × 720、0 EV 和默认关闭的 SSAO。
 
@@ -134,10 +134,10 @@ foreach ($preset in 'material', 'outdoor', 'indoor') {
 ### 关卡资产
 
 - [Content/Levels](Content/Levels/) 存放默认展厅 `Gallery.gylevel` 和五个光照测试关卡。普通启动加载展厅。**Scenes** 菜单与 **Browse Editor → Content → Levels** 打开同一批关卡资产。
-- **Scenes → New Level** 在独立窗口创建带地面和基本光照的关卡。**Open Level…** 打开 `.gylevel`，**Save Level** 保存当前文件，**Save Level As…** 写入指定位置。新关卡默认从 `Content/Levels` 选择保存位置。
+- **Scenes → New Level** 在独立窗口创建带地面和基本光照的关卡。**Open Level…** 在当前窗口切换关卡，保留面板布局；有未保存的场景改动时可保存、放弃或取消。目标文件无法加载时会留在当前关卡。**Save Level** 保存当前文件，**Save Level As…** 写入指定位置。
 - 每个 `CWorld` 加载一个关卡。首版保存内置网格、导入模型、灯光、天空和雾，以及它们的变换、材质实例参数、资源引用和编辑器相机视角。遇到其他 Actor 类型会提示对象名称。操作手柄、选中状态和窗口布局属于编辑器会话。
 - 光照测试场景自带的静态反弹数据只用于匹配的布局和灯光。修改后可在 **Lighting → Indoor Bake** 中重新烘焙，应用结果后再保存关卡。重开关卡时会核对烘焙数据与场景是否匹配。
-- `GYEngine.exe --open-level <file.gylevel>` 可直接打开关卡。`GYEngine.exe --level-baseline <file.gylevel> <new-output-directory>` 使用关卡保存的相机采集图像和 D3D12 时间戳。
+- `GYEngine.exe --open-level <file.gylevel>` 可直接启动到关卡。`GYEngine.exe --level-baseline <file.gylevel> <new-output-directory> [levels-to-switch-through...]` 使用关卡保存的相机采集图像和 D3D12 时间戳。可选路径用于在同一个隐藏窗口中连续切换关卡，采集最后成功加载的场景。
 - 开发时可用 `GYEngine.exe --export-preset-level <gallery|material|outdoor|indoor|indoor-alt|advanced> <new-file.gylevel>` 从代码中的参考布局重新导出到一个新文件。原有 `--lighting-baseline` 继续使用代码中的参考布局采集对照。
 
 ## 引擎架构

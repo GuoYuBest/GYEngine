@@ -31,6 +31,30 @@ CCoreMinimalObject::~CCoreMinimalObject()
 	}
 }
 
+void CCoreMinimalObject::ReleaseInstanceReflection()
+{
+	if (NativeClass.Outer != this)
+	{
+		return;
+	}
+	const auto ReleaseFields = [this](CFieldObject* Field)
+	{
+		while (Field && Field->GetOuter() == this)
+		{
+			CFieldObject* Next = Field->Nest;
+			Field->ReleaseInstanceReflection();
+			delete Field;
+			Field = Next;
+		}
+	};
+	CPropertyObject* Property = NativeClass.Property;
+	CFunctionObject* Function = NativeClass.FunctionList;
+	NativeClass.Property = nullptr;
+	NativeClass.FunctionList = nullptr;
+	ReleaseFields(Property);
+	ReleaseFields(Function);
+}
+
 CClassObject* CCoreMinimalObject::Class()
 {
 	static CClassObject* ClassObject = nullptr;

@@ -1,18 +1,42 @@
 #include "InputComponent.h"
 #include "Input/Input.h"
 
+CInputComponent::~CInputComponent()
+{
+	OnShutdown();
+}
+
 void CInputComponent::OnInitialize()
 {
-	LMouseDownDelegate.AddFunction(this, &CInputComponent::OnLeftMouseButtonDown);
-	LMouseUpDelegate.AddFunction(this, &CInputComponent::OnLeftMouseButtonUp);
+	if (ViewportBindings)
+	{
+		return;
+	}
+	ViewportBindings.emplace(FViewportBindings{
+		LMouseDownDelegate.AddFunction(this, &CInputComponent::OnLeftMouseButtonDown),
+		LMouseUpDelegate.AddFunction(this, &CInputComponent::OnLeftMouseButtonUp),
+		MouseDownDelegate.AddFunction(this, &CInputComponent::OnMouseButtonDown),
+		MouseUpDelegate.AddFunction(this, &CInputComponent::OnMouseButtonUp),
+		MouseMoveDelegate.AddFunction(this, &CInputComponent::OnMouseMove),
+		MousesWheelsDelegate.AddFunction(this, &CInputComponent::OnMouseWheel),
+		ViewportShortcutDelegate.AddFunction(this, &CInputComponent::OnViewportShortcut)
+	});
+}
 
-	MouseDownDelegate.AddFunction(this, &CInputComponent::OnMouseButtonDown);
-	MouseUpDelegate.AddFunction(this, &CInputComponent::OnMouseButtonUp);
-
-	MouseMoveDelegate.AddFunction(this, &CInputComponent::OnMouseMove);
-
-	MousesWheelsDelegate.AddFunction(this, &CInputComponent::OnMouseWheel);
-	ViewportShortcutDelegate.AddFunction(this, &CInputComponent::OnViewportShortcut);
+void CInputComponent::OnShutdown()
+{
+	if (!ViewportBindings)
+	{
+		return;
+	}
+	LMouseDownDelegate.RemoveDelegate(ViewportBindings->LeftMouseDown);
+	LMouseUpDelegate.RemoveDelegate(ViewportBindings->LeftMouseUp);
+	MouseDownDelegate.RemoveDelegate(ViewportBindings->MouseDown);
+	MouseUpDelegate.RemoveDelegate(ViewportBindings->MouseUp);
+	MouseMoveDelegate.RemoveDelegate(ViewportBindings->MouseMove);
+	MousesWheelsDelegate.RemoveDelegate(ViewportBindings->MouseWheel);
+	ViewportShortcutDelegate.RemoveDelegate(ViewportBindings->Shortcut);
+	ViewportBindings.reset();
 }
 
 void CInputComponent::OnViewportShortcut(const FInputKey& InKey)

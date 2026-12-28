@@ -2,6 +2,7 @@
 #include "../../Geometry/GeometryMap.h"
 #include "../../PipelineState/DirectXPipelineState.h"
 #include "../../../.././../../Core/Viewport/ClientViewport.h"
+#include "../../../../../../Core/World.h"
 #include "../../RenderLayer/RenderLayerManage.h"
 #include "../../../../../../Config/EngineRenderConfig.h"
 #include "../../../../../../Component/Mesh/Core/MeshComponentType.h"
@@ -36,10 +37,12 @@ void FDynamicCubeMap::BuildViewport(const fvector_3d& InCenterPoint)
 {
 	//捕获摄像机四个面
 	FTmpViewportCapture Capture(InCenterPoint);
+	FCreateObjectParam ViewportParameters;
+	ViewportParameters.Outer = GetWorld();
 
 	for (size_t i = 0; i < 6; i++)
 	{
-		CubeMapViewport.push_back(CreateObject<GClientViewport>(FCreateObjectParam(),new GClientViewport()));
+		CubeMapViewport.push_back(CreateObject<GClientViewport>(ViewportParameters, new GClientViewport()));
 		GClientViewport* Viewport = CubeMapViewport[CubeMapViewport.size() - 1];
 
 		Viewport->SetPosition(XMFLOAT3(InCenterPoint.x, InCenterPoint.y, InCenterPoint.z));
@@ -74,11 +77,11 @@ void FDynamicCubeMap::BuildDepthStencil()
 	ClearValue.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
 
 	CD3DX12_HEAP_PROPERTIES Properties = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
-	GetD3D12Device()->CreateCommittedResource(
+	ANALYSIS_HRESULT(GetD3D12Device()->CreateCommittedResource(
 		&Properties,
 		D3D12_HEAP_FLAG_NONE, &ResourceDesc,
 		D3D12_RESOURCE_STATE_COMMON, &ClearValue,
-		IID_PPV_ARGS(DepthStencilBuffer.GetAddressOf()));
+		IID_PPV_ARGS(DepthStencilBuffer.GetAddressOf())));
 
 	GetD3D12Device()->CreateDepthStencilView(DepthStencilBuffer.Get(), NULL, DSVDes);
 

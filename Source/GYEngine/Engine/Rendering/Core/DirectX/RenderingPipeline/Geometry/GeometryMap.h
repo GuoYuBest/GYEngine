@@ -14,6 +14,8 @@ enum ERenderingMeshType;
 class CMaterial;
 struct FRenderingTexture;
 class CFogComponent;
+class FRenderLayerManage;
+struct FGeometryMap;
 
 enum EFindValueType
 {
@@ -24,6 +26,7 @@ enum EFindValueType
 struct FGeometry :public IDirectXDeviceInterfece_Struct
 {
 	friend struct FGeometryMap;
+	explicit FGeometry(FGeometryMap& InOwner) : Owner(InOwner) {}
 
 	bool HasRenderingDataForMesh(CMeshComponent* InKey);
 
@@ -44,13 +47,12 @@ struct FGeometry :public IDirectXDeviceInterfece_Struct
 		void*& VertexDataPtr,
 		void*& IndexDataPtr);
 
-	UINT GetDrawObjectNumber() const;
-
 	D3D12_VERTEX_BUFFER_VIEW GetVertexBufferView(int InType);
 	D3D12_INDEX_BUFFER_VIEW GetIndexBufferView(int InType);
 
 public:
 	static void FindRenderingDatas(std::function<EFindValueType(std::shared_ptr<FRenderingData>&)> InFun);
+	static const std::vector<std::shared_ptr<FRenderingData>>& GetActiveRenderingDatas();
 
 	//复制
 private:
@@ -101,13 +103,8 @@ protected:
 	//真实的数据
 	FVertexMeshData MeshRenderingData;
 	FSkinnedVertexMeshData SkinnedMeshRenderingData;
-protected:
-	//唯一性的渲染池
-	static map<size_t, std::shared_ptr<FRenderingData>> UniqueRenderingDatas;
-
-public:
-	//真正的渲染池 里面会有重复的 key (size_t)
-	static vector<std::shared_ptr<FRenderingData>> RenderingDatas;
+private:
+	FGeometryMap& Owner;
 };
 
 //提供渲染内容的接口
@@ -117,9 +114,9 @@ struct FGeometryMap :public IDirectXDeviceInterfece_Struct
 	friend class FDynamicCubeMap;
 	friend class FDynamicShadowMap;
 	friend class FRenderingPipeline;
+	friend struct FGeometry;
 
-	FGeometryMap();
-	~FGeometryMap();
+	explicit FGeometryMap(FRenderLayerManage& InRenderLayer);
 
 	void PreDraw(float DeltaTime);
 	void Draw(float DeltaTime);
@@ -221,6 +218,10 @@ public:
 	ID3D12DescriptorHeap* GetHeap()const {return DescriptorHeap.GetHeap();}
 
 protected:
+	FRenderLayerManage& RenderLayer;
+	std::map<size_t, std::shared_ptr<FRenderingData>> UniqueRenderingDatas;
+	std::vector<std::shared_ptr<FRenderingData>> RenderingDatas;
+	UINT MeshObjectCount = 0;
 	map<int, FGeometry> Geometrys;
 	FDirectXDescriptorHeap DescriptorHeap;
 

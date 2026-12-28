@@ -9,7 +9,7 @@ void FDirectXDescriptorHeap::Build(UINT InNumDescriptor)
     HeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
     HeapDesc.NodeMask = 0;
 
-    GetD3D12Device()->CreateDescriptorHeap(&HeapDesc, IID_PPV_ARGS(&CBVHeap));
+    ANALYSIS_HRESULT(GetD3D12Device()->CreateDescriptorHeap(&HeapDesc, IID_PPV_ARGS(&CBVHeap)));
 }
 
 void FDirectXDescriptorHeap::PreDraw(float DeltaTime)

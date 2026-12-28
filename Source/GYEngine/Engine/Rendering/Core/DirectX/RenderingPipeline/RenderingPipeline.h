@@ -7,7 +7,6 @@
 #include "../../../../Core/Viewport/ViewportInfo.h"
 #include "DynamicMap/CubeMap/DynamicReflectionCubeMap.h"
 #include "RenderLayer/RenderLayerManage.h"
-#include "UI/IMGUIPipeline.h"
 #include "AmbientOcclusion/ScreenSpace/ScreenSpaceAmbientOcclusion.h"
 
 class CMeshComponent;
@@ -46,10 +45,11 @@ public:
 	virtual void Draw(float DeltaTime);
 	void DrawScene(float DeltaTime);
 	virtual void PostDraw(float DeltaTime);
-	void DrawEditor(float DeltaTime, D3D12_CPU_DESCRIPTOR_HANDLE EditorTarget);
 
 public:
 	FRenderLayerManage* GetRenderLayer() const { return const_cast<FRenderLayerManage*>(&RenderLayer); }
+	FGeometryMap& GetGeometryMap() { return GeometryMap; }
+	const FGeometryMap& GetGeometryMap() const { return GeometryMap; }
 	const FSceneDrawStatistics& GetSceneDrawStatistics() const { return RenderLayer.GetSceneDrawStatistics(); }
 	ID3D12Resource* GetNormalTexture() const { return SSAO.GetNormalTexture(); }
 protected:
@@ -62,7 +62,5 @@ protected:
 	FGeometryMap GeometryMap;
 
 	FDynamicReflectionCubeMap DynamicCubeMap;
-	FIMGUIPipeline UIPipeline;
-
 	FScreenSpaceAmbientOcclusion SSAO;
 };

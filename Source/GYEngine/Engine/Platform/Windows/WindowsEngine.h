@@ -5,6 +5,8 @@
 #include "../../Core/Viewport/ViewportInfo.h"
 #include "../../Rendering/Enigne/Core/RenderingEngine.h"
 #include <filesystem>
+#include <string>
+#include <vector>
 
 enum class ELightingBaselineScene;
 class CDirectXRenderingEngine;
@@ -36,12 +38,15 @@ public:
 public:
 	CMeshManage* GetMeshManage() const;
 	CWorld* GetWorld()const { return World; }
+	bool QueueLevelSwitch(const std::filesystem::path& Path, std::string& Error);
 public:
 
 	bool CreateMainWindow(FWinMainCommandParameters InParameters);
 
 protected:
 	bool ConfigureStartupScene();
+	bool SwitchLevel(const std::filesystem::path& Path, std::string& Error);
+	void UpdateLevelBaselineViewport();
 	HWND MainWindowHandle = nullptr;//主windows句柄
 	ELightingBaselineScene LightingScene{};
 	FViewportInfo LightingBaselineViewport{};
@@ -51,6 +56,10 @@ protected:
 	bool bStandaloneLevel = false;
 	std::filesystem::path StartupLevelPath;
 	std::filesystem::path LevelExportPath;
+	std::filesystem::path PendingLevelPath;
+	std::vector<std::filesystem::path> BaselineLevelSwitches;
+	size_t NextBaselineLevelSwitch = 0;
+	bool bBaselineFrameDrawn = false;
 
 protected:
 	CDirectXRenderingEngine* RenderingEngine;

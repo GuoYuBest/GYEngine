@@ -43,9 +43,11 @@ public:
 	bool Save(const std::filesystem::path& Path, std::string& Error, bool bReplaceExisting = true) const;
 	bool Load(const std::filesystem::path& Path, std::string& Error);
 	bool Populate(CWorld& World, std::string& Error) const;
+	bool MakeChangeSnapshot(std::string& Snapshot) const;
 
 	FLevelSettings Settings;
 
 private:
+	bool Serialize(std::string& Text, std::string& Error, bool bForChangeDetection) const;
 	std::vector<FLevelActorRecord> Actors;
 };

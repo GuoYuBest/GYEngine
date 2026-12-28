@@ -11,8 +11,18 @@ FIMGUIPipeline::FIMGUIPipeline()
 
 }
 
-void FIMGUIPipeline::Initialize(ID3D12DescriptorHeap* InHeap, UINT InOffset)
+HRESULT FIMGUIPipeline::Initialize()
 {
+	D3D12_DESCRIPTOR_HEAP_DESC HeapDesc{};
+	HeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+	HeapDesc.NumDescriptors = 1 + PreviewDescriptorCount;
+	HeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+	const HRESULT Result = GetD3D12Device()->CreateDescriptorHeap(&HeapDesc, IID_PPV_ARGS(&DescriptorHeap));
+	if (FAILED(Result))
+	{
+		return Result;
+	}
+
 	//版本检测
 	IMGUI_CHECKVERSION();
 
@@ -28,41 +38,42 @@ void FIMGUIPipeline::Initialize(ID3D12DescriptorHeap* InHeap, UINT InOffset)
 	UnscaledStyle = ImGui::GetStyle();
 
 	//win32初始化 加载对应的DLL和初始化时间等
-	ImGui_ImplWin32_Init(GetMainWindowHandle());
+	if (!ImGui_ImplWin32_Init(GetMainWindowHandle()))
+	{
+		ImGui::DestroyContext();
+		DescriptorHeap.Reset();
+		return E_FAIL;
+	}
 	UpdateDisplayScale();
 
-	UINT CBVDescriptorSize = GetDescriptorHandleIncrementSizeByCBV_SRV_UAV();
-
-	auto CPUDescriptor =
-		CD3DX12_CPU_DESCRIPTOR_HANDLE(
-			InHeap->GetCPUDescriptorHandleForHeapStart(),
-			InOffset, CBVDescriptorSize);
-
-	auto GPUDescriptor =
-		CD3DX12_GPU_DESCRIPTOR_HANDLE(
-		InHeap->GetGPUDescriptorHandleForHeapStart(),
-		InOffset,
-		CBVDescriptorSize);
-
-	//初始化后台数据 注册对应的驱动和帧数
-	ImGui_ImplDX12_Init(
+	const auto CPUDescriptor = DescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+	const auto GPUDescriptor = DescriptorHeap->GetGPUDescriptorHandleForHeapStart();
+	if (!ImGui_ImplDX12_Init(
 		GetD3D12Device().Get(),1,
-		DXGI_FORMAT_R8G8B8A8_UNORM,InHeap,
-		CPUDescriptor, 
-		GPUDescriptor);
+		DXGI_FORMAT_R8G8B8A8_UNORM, DescriptorHeap.Get(), CPUDescriptor, GPUDescriptor))
+	{
+		ImGui_ImplWin32_Shutdown();
+		ImGui::DestroyContext();
+		DescriptorHeap.Reset();
+		return E_FAIL;
+	}
 
 #if EDITOR_ENGINE
-	const UINT PreviewIndex = InHeap->GetDesc().NumDescriptors - PreviewDescriptorCount;
+	const UINT CBVDescriptorSize = GetDescriptorHandleIncrementSizeByCBV_SRV_UAV();
+	constexpr UINT PreviewIndex = 1;
 	AssetPreviewEditor::Configure(
-		CD3DX12_CPU_DESCRIPTOR_HANDLE(InHeap->GetCPUDescriptorHandleForHeapStart(), static_cast<INT>(PreviewIndex), CBVDescriptorSize),
-		CD3DX12_GPU_DESCRIPTOR_HANDLE(InHeap->GetGPUDescriptorHandleForHeapStart(), static_cast<INT>(PreviewIndex), CBVDescriptorSize));
-	MaterialEditor::Configure(InHeap, PreviewIndex + 1, CBVDescriptorSize);
+		CD3DX12_CPU_DESCRIPTOR_HANDLE(CPUDescriptor, PreviewIndex, CBVDescriptorSize),
+		CD3DX12_GPU_DESCRIPTOR_HANDLE(GPUDescriptor, PreviewIndex, CBVDescriptorSize));
+	MaterialEditor::Configure(DescriptorHeap.Get(), PreviewIndex + 1, CBVDescriptorSize);
 	GetEditorEngine()->InitializeEditor();
 #endif
+	return S_OK;
 }
 
 void FIMGUIPipeline::Draw(float DeltaTime, D3D12_CPU_DESCRIPTOR_HANDLE EditorTarget)
 {
+	ID3D12DescriptorHeap* Heap = DescriptorHeap.Get();
+	GetGraphicsCommandList()->SetDescriptorHeaps(1, &Heap);
 	UpdateDisplayScale();
 
 	//构建PSO(根签名 shader 输入布局) 构建字体
@@ -85,12 +96,18 @@ void FIMGUIPipeline::Draw(float DeltaTime, D3D12_CPU_DESCRIPTOR_HANDLE EditorTar
 
 void FIMGUIPipeline::Shutdown()
 {
+	if (!DescriptorHeap)
+	{
+		return;
+	}
 #if EDITOR_ENGINE
 	GetEditorEngine()->ShutdownEditor();
 #endif
 
 	ImGui_ImplDX12_Shutdown();
 	ImGui_ImplWin32_Shutdown();
+	ImGui::DestroyContext();
+	DescriptorHeap.Reset();
 }
 
 void FIMGUIPipeline::UpdateDisplayScale()

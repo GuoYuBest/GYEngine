@@ -19,7 +19,7 @@ class FRenderLayerManage :public IDirectXDeviceInterfece
 	friend struct FGeometryMap;
 public:
 	FRenderLayerManage();
-	~FRenderLayerManage();
+	~FRenderLayerManage() = default;
 
 	virtual void Initialize(FGeometryMap* InGeometryMap, FDirectXPipelineState* InDirectXPipelineState);
 	virtual void UpdateCalculations(float DeltaTime, const FViewportInfo& ViewportInfo);
@@ -53,7 +53,7 @@ public:
 	//渲染 不包含设置PSO
 	virtual void DrawMesh(float DeltaTime, int InLayer, ERenderingConditions RC = ERenderingConditions::RC_None);
 
-	static std::shared_ptr<FRenderLayer> FindByRenderLayer(int InRenderLayer);
+	std::shared_ptr<FRenderLayer> FindByRenderLayer(int InRenderLayer);
 
 public:
 	void Add(int InLayer, std::weak_ptr<FRenderingData> InRenderingData);
@@ -61,21 +61,17 @@ public:
 
 	void Clear(int InLayer);
 protected:
-	static std::vector<std::shared_ptr<FRenderLayer>> RenderLayers;
+	std::vector<std::shared_ptr<FRenderLayer>> RenderLayers;
 
 private:
 	void RecordDrawCall(UINT TriangleCount);
 
+	template<class T>
+	void CreateRenderLayer()
+	{
+		RenderLayers.push_back(std::make_shared<T>());
+	}
+
 	FSceneDrawStatistics SceneDrawStatistics;
 	bool bRecordSceneDrawStatistics = false;
 };
-
-//注册渲染层级
-template<class T>
-std::shared_ptr<T> CreateRenderLayer()
-{
-	std::shared_ptr<T> RenderLayer = std::make_shared<T>();
-	RenderLayer->RegisterRenderLayer();
-
-	return RenderLayer;
-}

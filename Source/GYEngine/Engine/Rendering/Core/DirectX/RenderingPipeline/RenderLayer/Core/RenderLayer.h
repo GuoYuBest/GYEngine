@@ -40,7 +40,6 @@ public:
 
 	virtual void BuildPSO();
 
-	void RegisterRenderLayer();
 
 	virtual void BuildShaderMacro(std::vector<ShaderType::FShaderMacro> &InMacro);
 

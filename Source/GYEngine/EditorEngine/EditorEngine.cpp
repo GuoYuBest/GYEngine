@@ -11,6 +11,7 @@
 #include "DetailsEditor/OutsideDetailsEditor.h"
 
 #if EDITOR_ENGINE
+#include "../Common/OperationHandleSelectManage.h"
 #include "../Engine/Core/World.h"
 #include "../Engine/Interface/DirectXDeviceInterfece.h"
 #include "../Engine/Platform/Windows/WindowsEngine.h"
@@ -20,10 +21,12 @@
 #include "SelectEditor/OperationHandle/ScalingArrow.h"
 
 #include <cstdio>
+#include <utility>
 
 extern GMoveArrow* MoveArrow;
 extern GScalingArrow* ScalingArrow;
 extern GRotatorArrow* RotatorArrow;
+extern bool bOperationHandleSelect;
 
 namespace
 {
@@ -188,31 +191,64 @@ void CEditorEngine::ConfigureTestSceneWorkspace()
 	WindowVisibility.bLog = false;
 }
 
-void CEditorEngine::InitializeOperationHandles(CWorld& World)
+void CEditorEngine::InitializeOperationHandles(CWorld& World, bool bBindToEditor)
 {
 	if (GMoveArrow* InMoveArrow = World.CreateActorObject<GMoveArrow>())
 	{
 		InMoveArrow->Rename("Move Gizmo");
 		InMoveArrow->CreateMesh();
-
-		MoveArrow = InMoveArrow;
 	}
 
 	if (GScalingArrow* InScalingArrow = World.CreateActorObject<GScalingArrow>())
 	{
 		InScalingArrow->Rename("Scale Gizmo");
 		InScalingArrow->CreateMesh();
-
-		ScalingArrow = InScalingArrow;
 	}
 
 	if (GRotatorArrow* InRotatorArrow = World.CreateActorObject<GRotatorArrow>())
 	{
 		InRotatorArrow->Rename("Rotate Gizmo");
 		InRotatorArrow->CreateMesh();
-
-		RotatorArrow = InRotatorArrow;
 	}
+	if (bBindToEditor)
+	{
+		BindLevelOperationHandles(World);
+	}
+}
+
+void CEditorEngine::BindLevelOperationHandles(CWorld& World)
+{
+	for (auto* Actor : World.GetActors())
+	{
+		if (auto* Handle = dynamic_cast<GMoveArrow*>(Actor))
+		{
+			MoveArrow = Handle;
+		}
+		else if (auto* Handle = dynamic_cast<GScalingArrow*>(Actor))
+		{
+			ScalingArrow = Handle;
+		}
+		else if (auto* Handle = dynamic_cast<GRotatorArrow*>(Actor))
+		{
+			RotatorArrow = Handle;
+		}
+	}
+}
+
+void CEditorEngine::ResetLevelSelection()
+{
+	auto* Selection = FOperationHandleSelectManage::Get();
+	Selection->SetSelectedActor(nullptr);
+	Selection->SetSelectedOperationHandle(nullptr);
+	bOperationHandleSelect = false;
+	MoveArrow = nullptr;
+	ScalingArrow = nullptr;
+	RotatorArrow = nullptr;
+}
+
+void CEditorEngine::ReportLevelSwitchError(std::string Error)
+{
+	LevelEditor::ReportSwitchError(std::move(Error));
 }
 #endif
 

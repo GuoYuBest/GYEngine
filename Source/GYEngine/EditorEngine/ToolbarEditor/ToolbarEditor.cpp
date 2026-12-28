@@ -7,6 +7,7 @@
 #include "../../Engine/Actor/Light/RectLight.h"
 #include "../../Engine/Core/Camera.h"
 #include "../../Engine/Core/World.h"
+#include "../../Engine/Platform/Windows/WindowsEngine.h"
 #include "../../Engine/Mesh/Core/Mesh.h"
 #include "../../Engine/Mesh/Core/Material/Material.h"
 #include "../../Engine/Config/EngineRenderConfig.h"
@@ -16,11 +17,15 @@
 #include <shellapi.h>
 #include <cwchar>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <utility>
 
 namespace
 {
+	std::optional<std::filesystem::path> PendingLevelPath;
+	std::string LevelSwitchError;
+
 	CMaterial* GetSelectedMaterial()
 	{
 		auto* Actor = dynamic_cast<GMesh*>(FOperationHandleSelectManage::Get()->GetSelectedActor());
@@ -109,6 +114,39 @@ namespace
 		}
 		return Path;
 	}
+
+	bool SaveCurrentLevel(CWorld& World, bool bSaveAs, std::string& Error)
+	{
+		std::filesystem::path Path = World.GetLevelPath();
+		if (bSaveAs || Path.empty())
+		{
+			Path = ChooseLevelPath(Path, true, Error);
+		}
+		if (Path.empty() || !World.SaveLevel(Path, Error))
+		{
+			return false;
+		}
+		const auto Title = L"GYEngine - " + Path.stem().wstring();
+		SetWindowTextW(IDirectXDeviceInterfece{}.GetMainWindowHandle(), Title.c_str());
+		return true;
+	}
+
+	void QueuePendingLevel(std::string& Error)
+	{
+		auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+		if (Engine)
+		{
+			if (!Engine->QueueLevelSwitch(*PendingLevelPath, Error) && Error.empty())
+			{
+				Error = "Could not queue the requested Level.";
+			}
+		}
+		else
+		{
+			Error = "The editor is not ready to open a Level.";
+		}
+		PendingLevelPath.reset();
+	}
 }
 
 bool LevelEditor::OpenLevel(const std::filesystem::path& Path, std::string& Error)
@@ -119,7 +157,18 @@ bool LevelEditor::OpenLevel(const std::filesystem::path& Path, std::string& Erro
 		Error = "Could not find the Level file: " + Path.filename().u8string();
 		return false;
 	}
-	return LaunchSceneWindow(L"--open-level \"" + Path.wstring() + L"\"", Error);
+	if (PendingLevelPath)
+	{
+		Error = "A Level switch is already pending.";
+		return false;
+	}
+	PendingLevelPath = Path;
+	return true;
+}
+
+void LevelEditor::ReportSwitchError(std::string Error)
+{
+	LevelSwitchError = std::move(Error);
 }
 
 void FToolbarEditor::InitializeEditor()
@@ -130,7 +179,7 @@ void FToolbarEditor::InitializeEditor()
 void FToolbarEditor::DrawEditor(float DeltaTime)
 {
 	auto* World = IDirectXDeviceInterfece{}.GetWorld();
-	std::string LevelMessage;
+	std::string LevelMessage = std::exchange(LevelSwitchError, {});
 	if (ImGui::BeginMainMenuBar())
 	{
 		if (ImGui::BeginMenu("Windows"))
@@ -165,16 +214,9 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			const bool bSaveAs = ImGui::MenuItem("Save Level As...", nullptr, false, World != nullptr);
 			if (World && (bSave || bSaveAs))
 			{
-				std::filesystem::path Path = World->GetLevelPath();
-				if (bSaveAs || Path.empty())
+				if (SaveCurrentLevel(*World, bSaveAs, LevelMessage))
 				{
-					Path = ChooseLevelPath(Path, true, LevelMessage);
-				}
-				if (!Path.empty() && World->SaveLevel(Path, LevelMessage))
-				{
-					LevelMessage = "Saved " + Path.filename().u8string() + ".";
-					const auto Title = L"GYEngine - " + Path.stem().wstring();
-					SetWindowTextW(IDirectXDeviceInterfece{}.GetMainWindowHandle(), Title.c_str());
+					LevelMessage = "Saved " + World->GetLevelPath().filename().u8string() + ".";
 				}
 			}
 			ImGui::Separator();
@@ -255,6 +297,59 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 
 		ImGui::EndMainMenuBar();
 	}
+	if (PendingLevelPath && !bPromptForLevelSwitch)
+	{
+		if (World && World->HasUnsavedLevelChanges())
+		{
+			bPromptForLevelSwitch = true;
+			SaveBeforeSwitchError.clear();
+			ImGui::OpenPopup("Unsaved Level Changes");
+		}
+		else
+		{
+			QueuePendingLevel(LevelMessage);
+		}
+	}
+	if (bPromptForLevelSwitch && ImGui::BeginPopupModal("Unsaved Level Changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+	{
+		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 360.f);
+		ImGui::TextUnformatted("Save changes to the current Level before opening another Level?");
+		if (!SaveBeforeSwitchError.empty())
+		{
+			ImGui::TextUnformatted(SaveBeforeSwitchError.c_str());
+		}
+		ImGui::PopTextWrapPos();
+
+		if (ImGui::Button("Save"))
+		{
+			SaveBeforeSwitchError.clear();
+			if (World && SaveCurrentLevel(*World, false, SaveBeforeSwitchError))
+			{
+				QueuePendingLevel(LevelMessage);
+			}
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Discard"))
+		{
+			QueuePendingLevel(LevelMessage);
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Cancel"))
+		{
+			PendingLevelPath.reset();
+		}
+		if (!PendingLevelPath)
+		{
+			bPromptForLevelSwitch = false;
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndPopup();
+	}
+	if (bPromptForLevelSwitch && !ImGui::IsPopupOpen("Unsaved Level Changes"))
+	{
+		PendingLevelPath.reset();
+		bPromptForLevelSwitch = false;
+	}
 	if (!LevelMessage.empty())
 	{
 		LevelStatus = std::move(LevelMessage);
@@ -279,5 +374,6 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 
 void FToolbarEditor::ShutdownEditor()
 {
-
+	PendingLevelPath.reset();
+	LevelSwitchError.clear();
 }

@@ -122,6 +122,30 @@ namespace
 	}
 }
 
+struct CDirectXRenderingEngine::FSceneReplacement
+{
+	~FSceneReplacement()
+	{
+		if (PreviousMeshManage)
+		{
+			PreviousMeshManage->ReleaseInstanceReflection();
+		}
+		if (PreviousLightManage)
+		{
+			PreviousLightManage->ReleaseInstanceReflection();
+		}
+	}
+
+	std::unique_ptr<CMeshManage> PreviousMeshManage;
+	std::unique_ptr<CLightManage> PreviousLightManage;
+	ComPtr<ID3D12CommandAllocator> PreviousAllocator;
+	ComPtr<ID3D12GraphicsCommandList> PreviousCommandList;
+	ComPtr<ID3D12DescriptorHeap> PreviousRTVHeap;
+	ComPtr<ID3D12DescriptorHeap> PreviousDSVHeap;
+	bool bRecording = true;
+	UINT64 SubmittedFenceValue = 0;
+};
+
 CDirectXRenderingEngine::CDirectXRenderingEngine()
 	:CurrentFenceIndex(0)
 	, M4XQualityLevels(1)
@@ -143,6 +167,20 @@ CDirectXRenderingEngine::CDirectXRenderingEngine()
 
 CDirectXRenderingEngine::~CDirectXRenderingEngine()
 {
+	CancelSceneReplacement();
+	if (SceneReplacement)
+	{
+		// The queue failed to signal while the device remained alive. Keep both
+		// pipelines and submitted objects valid until fatal process teardown.
+		SceneReplacement.release();
+		GraphicsCommandList.Detach();
+		CommandAllocator.Detach();
+		RTVHeap.Detach();
+		DSVHeap.Detach();
+		CommandQueue.Detach();
+		Fence.Detach();
+		return;
+	}
 	delete MeshManage;
 	delete LightManage;
 }
@@ -187,6 +225,11 @@ int CDirectXRenderingEngine::PostInitialize()
 {
 	MeshManage->BuildMesh();
 
+	if (!CheckRenderResult(EditorPipeline.Initialize(), "Initialize editor rendering"))
+	{
+		return 1;
+	}
+
 	if (!CheckRenderResult(GraphicsCommandList->Close(), "GraphicsCommandList::Close (initialization)"))
 	{
 		return 1;
@@ -201,6 +244,133 @@ int CDirectXRenderingEngine::PostInitialize()
 	}
 
 	return 0;
+}
+
+bool CDirectXRenderingEngine::BeginSceneReplacement()
+{
+	if (SceneReplacement || bRenderFailed || !WaitForGPUCommands())
+	{
+		return false;
+	}
+
+	// Build the candidate with its own command list and descriptor slots. The active
+	// pipeline keeps its resources and CPU descriptor handles until the switch commits.
+	ComPtr<ID3D12CommandAllocator> NewAllocator;
+	ComPtr<ID3D12GraphicsCommandList> NewCommandList;
+	ComPtr<ID3D12DescriptorHeap> NewRTVHeap;
+	ComPtr<ID3D12DescriptorHeap> NewDSVHeap;
+	const auto RTVDescription = RTVHeap->GetDesc();
+	const auto DSVDescription = DSVHeap->GetDesc();
+	HRESULT Result;
+	if (FAILED(Result = D3dDevice->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&NewAllocator))) ||
+		FAILED(Result = D3dDevice->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, NewAllocator.Get(),
+			nullptr, IID_PPV_ARGS(&NewCommandList))) ||
+		FAILED(Result = D3dDevice->CreateDescriptorHeap(&RTVDescription, IID_PPV_ARGS(&NewRTVHeap))) ||
+		FAILED(Result = D3dDevice->CreateDescriptorHeap(&DSVDescription, IID_PPV_ARGS(&NewDSVHeap))))
+	{
+		Engine_Log_Error("Could not allocate Level rendering resources (HRESULT 0x%08X).", static_cast<unsigned int>(Result));
+		return false;
+	}
+	D3dDevice->CopyDescriptorsSimple(static_cast<UINT>(SwapChainBuffer.size()),
+		NewRTVHeap->GetCPUDescriptorHandleForHeapStart(), RTVHeap->GetCPUDescriptorHandleForHeapStart(), RTVDescription.Type);
+	D3dDevice->CopyDescriptorsSimple(1,
+		NewDSVHeap->GetCPUDescriptorHandleForHeapStart(), DSVHeap->GetCPUDescriptorHandleForHeapStart(), DSVDescription.Type);
+
+	auto Replacement = std::make_unique<FSceneReplacement>();
+	Replacement->PreviousMeshManage.reset(MeshManage);
+	Replacement->PreviousLightManage.reset(LightManage);
+	Replacement->PreviousAllocator = std::move(CommandAllocator);
+	Replacement->PreviousCommandList = std::move(GraphicsCommandList);
+	Replacement->PreviousRTVHeap = std::move(RTVHeap);
+	Replacement->PreviousDSVHeap = std::move(DSVHeap);
+	SceneReplacement = std::move(Replacement);
+	CommandAllocator = std::move(NewAllocator);
+	GraphicsCommandList = std::move(NewCommandList);
+	RTVHeap = std::move(NewRTVHeap);
+	DSVHeap = std::move(NewDSVHeap);
+
+	BUILD_OBJECT_PARAMETERS_BY_NO_COMPONENT(, this);
+	MeshManage = CreateObject<CMeshManage>(Param, new CMeshManage());
+	LightManage = CreateObject<CLightManage>(Param, new CLightManage());
+	MeshManage->Initialize();
+	return true;
+}
+
+bool CDirectXRenderingEngine::CommitSceneReplacement()
+{
+	if (!SceneReplacement || !SceneReplacement->bRecording)
+	{
+		return false;
+	}
+	MeshManage->BuildMesh();
+	SceneReplacement->bRecording = false;
+	const HRESULT Result = GraphicsCommandList->Close();
+	if (FAILED(Result))
+	{
+		Engine_Log_Error("Could not record Level rendering resources (HRESULT 0x%08X).", static_cast<unsigned int>(Result));
+		return false;
+	}
+	ID3D12CommandList* CommandList[] = { GraphicsCommandList.Get() };
+	SceneReplacement->SubmittedFenceValue = ++CurrentFenceIndex;
+	CommandQueue->ExecuteCommandLists(_countof(CommandList), CommandList);
+	if (!CheckRenderResult(CommandQueue->Signal(Fence.Get(), SceneReplacement->SubmittedFenceValue), "Signal Level upload"))
+	{
+		return false;
+	}
+	// The queue has accepted the fence. Keep the candidate alive until GPU
+	// completion without relying on allocating or waiting on a host event.
+	UINT64 CompletedValue = Fence->GetCompletedValue();
+	while (CompletedValue < SceneReplacement->SubmittedFenceValue)
+	{
+		if (FAILED(D3dDevice->GetDeviceRemovedReason()))
+		{
+			return CheckRenderResult(DXGI_ERROR_DEVICE_REMOVED, "Wait for Level upload");
+		}
+		Sleep(1);
+		CompletedValue = Fence->GetCompletedValue();
+	}
+	if (CompletedValue == UINT64_MAX)
+	{
+		return CheckRenderResult(DXGI_ERROR_DEVICE_REMOVED, "Wait for Level upload");
+	}
+
+	GraphicsCommandList = std::move(SceneReplacement->PreviousCommandList);
+	CommandAllocator = std::move(SceneReplacement->PreviousAllocator);
+	SceneReplacement.reset();
+	ScreenLightingNormalTexture = nullptr;
+	SuspendFramePerformance();
+	return true;
+}
+
+void CDirectXRenderingEngine::CancelSceneReplacement()
+{
+	if (!SceneReplacement)
+	{
+		return;
+	}
+	if (SceneReplacement->SubmittedFenceValue &&
+		Fence->GetCompletedValue() < SceneReplacement->SubmittedFenceValue &&
+		SUCCEEDED(D3dDevice->GetDeviceRemovedReason()))
+	{
+		// On a fatal submission error, no frame will reuse these resources. Keep
+		// their ownership if the failed queue has not proven the GPU is done.
+		return;
+	}
+	if (SceneReplacement->bRecording)
+	{
+		GraphicsCommandList->Close();
+	}
+	GraphicsCommandList = std::move(SceneReplacement->PreviousCommandList);
+	CommandAllocator = std::move(SceneReplacement->PreviousAllocator);
+	RTVHeap = std::move(SceneReplacement->PreviousRTVHeap);
+	DSVHeap = std::move(SceneReplacement->PreviousDSVHeap);
+	MeshManage->ReleaseInstanceReflection();
+	LightManage->ReleaseInstanceReflection();
+	delete MeshManage;
+	delete LightManage;
+	MeshManage = SceneReplacement->PreviousMeshManage.release();
+	LightManage = SceneReplacement->PreviousLightManage.release();
+	SceneReplacement.reset();
 }
 
 void CDirectXRenderingEngine::UpdateCalculations(float DeltaTime, const FViewportInfo& ViewportInfo)
@@ -269,7 +439,7 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 		RecordMarker(EFrameGpuMarker::ToneMapStart);
 		ComposeSceneColor();
 		RecordMarker(EFrameGpuMarker::SceneEnd);
-		Pipeline->DrawEditor(DeltaTime, GetCurrentSwapBufferView());
+		EditorPipeline.Draw(DeltaTime, GetCurrentSwapBufferView());
 		RecordMarker(EFrameGpuMarker::EditorEnd);
 		if (TimestampHeap)
 		{
@@ -856,6 +1026,7 @@ int CDirectXRenderingEngine::PreShutdown()
 
 int CDirectXRenderingEngine::Shutdown()
 {
+	EditorPipeline.Shutdown();
 
 	Engine_Log("Engine exit complete.");
 	return 0;

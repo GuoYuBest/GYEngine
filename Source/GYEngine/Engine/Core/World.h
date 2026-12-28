@@ -17,11 +17,15 @@ class CWorld :public CCoreMinimalObject
 	CODEREFLECTION()
 public:
 	CWorld();
+	~CWorld() override;
 
 	GCamera* GetCamera() const { return Camera; }
 	const std::filesystem::path& GetLevelPath() const { return LevelPath; }
 	bool SaveLevel(const std::filesystem::path& Path, std::string& Error, bool bReplaceExisting = true);
 	bool LoadLevel(const std::filesystem::path& Path, std::string& Error);
+	bool HasUnsavedLevelChanges() const;
+	void RememberLevelState();
+	void InitializeLevelObjects();
 
 	template<class T>
 	T *CreateActorObject(CClassObject* InObjectClass = NULL)
@@ -53,6 +57,9 @@ protected:
 	vector<GActorObject*> ActorObjects;
 
 private:
+	std::vector<CCoreMinimalObject*> CollectLevelObjects() const;
+	bool CaptureLevel(CLevel& Snapshot, std::string& Error) const;
 	CLevel ActiveLevel;
 	std::filesystem::path LevelPath;
+	std::string SavedSceneState;
 };

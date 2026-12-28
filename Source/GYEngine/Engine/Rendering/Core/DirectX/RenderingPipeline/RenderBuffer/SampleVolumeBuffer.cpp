@@ -1,8 +1,41 @@
 #include "SampleVolumeBuffer.h"
 
+namespace
+{
+	struct FInitialSampleVolume
+	{
+		std::vector<fvector_4d> Offsets;
+		bool bReuse = false;
+	};
+
+	FInitialSampleVolume& GetInitialSampleVolume()
+	{
+		static FInitialSampleVolume Initial;
+		return Initial;
+	}
+}
+
 FSampleVolumeBuffer::FSampleVolumeBuffer()
 {
+	auto& Initial = GetInitialSampleVolume();
+	if (Initial.bReuse && !Initial.Offsets.empty())
+	{
+		VolumeBuffer = Initial.Offsets;
+		return;
+	}
+
+	// Reflection also constructs a mesh manager during startup. Keep its original
+	// RNG draws until the first noise texture has been produced.
 	BuildRandomVolumeBuffer();
+	if (Initial.Offsets.empty())
+	{
+		Initial.Offsets = VolumeBuffer;
+	}
+}
+
+void FSampleVolumeBuffer::ReuseInitialOffsets()
+{
+	GetInitialSampleVolume().bReuse = true;
 }
 
 void FSampleVolumeBuffer::BuildVolumeBuffer()

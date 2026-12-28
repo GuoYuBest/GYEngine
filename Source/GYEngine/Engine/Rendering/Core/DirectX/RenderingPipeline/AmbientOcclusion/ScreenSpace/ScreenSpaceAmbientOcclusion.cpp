@@ -458,7 +458,6 @@ UINT FScreenSpaceAmbientOcclusion::GetDepthBufferSRVOffset() const
 			1 + //动态Cube贴图 反射
 			1 + //Shadow 直射灯 聚光灯 Shadow
 			1 + //ShadowCubeMap 点光源的 Shadow
-			1 + //UI
 			1;  //Nor
 }
 
@@ -468,8 +467,7 @@ UINT FScreenSpaceAmbientOcclusion::GetNormalBufferSRVOffset() const
 			GeometryMap->GetDrawCubeMapResourcesNumber() + //静态Cube贴图 背景 天空球
 			1 + //动态Cube贴图 反射
 			1 + //Shadow 直射灯 聚光灯 Shadow
-			1 + //ShadowCubeMap 点光源的 Shadow
-			1;//UI
+			1; //ShadowCubeMap 点光源的 Shadow
 }
 
 UINT FScreenSpaceAmbientOcclusion::GetNormalBufferRTVOffset() const
@@ -486,7 +484,6 @@ UINT FScreenSpaceAmbientOcclusion::GetNoiseBufferSRVOffset() const
 			1 + //动态Cube贴图 反射
 			1 + //Shadow 直射灯 聚光灯 Shadow
 			1 + //ShadowCubeMap 点光源的 Shadow
-			1 + //UI
 			1 + //法线
 			1; //深度 
 }
@@ -498,7 +495,6 @@ UINT FScreenSpaceAmbientOcclusion::GetAmbientBufferSRVOffset() const
 			1 + //动态Cube贴图 反射
 			1 + //Shadow 直射灯 聚光灯 Shadow
 			1 + //ShadowCubeMap 点光源的 Shadow
-			1 + //UI
 			1 + //法线
 			1 + //深度 
 			1;  //Noise图
@@ -519,7 +515,6 @@ UINT FScreenSpaceAmbientOcclusion::GetBilateralBlurSRVOffset() const
 			1 + //动态Cube贴图 反射
 			1 + //Shadow 直射灯 聚光灯 Shadow
 			1 + //ShadowCubeMap 点光源的 Shadow
-			1 + //UI
 			1 + //法线
 			1 + //深度 
 			1 + //Noise图

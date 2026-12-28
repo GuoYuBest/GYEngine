@@ -199,6 +199,12 @@ bool ViewportInput::CanUseKeyboardShortcuts()
 	return FocusedViewportWindow && PointerOwner == EViewportPointerOwner::None && !EditorOwnsKeyboard();
 }
 
+void ResetViewportInputForLevelSwitch(HWND Window)
+{
+	KeysDown.fill(false);
+	CancelPointerSession(Window);
+}
+
 LRESULT CALLBACK EngineWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
 	const POINT MousePosition = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };

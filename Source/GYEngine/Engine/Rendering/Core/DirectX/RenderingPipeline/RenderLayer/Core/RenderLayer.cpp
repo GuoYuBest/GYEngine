@@ -15,11 +15,6 @@ FRenderLayer::FRenderLayer()
 	
 }
 
-void FRenderLayer::RegisterRenderLayer()
-{
-	FRenderLayerManage::RenderLayers.push_back(this->shared_from_this());
-}
-
 void FRenderLayer::BuildShaderMacro(std::vector<ShaderType::FShaderMacro>& InMacro)
 {
 	 InMacro.push_back({ "PRECOMPUTED_IBL", "1" });
@@ -140,8 +135,8 @@ void FRenderLayer::DrawObject(float DeltaTime,std::weak_ptr<FRenderingData>& InW
 
 			UINT MeshOffset = GeometryMap->MeshConstantBufferViews.GetConstantBufferByteSize();
 
-			D3D12_VERTEX_BUFFER_VIEW VBV = GeometryMap->Geometrys[InRenderingData->GeometryKey].GetVertexBufferView(InRenderingData->GeometryKey);
-			D3D12_INDEX_BUFFER_VIEW IBV = GeometryMap->Geometrys[InRenderingData->GeometryKey].GetIndexBufferView(InRenderingData->GeometryKey);
+			D3D12_VERTEX_BUFFER_VIEW VBV = GeometryMap->Geometrys.at(InRenderingData->GeometryKey).GetVertexBufferView(InRenderingData->GeometryKey);
+			D3D12_INDEX_BUFFER_VIEW IBV = GeometryMap->Geometrys.at(InRenderingData->GeometryKey).GetIndexBufferView(InRenderingData->GeometryKey);
 
 			D3D12_GPU_VIRTUAL_ADDRESS FirstVirtualMeshAddress = GeometryMap->MeshConstantBufferViews.GetBuffer()->GetGPUVirtualAddress();
 

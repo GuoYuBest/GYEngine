@@ -7,6 +7,7 @@
 namespace LevelEditor
 {
 	bool OpenLevel(const std::filesystem::path& Path, std::string& Error);
+	void ReportSwitchError(std::string Error);
 }
 
 struct FEditorWindowVisibility;
@@ -26,4 +27,6 @@ public:
 private:
 	FEditorWindowVisibility& WindowVisibility;
 	std::string LevelStatus;
+	std::string SaveBeforeSwitchError;
+	bool bPromptForLevelSwitch = false;
 };

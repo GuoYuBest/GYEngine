@@ -19,8 +19,28 @@ void GPointLight::Tick(float DeltaTime)
 	time += DeltaTime;
 
 	XMFLOAT3 v3 = GetPosition();
+	if (!bHasAnimatedPosition || v3.x != LastAnimatedPositionX)
+	{
+		AuthoredPositionX = v3.x;
+	}
 
 	v3.x -= cos(time)* 0.3f;
 
 	SetPosition(v3);
+	LastAnimatedPositionX = v3.x;
+	bHasAnimatedPosition = true;
+}
+
+void GPointLight::SetAnimatePosition(bool bInAnimatePosition)
+{
+	if (bAnimatePosition != bInAnimatePosition)
+	{
+		bHasAnimatedPosition = false;
+	}
+	bAnimatePosition = bInAnimatePosition;
+}
+
+float GPointLight::GetAuthoredPositionX(float PositionX) const
+{
+	return bHasAnimatedPosition && PositionX == LastAnimatedPositionX ? AuthoredPositionX : PositionX;
 }

@@ -8,6 +8,8 @@
 #include "../../../../Engine/Math/EngineMath.h"
 #include "Core/AssetAssistLibrary.h"
 
+#include <utility>
+
 namespace
 {
 	const char* GetAssetTypeLabel(ImportedAsset::EType Type)
@@ -80,6 +82,7 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const FBrowserAssetEntry& Ass
 				if (!LevelEditor::OpenLevel(Asset.GetFilePath(), Error))
 				{
 					Engine_Log_Error("Could not open Level '%s': %s", AssetName, Error.c_str());
+					LevelEditor::ReportSwitchError(std::move(Error));
 				}
 			}
 			else if (AssetType == ImportedAsset::EType::Material)

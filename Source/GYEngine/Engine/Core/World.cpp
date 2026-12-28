@@ -49,9 +49,63 @@ CWorld::CWorld()
 	Camera->SetPosition(XMFLOAT3(0.f, 0.f, -50.f));
 }
 
-bool CWorld::SaveLevel(const std::filesystem::path& Path, std::string& Error, bool bReplaceExisting)
+CWorld::~CWorld()
+{
+	const auto Objects = CollectLevelObjects();
+	for (auto It = Objects.rbegin(); It != Objects.rend(); ++It)
+	{
+		(*It)->ReleaseInstanceReflection();
+		delete *It;
+	}
+	ReleaseInstanceReflection();
+}
+
+std::vector<CCoreMinimalObject*> CWorld::CollectLevelObjects() const
+{
+	std::vector<CCoreMinimalObject*> Objects;
+	for (auto* Object : GObjects)
+	{
+		for (auto* Owner = Object->GetOuter(); Owner; Owner = Owner->GetOuter())
+		{
+			if (Owner == this)
+			{
+				Objects.push_back(Object);
+				break;
+			}
+		}
+	}
+	return Objects;
+}
+
+void CWorld::InitializeLevelObjects()
+{
+	for (auto* Object : CollectLevelObjects())
+	{
+		Object->OnInitialize();
+	}
+}
+
+bool CWorld::HasUnsavedLevelChanges() const
 {
 	CLevel Snapshot;
+	std::string Error;
+	std::string State;
+	return !CaptureLevel(Snapshot, Error) || !Snapshot.MakeChangeSnapshot(State) || State != SavedSceneState;
+}
+
+void CWorld::RememberLevelState()
+{
+	CLevel Snapshot;
+	std::string Error;
+	SavedSceneState.clear();
+	if (CaptureLevel(Snapshot, Error))
+	{
+		Snapshot.MakeChangeSnapshot(SavedSceneState);
+	}
+}
+
+bool CWorld::CaptureLevel(CLevel& Snapshot, std::string& Error) const
+{
 	if (!Snapshot.Capture(*this, Error))
 	{
 		return false;
@@ -73,6 +127,21 @@ bool CWorld::SaveLevel(const std::filesystem::path& Path, std::string& Error, bo
 			Error = "The indoor bake must be a DDS inside this project.";
 			return false;
 		}
+	}
+	return true;
+}
+
+bool CWorld::SaveLevel(const std::filesystem::path& Path, std::string& Error, bool bReplaceExisting)
+{
+	CLevel Snapshot;
+	if (!CaptureLevel(Snapshot, Error))
+	{
+		return false;
+	}
+	auto& Settings = Snapshot.Settings;
+	if (!Settings.IndoorBouncePath.empty())
+	{
+		const auto Absolute = std::filesystem::path(FEnginePathHelper::GetEngineRootPath()) / Settings.IndoorBouncePath;
 		FIndoorBakeBounds Bounds;
 		std::string BakeError;
 		if (Settings.bEnableIndoorBounce && !FIndoorBakeRecipe::ValidateBundle(*this, Absolute, Bounds, BakeError))
@@ -104,6 +173,7 @@ bool CWorld::SaveLevel(const std::filesystem::path& Path, std::string& Error, bo
 	}
 	ActiveLevel = std::move(Snapshot);
 	LevelPath = AbsolutePath;
+	RememberLevelState();
 	return true;
 }
 

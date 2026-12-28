@@ -21,12 +21,8 @@
 #include "RenderLayer/OperationHandleRenderLayer.h"
 #endif
 
-std::vector<std::shared_ptr<FRenderLayer>> FRenderLayerManage::RenderLayers;
-
 FRenderLayerManage::FRenderLayerManage()
 {
-	RenderLayers.clear();
-
 #if EDITOR_ENGINE
 	CreateRenderLayer<FOperationHandleRenderLayer>();
 #endif
@@ -42,11 +38,6 @@ FRenderLayerManage::FRenderLayerManage()
 	CreateRenderLayer<FOpaqueRenderLayer>();
 	CreateRenderLayer<FTransparentRenderLayer>();
 	CreateRenderLayer<FOpaqueReflectorRenderLayer>();
-}
-
-FRenderLayerManage::~FRenderLayerManage()
-{
-	RenderLayers.clear();
 }
 
 void FRenderLayerManage::Initialize(FGeometryMap* InGeometryMap, FDirectXPipelineState* InDirectXPipelineState)

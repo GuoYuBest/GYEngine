@@ -1,9 +1,16 @@
 #include "NoiseBuffer.h"
+#include "SampleVolumeBuffer.h"
 #include "../RenderTarget/BufferRenderTarget.h"
 #include "../Geometry/GeometryMap.h"
 #include "../RenderLayer/RenderLayerManage.h"
 #include "../../../../../Component/Mesh/Core/MeshComponentType.h"
 #include "../../../../../Config/EngineRenderConfig.h"
+#include <array>
+
+namespace
+{
+	constexpr UINT NoiseTextureSize = 256;
+}
 
 FNoiseBuffer::FNoiseBuffer()
 {
@@ -75,32 +82,23 @@ void FNoiseBuffer::BuildUploadBuffer(
 		D3D12_RESOURCE_STATE_GENERIC_READ,
 		nullptr, IID_PPV_ARGS(&NoiseMapUploadBuffer)));
 
-	XMCOLOR ColorBuffer[256 * 256] = { 0 };
-	D3D12_SUBRESOURCE_DATA SubResourceData = GetSubResourceData(ColorBuffer,256, 256);
+	static const auto Texels = []
+	{
+		std::array<XMCOLOR, NoiseTextureSize * NoiseTextureSize> Data{};
+		for (auto& Texel : Data)
+		{
+			Texel = XMCOLOR(get_float_random_static(), get_float_random_static(), get_float_random_static(), 0.f);
+		}
+		FSampleVolumeBuffer::ReuseInitialOffsets();
+		return Data;
+	}();
+	D3D12_SUBRESOURCE_DATA SubResourceData{};
+	SubResourceData.pData = Texels.data();
+	SubResourceData.RowPitch = NoiseTextureSize * sizeof(XMCOLOR);
+	SubResourceData.SlicePitch = SubResourceData.RowPitch * NoiseTextureSize;
 
 	//将资源更新到默认buffer
 	UpdateToDefaultResource(SubNum,SubResourceData,InResource);
-}
-
-D3D12_SUBRESOURCE_DATA FNoiseBuffer::GetSubResourceData(XMCOLOR* InBuffer, int InWidth, int InHeight)
-{
-	for (int i = 0; i < InWidth; i++)
-	{
-		for (int j = 0; j < InHeight; j++)
-		{
-			InBuffer[j + i * InWidth] = XMCOLOR(
-				get_float_random_static(),
-				get_float_random_static(),
-				get_float_random_static(),0.f);
-		}
-	}
-
-	D3D12_SUBRESOURCE_DATA SubResourceData;
-	SubResourceData.pData = InBuffer;
-	SubResourceData.RowPitch = InWidth * sizeof(XMCOLOR);
-	SubResourceData.SlicePitch = SubResourceData.RowPitch * InHeight;
-
-	return SubResourceData;
 }
 
 void FNoiseBuffer::UpdateToDefaultResource(
@@ -133,8 +131,8 @@ void FNoiseBuffer::BuildRenderTargetBuffer(ComPtr<ID3D12Resource>& OutResource)
 
 	ResourceDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
 	ResourceDesc.Alignment = 0;
-	ResourceDesc.Width = 256;
-	ResourceDesc.Height = 256;
+	ResourceDesc.Width = NoiseTextureSize;
+	ResourceDesc.Height = NoiseTextureSize;
 	ResourceDesc.DepthOrArraySize = 1;
 	ResourceDesc.MipLevels = 1;
 	ResourceDesc.Format = Format;
