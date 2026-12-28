@@ -208,6 +208,7 @@ bool CWindowsEngine::ConfigureStartupScene()
 		Config->bUseAlternateIndoorLayout = bTestScene && LightingScene == ELightingBaselineScene::IndoorAlternate;
 		Config->bEnableSSAO = Config->bIndoorLightingScene;
 		Config->bEnableIndoorBounce = Config->bIndoorLightingScene;
+		Config->bEnableSoftShadows = bTestScene && LightingScene == ELightingBaselineScene::Outdoor;
 		Config->bEnableVolumetricLighting = bTestScene && LightingScene == ELightingBaselineScene::Advanced;
 		return true;
 	}
@@ -288,6 +289,7 @@ bool CWindowsEngine::ConfigureStartupScene()
 	Config->bUseAlternateIndoorLayout = LightingScene == ELightingBaselineScene::IndoorAlternate;
 	Config->bEnableSSAO = bTestSceneRequested && Config->bIndoorLightingScene;
 	Config->bEnableIndoorBounce = Config->bEnableSSAO;
+	Config->bEnableSoftShadows = bTestSceneRequested && LightingScene == ELightingBaselineScene::Outdoor;
 	Config->bEnableVolumetricLighting = bTestSceneRequested && LightingScene == ELightingBaselineScene::Advanced;
 	int ArgumentIndex = RequiredCount;
 	if (ArgumentIndex < Count && std::filesystem::path(Args[ArgumentIndex]).extension() != L".dds")
