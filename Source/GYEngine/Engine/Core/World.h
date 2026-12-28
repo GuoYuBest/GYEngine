@@ -15,8 +15,6 @@ class CInputComponent;
 class GCamera;
 class GActorObject;
 
-enum class EPlaceableActorType { Actor, StaticMesh, Pawn, Camera };
-
 class CWorld :public CCoreMinimalObject
 {
 	CODEREFLECTION()

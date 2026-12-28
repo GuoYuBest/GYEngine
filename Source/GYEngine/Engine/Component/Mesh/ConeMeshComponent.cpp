@@ -14,110 +14,61 @@ void CConeMeshComponent::CreateMesh(
 	MeshData.SectionDescribe.push_back(FMeshSection());
 	FMeshSection& Section = MeshData.SectionDescribe[MeshData.SectionDescribe.size() - 1];
 
-	//半径间隔
-	float RadiusInterval = -InRadius / (float)InHeightSubdivision;
-	//高度间隔
-	float HeightInterval = InHeight / (float)InHeightSubdivision;
-
-	float BetaValue = XM_2PI / (float)InAxialSubdivision;
-
-	//构建顶部
-	MeshData.Data.VertexData.push_back(
-		FVertex(
-			XMFLOAT3(0.f, 0.5f * InHeight, 0.f), 
-			XMFLOAT4(Colors::White),
-			XMFLOAT3(0.f, 1.f, 0.f)));
-
+	const float BetaValue = XM_2PI / static_cast<float>(InAxialSubdivision);
+	const uint32_t VerticesPerRing = InAxialSubdivision + 1;
 
 	for (uint32_t i = 0; i <= InHeightSubdivision; ++i)
 	{
-		float Y = 0.5f * InHeight - HeightInterval * i;
-		float Radius = i * RadiusInterval;
+		const float Fraction = static_cast<float>(i) / static_cast<float>(InHeightSubdivision);
+		const float Y = (0.5f - Fraction) * InHeight;
+		const float Radius = -InRadius * Fraction;
 		for (uint32_t j = 0; j <= InAxialSubdivision; ++j)
 		{
-			float c = cosf(j * BetaValue);
-			float s = sinf(j * BetaValue);
-			MeshData.Data.VertexData.push_back(FVertex(
-				XMFLOAT3(
-					Radius * c,//x
-					Y,//y
-					Radius * s), //z
-				XMFLOAT4(Colors::White)));
-
-			FVertex &Vertex = MeshData.Data.VertexData[MeshData.Data.VertexData.size() - 1];
-			Vertex.UTangent = XMFLOAT3(-s, Y, c);
-			
-			float dr = InRadius;
-			XMFLOAT3 bitangent(dr * c, -InHeight, dr * s);
-			
-			XMVECTOR T = XMLoadFloat3(&Vertex.UTangent);
-			XMVECTOR B = XMLoadFloat3(&bitangent);
-			XMVECTOR N = -XMVector3Normalize(XMVector3Cross(T, B));
-			XMStoreFloat3(&Vertex.Normal, N);
+			const float Cosine = cosf(j * BetaValue);
+			const float Sine = sinf(j * BetaValue);
+			auto& Vertex = MeshData.Data.VertexData.emplace_back(
+				XMFLOAT3(Radius * Cosine, Y, Radius * Sine), XMFLOAT4(Colors::White));
+			Vertex.UTangent = XMFLOAT3(Sine, 0.f, -Cosine);
+			const XMFLOAT3 Bitangent(-InRadius * Cosine, -InHeight, -InRadius * Sine);
+			XMStoreFloat3(&Vertex.Normal, XMVector3Normalize(
+				XMVector3Cross(XMLoadFloat3(&Vertex.UTangent), XMLoadFloat3(&Bitangent))));
 		}
 	}
 
-	//添加中点
-	MeshData.Data.VertexData.push_back(
-		FVertex(
-			XMFLOAT3(0.f, -0.5f * InHeight, 0.f),
-			XMFLOAT4(Colors::White),
-			XMFLOAT3(0.f, -1.f, 0.f)));
-
-	//绘制index模型
-	for (uint32_t i = 0; i < InAxialSubdivision; ++i)
-	{
-		MeshData.Data.IndexData.push_back(0);
-		MeshData.Data.IndexData.push_back(i + 1);
-		MeshData.Data.IndexData.push_back(i);
-	}
-
-	float BaseIndex = 1;
-	float VertexCircleNum = InAxialSubdivision + 1;
-	//绘制腰围
-	for (uint32_t i = 0; i <= InHeightSubdivision - 1; ++i)
+	for (uint32_t i = 0; i < InHeightSubdivision; ++i)
 	{
 		for (uint32_t j = 0; j < InAxialSubdivision; ++j)
 		{
-			//我们绘制的是四边形
-			//三角形1
-			MeshData.Data.IndexData.push_back(BaseIndex + i * VertexCircleNum + j);
-			MeshData.Data.IndexData.push_back(BaseIndex + i * VertexCircleNum + j + 1);
-			MeshData.Data.IndexData.push_back(BaseIndex + (i + 1) * VertexCircleNum + j);
-			//三角形2
-			MeshData.Data.IndexData.push_back(BaseIndex + (i + 1) * VertexCircleNum + j);
-			MeshData.Data.IndexData.push_back(BaseIndex + i * VertexCircleNum + j + 1);
-			MeshData.Data.IndexData.push_back(BaseIndex + (i + 1) * VertexCircleNum + j + 1);
+			const uint32_t Top = i * VerticesPerRing + j;
+			const uint32_t Bottom = Top + VerticesPerRing;
+			// 顶部一圈顶点重合，每个扇形只需一个三角形。
+			if (i != 0)
+			{
+				MeshData.Data.IndexData.push_back(Top);
+				MeshData.Data.IndexData.push_back(Top + 1);
+				MeshData.Data.IndexData.push_back(Bottom);
+			}
+			MeshData.Data.IndexData.push_back(Bottom);
+			MeshData.Data.IndexData.push_back(Top + 1);
+			MeshData.Data.IndexData.push_back(Bottom + 1);
 		}
 	}
 
-	//添加南极点
+	const auto CapStart = static_cast<uint32_t>(MeshData.Data.VertexData.size());
+	const uint32_t LastSideRing = InHeightSubdivision * VerticesPerRing;
+	const XMFLOAT3 CapNormal(0.f, -1.f, 0.f);
+	for (uint32_t j = 0; j <= InAxialSubdivision; ++j)
 	{
-		int i = InHeightSubdivision;
-
-		float Y = 0.5f * InHeight - HeightInterval * i;
-		float Radius = i * RadiusInterval;
-		for (uint32_t j = 0; j <= InAxialSubdivision; ++j)
-		{
-			float c = cosf(j * BetaValue);
-			float s = sinf(j * BetaValue);
-			MeshData.Data.VertexData.push_back(FVertex(
-				XMFLOAT3(
-					Radius * c,//x
-					Y,//y
-					Radius * s), //z
-				XMFLOAT4(Colors::White), XMFLOAT3(0.f,-1.f,0.f)));
-		}
+		const XMFLOAT3 Position = MeshData.Data.VertexData[LastSideRing + j].Position;
+		MeshData.Data.VertexData.emplace_back(Position, XMFLOAT4(Colors::White), CapNormal);
 	}
-
-	//绘制南极
-	uint32_t SouthBaseIndex = MeshData.Data.VertexData.size() - 1;
-	BaseIndex = SouthBaseIndex - VertexCircleNum;
-	for (uint32_t Index = 0; Index < InAxialSubdivision; ++Index)
+	const auto CapCenter = static_cast<uint32_t>(MeshData.Data.VertexData.size());
+	MeshData.Data.VertexData.emplace_back(XMFLOAT3(0.f, -0.5f * InHeight, 0.f), XMFLOAT4(Colors::White), CapNormal);
+	for (uint32_t j = 0; j < InAxialSubdivision; ++j)
 	{
-		MeshData.Data.IndexData.push_back(SouthBaseIndex);
-		MeshData.Data.IndexData.push_back(BaseIndex + Index);
-		MeshData.Data.IndexData.push_back(BaseIndex + Index + 1);
+		MeshData.Data.IndexData.push_back(CapCenter);
+		MeshData.Data.IndexData.push_back(CapStart + j);
+		MeshData.Data.IndexData.push_back(CapStart + j + 1);
 	}
 
 	Section.IndexSize = MeshData.Data.IndexData.size();

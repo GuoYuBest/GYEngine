@@ -50,6 +50,7 @@ public:
 	bool QueueActorPlacement(EPlaceableActorType Type, const DirectX::XMFLOAT3& Position);
 	bool QueueActorDeletion(GActorObject* Actor, std::string& Error);
 	bool QueueStaticMeshReplacement(GActorObject* Actor, const std::filesystem::path& AssetPath, std::string& Error);
+	bool QueueStaticMeshReplacement(GActorObject* Actor, EPlaceableActorType Primitive, std::string& Error);
 	bool QueuePlay(std::string& Error);
 	bool QueueStop(std::string& Error);
 	bool IsPlaying() const { return EditingWorld != nullptr; }
@@ -72,6 +73,8 @@ protected:
 		std::filesystem::path AssetPath;
 	};
 	bool CanQueueActorEdit() const;
+	bool QueueStaticMeshReplacement(GActorObject* Actor, EPlaceableActorType Primitive,
+		const std::filesystem::path& AssetPath, std::string& Error);
 	bool EditActorInLevel(const FActorEditRequest& Request, std::string& Error);
 	bool ConfigureStartupScene(int Count, const LPWSTR* Args);
 	bool SwitchLevel(const std::filesystem::path& Path, std::string& Error);

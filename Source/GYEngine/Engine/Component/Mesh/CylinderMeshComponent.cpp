@@ -12,7 +12,7 @@ void CCylinderMeshComponent::CreateMesh(FMeshRenderingData& MeshData, float InTo
 	FMeshSection& Section = MeshData.SectionDescribe[MeshData.SectionDescribe.size() - 1];
 
 	//半径间隔
-	float RadiusInterval = (InTopRadius - InBottomRadius) / InHeightSubdivision;
+	float RadiusInterval = (InBottomRadius - InTopRadius) / InHeightSubdivision;
 	//高度间隔
 	float HeightInterval = InHeight / InHeightSubdivision;
 
@@ -21,7 +21,7 @@ void CCylinderMeshComponent::CreateMesh(FMeshRenderingData& MeshData, float InTo
 	for (uint32_t i = 0; i < InHeightSubdivision + 1; ++i)
 	{
 		float Y = 0.5f * InHeight - HeightInterval * i;
-		float Radius = InTopRadius + i * RadiusInterval;
+		const float Radius = i == InHeightSubdivision ? InBottomRadius : InTopRadius + i * RadiusInterval;
 		for (size_t j = 0; j <= InAxialSubdivision; ++j)
 		{
 			float BetaValueCos = cosf(j * BetaValue);
@@ -51,30 +51,32 @@ void CCylinderMeshComponent::CreateMesh(FMeshRenderingData& MeshData, float InTo
 		}
 	}
 
-	float VertexCircleNum = InAxialSubdivision;
+	const uint32_t VerticesPerRing = InAxialSubdivision + 1;
 
 	//绘制腰围
-	for (uint32_t i = 0; i < InHeightSubdivision + 1 ; ++i)
+	for (uint32_t i = 0; i < InHeightSubdivision; ++i)
 	{
 		for (uint32_t j = 0; j < InAxialSubdivision; ++j)
 		{
-			//我们绘制的是四边形
-
-			// 法线朝向自己
-			//三角形1
-			MeshData.Data.IndexData.push_back((i + 1) * VertexCircleNum + j + 1);//C
-			MeshData.Data.IndexData.push_back((i + 1) * VertexCircleNum + j);//B
-			MeshData.Data.IndexData.push_back(i * VertexCircleNum + j);//A
-
-			//三角形2
-			MeshData.Data.IndexData.push_back(i * VertexCircleNum + j + 1);//D
-			MeshData.Data.IndexData.push_back((i + 1) * VertexCircleNum + j + 1);//C
-			MeshData.Data.IndexData.push_back(i * VertexCircleNum + j);//A
+			const uint32_t Top = i * VerticesPerRing + j;
+			const uint32_t Bottom = Top + VerticesPerRing;
+			if (i + 1 != InHeightSubdivision || InBottomRadius > 0.f)
+			{
+				MeshData.Data.IndexData.push_back(Bottom + 1);
+				MeshData.Data.IndexData.push_back(Bottom);
+				MeshData.Data.IndexData.push_back(Top);
+			}
+			if (i != 0 || InTopRadius > 0.f)
+			{
+				MeshData.Data.IndexData.push_back(Top + 1);
+				MeshData.Data.IndexData.push_back(Bottom + 1);
+				MeshData.Data.IndexData.push_back(Top);
+			}
 		}
 	}
 
 	//构建顶部
-	if (1)
+	if (InTopRadius > 0.f)
 	{
 		uint32_t Index = MeshData.Data.VertexData.size();
 
@@ -102,7 +104,7 @@ void CCylinderMeshComponent::CreateMesh(FMeshRenderingData& MeshData, float InTo
 		MeshData.Data.VertexData.push_back(FVertex(XMFLOAT3(0.f, Y, 0.f), XMFLOAT4(Colors::White),XMFLOAT3(0.f,1.f,0.f)));
 
 		//绘制index模型
-		float CenterPoint = MeshData.Data.VertexData.size() - 1;
+		const auto CenterPoint = static_cast<uint32_t>(MeshData.Data.VertexData.size() - 1);
 		for (uint32_t i = 0; i < InAxialSubdivision; ++i)
 		{
 			MeshData.Data.IndexData.push_back(CenterPoint);
@@ -112,7 +114,7 @@ void CCylinderMeshComponent::CreateMesh(FMeshRenderingData& MeshData, float InTo
 	}
 
 	//构建底部
-	if (1)
+	if (InBottomRadius > 0.f)
 	{
 		uint32_t Index = MeshData.Data.VertexData.size();
 
@@ -140,7 +142,7 @@ void CCylinderMeshComponent::CreateMesh(FMeshRenderingData& MeshData, float InTo
 		MeshData.Data.VertexData.push_back(FVertex(XMFLOAT3(0.f, Y, 0.f), XMFLOAT4(Colors::White), XMFLOAT3(0.f, -1.f, 0.f)));
 
 		//绘制index模型
-		float CenterPoint = MeshData.Data.VertexData.size() - 1;
+		const auto CenterPoint = static_cast<uint32_t>(MeshData.Data.VertexData.size() - 1);
 		for (uint32_t i = 0; i < InAxialSubdivision; ++i)
 		{
 			MeshData.Data.IndexData.push_back(CenterPoint);

@@ -36,6 +36,17 @@ namespace
 {
 	constexpr char ActorPlacementPayload[] = "GY_PLACE_ACTOR";
 
+	void DrawActorPlacementEntry(const char* Label, EPlaceableActorType Type)
+	{
+		ImGui::Selectable(Label);
+		if (ImGui::BeginDragDropSource())
+		{
+			ImGui::SetDragDropPayload(ActorPlacementPayload, &Type, sizeof(Type));
+			ImGui::TextUnformatted(Label);
+			ImGui::EndDragDropSource();
+		}
+	}
+
 	void DrawPlaceActorsPanel(bool& bOpen)
 	{
 		if (!bOpen)
@@ -54,21 +65,21 @@ namespace
 			{ "Camera", EPlaceableActorType::Camera }
 		};
 		const auto* Viewport = ImGui::GetMainViewport();
-		ImGui::SetNextWindowPos(ImVec2(Viewport->WorkPos.x + 8.f, Viewport->WorkPos.y + Viewport->WorkSize.y - 168.f),
+		ImGui::SetNextWindowPos(ImVec2(Viewport->WorkPos.x + 8.f, Viewport->WorkPos.y + Viewport->WorkSize.y - 248.f),
 			ImGuiCond_FirstUseEver);
-		ImGui::SetNextWindowSize(ImVec2(180.f, 160.f), ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowSize(ImVec2(180.f, 240.f), ImGuiCond_FirstUseEver);
 		if (ImGui::Begin("Place Actors", &bOpen))
 		{
 			ImGui::TextDisabled("Drag into the scene");
 			for (const auto& Entry : Entries)
 			{
-				ImGui::Selectable(Entry.Label);
-				if (ImGui::BeginDragDropSource())
-				{
-					ImGui::SetDragDropPayload(ActorPlacementPayload, &Entry.Type, sizeof(Entry.Type));
-					ImGui::TextUnformatted(Entry.Label);
-					ImGui::EndDragDropSource();
-				}
+				DrawActorPlacementEntry(Entry.Label, Entry.Type);
+			}
+			ImGui::Separator();
+			ImGui::TextDisabled("Primitives");
+			for (const auto Type : CLevel::StaticMeshPrimitives)
+			{
+				DrawActorPlacementEntry(CLevel::GetStaticMeshPrimitiveLabel(Type), Type);
 			}
 		}
 		ImGui::End();

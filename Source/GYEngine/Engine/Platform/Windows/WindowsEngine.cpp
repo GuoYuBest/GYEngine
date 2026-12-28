@@ -767,18 +767,31 @@ bool CWindowsEngine::QueueActorDeletion(GActorObject* Actor, std::string& Error)
 bool CWindowsEngine::QueueStaticMeshReplacement(GActorObject* Actor, const std::filesystem::path& AssetPath,
 	std::string& Error)
 {
+	return QueueStaticMeshReplacement(Actor, EPlaceableActorType::Actor, AssetPath, Error);
+}
+
+bool CWindowsEngine::QueueStaticMeshReplacement(GActorObject* Actor, EPlaceableActorType Primitive, std::string& Error)
+{
+	return QueueStaticMeshReplacement(Actor, Primitive, {}, Error);
+}
+
+bool CWindowsEngine::QueueStaticMeshReplacement(GActorObject* Actor, EPlaceableActorType Primitive,
+	const std::filesystem::path& AssetPath, std::string& Error)
+{
 	if (!CanQueueActorEdit())
 	{
 		Error = "Finish the current scene operation before changing the mesh.";
 		return false;
 	}
 	const auto& Actors = World->GetActors();
-	if (!Actor || std::find(Actors.begin(), Actors.end(), Actor) == Actors.end() || AssetPath.empty())
+	if (!Actor || std::find(Actors.begin(), Actors.end(), Actor) == Actors.end() || !Actor->IsLevelActor() ||
+		Actor->IsPeriodOfDestruction() || !CLevel::CanReplaceStaticMesh(*Actor) ||
+		(AssetPath.empty() && !CLevel::GetStaticMeshPrimitiveLabel(Primitive)))
 	{
-		Error = "Choose a static mesh actor and a mesh asset in Content.";
+		Error = "Choose a static mesh actor and a built-in or Content mesh.";
 		return false;
 	}
-	FActorEditRequest Request{EActorEditOperation::ReplaceMesh};
+	FActorEditRequest Request{EActorEditOperation::ReplaceMesh, Primitive};
 	Request.Actor = Actor;
 	Request.AssetPath = AssetPath;
 	PendingActorEdit = std::move(Request);
@@ -794,10 +807,15 @@ bool CWindowsEngine::EditActorInLevel(const FActorEditRequest& Request, std::str
 		return false;
 	}
 	size_t ReplacedActorIndex = 0;
-	if (Request.Operation == EActorEditOperation::ReplaceMesh &&
-		!Snapshot.ReplaceStaticMesh(*PreviousWorld, *Request.Actor, Request.AssetPath, ReplacedActorIndex, Error))
+	if (Request.Operation == EActorEditOperation::ReplaceMesh)
 	{
-		return false;
+		const bool bReplaced = Request.AssetPath.empty()
+			? Snapshot.ReplaceStaticMesh(*PreviousWorld, *Request.Actor, Request.Type, ReplacedActorIndex, Error)
+			: Snapshot.ReplaceStaticMesh(*PreviousWorld, *Request.Actor, Request.AssetPath, ReplacedActorIndex, Error);
+		if (!bReplaced)
+		{
+			return false;
+		}
 	}
 	const bool bDeleting = Request.Operation == EActorEditOperation::Delete;
 	if (bDeleting && !Snapshot.RemoveActor(*PreviousWorld, *Request.Actor, Error))

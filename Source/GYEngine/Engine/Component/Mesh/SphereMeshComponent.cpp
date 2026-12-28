@@ -41,7 +41,7 @@ void CSphereMeshComponent::CreateMesh(FMeshRenderingData& MeshData, float InRadi
 
 			//存储位置
 			XMVECTOR Pos = XMLoadFloat3(&InVertex.Position);
-			XMStoreFloat3(&InVertex.Normal,XMVector3Normalize(Pos));
+			XMStoreFloat3(&InVertex.Normal, XMVector3Normalize(bReverse ? -Pos : Pos));
 
 			//U方向的切线
 			InVertex.UTangent.x = -InRadius * sinf(Beta) * sinf(Theta);
@@ -64,7 +64,7 @@ void CSphereMeshComponent::CreateMesh(FMeshRenderingData& MeshData, float InRadi
 		XMFLOAT2(0.f,0.5f)));
 
 	//绘制北极
-	for (uint32_t Index = 0; Index <= InAxialSubdivision; ++Index)
+	for (uint32_t Index = 1; Index <= InHeightSubdivision; ++Index)
 	{
 		if (bReverse)
 		{
@@ -80,26 +80,21 @@ void CSphereMeshComponent::CreateMesh(FMeshRenderingData& MeshData, float InRadi
 		}
 	}
 
-	float BaseIndex = 1;
-	float VertexCircleNum = InAxialSubdivision + 1;
+	const uint32_t VerticesPerRing = InHeightSubdivision + 1;
 
 	//绘制腰围
-	for (uint32_t i = 0; i < InHeightSubdivision - 1; ++i)//减去1
+	for (uint32_t i = 0; i + 2 < InAxialSubdivision; ++i)
 	{
-		for (uint32_t j = 0; j < InAxialSubdivision; ++j)
+		for (uint32_t j = 0; j < InHeightSubdivision; ++j)
 		{
-			DrawQuadrilateral(MeshData, 
-				GetQuadrilateralDrawPointTypeA(j, i, InAxialSubdivision, 1),
-				bReverse);
-
-			////我们绘制的是四边形
+			DrawQuadrilateral(MeshData, GetQuadrilateralDrawPointTypeA(j + 1, i, VerticesPerRing), bReverse);
 		}
 	}
 
 	//绘制南极
-	uint32_t SouthBaseIndex = MeshData.Data.VertexData.size() - 1;
-	BaseIndex = SouthBaseIndex - VertexCircleNum;
-	for (uint32_t Index = 0; Index < InAxialSubdivision; ++Index)
+	const auto SouthBaseIndex = static_cast<uint32_t>(MeshData.Data.VertexData.size() - 1);
+	const uint32_t BaseIndex = SouthBaseIndex - VerticesPerRing;
+	for (uint32_t Index = 0; Index < InHeightSubdivision; ++Index)
 	{
 		if (bReverse)
 		{

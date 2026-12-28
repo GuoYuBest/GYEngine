@@ -7,10 +7,11 @@
 #include "../../Engine/Actor/Pawn.h"
 #include "../../Engine/Component/Light/Core/LightComponent.h"
 #include "../../Engine/Core/World.h"
-#include "../../Engine/Mesh/CustomMesh.h"
+#include "../../Engine/Mesh/Core/Mesh.h"
 #include "../../Engine/Platform/Windows/WindowsEngine.h"
 
 #include <cmath>
+#include <string_view>
 #include <utility>
 
 namespace
@@ -77,7 +78,7 @@ void FOutsideDetailsEditor::DrawEditor(float DeltaTime)
 						Camera->SetFieldOfViewDegrees(FieldOfView);
 					}
 				}
-				else if (typeid(*Actor) == typeid(GBoxMesh) || typeid(*Actor) == typeid(GCustomMesh))
+				else if (CLevel::CanReplaceStaticMesh(*Actor))
 				{
 					DrawStaticMeshDetails(*Actor);
 				}
@@ -106,11 +107,36 @@ void FOutsideDetailsEditor::DrawStaticMeshDetails(GActorObject& Actor)
 	const auto* Mesh = static_cast<GMesh*>(&Actor);
 	const auto& Source = Mesh->GetMeshSource();
 	const std::filesystem::path SourcePath(Source.AssetPath);
-	const auto Label = SourcePath.empty() ? "Cube" : SourcePath.filename().u8string();
+	const char* CurrentPrimitive = CLevel::GetStaticMeshPrimitiveLabel(Actor);
+	const auto Label = CurrentPrimitive ? std::string(CurrentPrimitive) : SourcePath.filename().u8string();
 	ImGui::TextUnformatted("Static Mesh");
 	if (!ImGui::BeginCombo("##StaticMesh", Label.c_str(), ImGuiComboFlags_HeightLarge))
 	{
 		return;
+	}
+
+	const auto QueueMeshReplacement = [&](const auto& MeshChoice)
+	{
+		std::string Error;
+		auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+		if (Engine && !Engine->QueueStaticMeshReplacement(&Actor, MeshChoice, Error))
+		{
+			IDirectXDeviceInterfece{}.GetEditorEngine()->ReportLevelSwitchError(std::move(Error));
+		}
+	};
+	ImGui::TextDisabled("Built-in");
+	for (const auto Type : CLevel::StaticMeshPrimitives)
+	{
+		const char* PrimitiveLabel = CLevel::GetStaticMeshPrimitiveLabel(Type);
+		const bool bSelected = CurrentPrimitive && std::string_view(CurrentPrimitive) == PrimitiveLabel;
+		if (ImGui::Selectable(PrimitiveLabel, bSelected) && !bSelected)
+		{
+			QueueMeshReplacement(Type);
+		}
+		if (bSelected)
+		{
+			ImGui::SetItemDefaultFocus();
+		}
 	}
 
 	const std::filesystem::path Content(FEnginePathHelper::GetEngineContentPath());
@@ -123,9 +149,11 @@ void FOutsideDetailsEditor::DrawStaticMeshDetails(GActorObject& Actor)
 		}
 	}
 
+	ImGui::Separator();
+	ImGui::TextDisabled("Content");
 	if (StaticMeshAssets.empty())
 	{
-		ImGui::TextDisabled("No static meshes in Content. Import an OBJ or FBX in Browse Editor.");
+		ImGui::TextDisabled("Import an OBJ or FBX in Browse Editor to add meshes.");
 	}
 	const auto CurrentAsset = (Content / SourcePath).lexically_normal();
 	for (const auto& AssetPath : StaticMeshAssets)
@@ -135,12 +163,7 @@ void FOutsideDetailsEditor::DrawStaticMeshDetails(GActorObject& Actor)
 		const bool bSelected = !SourcePath.empty() && _wcsicmp(CurrentAsset.c_str(), AbsoluteAsset.c_str()) == 0;
 		if (ImGui::Selectable(AssetLabel.c_str(), bSelected) && !bSelected)
 		{
-			std::string Error;
-			auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
-			if (Engine && !Engine->QueueStaticMeshReplacement(&Actor, AbsoluteAsset, Error))
-			{
-				IDirectXDeviceInterfece{}.GetEditorEngine()->ReportLevelSwitchError(std::move(Error));
-			}
+			QueueMeshReplacement(AbsoluteAsset);
 		}
 		if (bSelected)
 		{

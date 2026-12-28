@@ -2,6 +2,7 @@
 
 #include "CoreMacro.h"
 #include <DirectXMath.h>
+#include <array>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -9,6 +10,8 @@
 class CWorld;
 class GActorObject;
 struct FLevelActorRecord;
+
+enum class EPlaceableActorType { Actor, StaticMesh, Pawn, Camera, Cube, Sphere, Cylinder, Cone, Plane };
 
 struct FLevelSettings
 {
@@ -49,8 +52,18 @@ public:
 	bool MakeChangeSnapshot(std::string& Snapshot) const;
 #if EDITOR_ENGINE
 	static CLevel MakeProjectStarter();
+	static constexpr std::array<EPlaceableActorType, 5> StaticMeshPrimitives{
+		EPlaceableActorType::Cube, EPlaceableActorType::Sphere, EPlaceableActorType::Cylinder,
+		EPlaceableActorType::Cone, EPlaceableActorType::Plane
+	};
+	static const char* GetStaticMeshPrimitiveLabel(EPlaceableActorType Type);
+	static const char* GetStaticMeshPrimitiveLabel(const GActorObject& Actor);
+	static bool CanReplaceStaticMesh(const GActorObject& Actor);
+	static GActorObject* CreateStaticMeshPrimitive(CWorld& World, EPlaceableActorType Type, float& PlacementHeight);
 	bool RemoveActor(const CWorld& World, const GActorObject& Actor, std::string& Error);
 	bool ReplaceStaticMesh(const CWorld& World, const GActorObject& Actor, const std::filesystem::path& Path,
+		size_t& ActorIndex, std::string& Error);
+	bool ReplaceStaticMesh(const CWorld& World, const GActorObject& Actor, EPlaceableActorType Type,
 		size_t& ActorIndex, std::string& Error);
 	bool CollectGameDependencies(const std::filesystem::path& LevelPath,
 		std::vector<std::filesystem::path>& Files, std::string& Error) const;

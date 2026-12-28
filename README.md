@@ -166,7 +166,8 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageEdi
 | 对象 | 用途 |
 | --- | --- |
 | Actor | 空场景对象，可以在大纲中选中并调整变换。 |
-| Static Mesh | 默认以立方体显示。在 Details 的 **Static Mesh** 下拉框中选择已导入的 OBJ 或 FBX 网格，通过材质编辑器应用材质。 |
+| Static Mesh | 默认以立方体显示。在 Details 的 **Static Mesh** 下拉框中可选择内置几何体或已导入的 OBJ、FBX 网格，通过材质编辑器应用材质。 |
+| Cube、Sphere、Cylinder、Cone、Plane | 引擎内置几何体。可以直接拖入场景，也可以替换已有的静态网格；关卡保存几何体类型与参数。 |
 | Pawn | 可控制的立方体。在详情中启用 **Control on Start** 后，进入 Play 或启动独立游戏时可用 `W`、`A`、`S`、`D` 水平移动。 |
 | Camera | 固定游戏视角。可以调整变换和垂直视野角，在详情中启用 **Use on Start** 后供 Play 和独立游戏使用。 |
 

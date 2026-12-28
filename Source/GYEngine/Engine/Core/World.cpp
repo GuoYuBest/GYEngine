@@ -270,12 +270,18 @@ GActorObject* CWorld::PlaceActor(EPlaceableActorType Type, const DirectX::XMFLOA
 		Label = "Actor";
 		break;
 	case EPlaceableActorType::StaticMesh:
+	case EPlaceableActorType::Cube:
+	case EPlaceableActorType::Sphere:
+	case EPlaceableActorType::Cylinder:
+	case EPlaceableActorType::Cone:
+	case EPlaceableActorType::Plane:
 	{
-		auto* Mesh = CreateActorObject<GBoxMesh>();
-		Mesh->CreateMesh(2.f, 2.f, 2.f);
-		Actor = Mesh->GetMeshSource().bInitialized ? Mesh : nullptr;
-		Label = "Static Mesh";
-		ActorPosition.y += 1.f;
+		const bool bDefaultStaticMesh = Type == EPlaceableActorType::StaticMesh;
+		const auto PrimitiveType = bDefaultStaticMesh ? EPlaceableActorType::Cube : Type;
+		float PlacementHeight = 0.f;
+		Actor = CLevel::CreateStaticMeshPrimitive(*this, PrimitiveType, PlacementHeight);
+		Label = bDefaultStaticMesh ? "Static Mesh" : CLevel::GetStaticMeshPrimitiveLabel(PrimitiveType);
+		ActorPosition.y += PlacementHeight;
 		break;
 	}
 	case EPlaceableActorType::Pawn:

@@ -61,6 +61,54 @@ namespace
 		"directional-light", "point-light", "spot-light", "rect-light", "fog", "actor", "pawn", "camera"
 	};
 
+#if EDITOR_ENGINE
+	struct FStaticMeshPrimitivePreset
+	{
+		EPlaceableActorType PlaceableType;
+		ELevelActorType LevelType;
+		const char* Label;
+		std::array<double, 6> Parameters;
+		float PlacementHeight;
+	};
+
+	constexpr FStaticMeshPrimitivePreset StaticMeshPrimitivePresets[] = {
+		{ EPlaceableActorType::Cube, ELevelActorType::Box, "Cube", { 2., 2., 2. }, 1.f },
+		{ EPlaceableActorType::Sphere, ELevelActorType::Sphere, "Sphere", { 1., 32., 32. }, 1.f },
+		{ EPlaceableActorType::Cylinder, ELevelActorType::Cylinder, "Cylinder", { 1., 1., 2., 32., 1. }, 1.f },
+		{ EPlaceableActorType::Cone, ELevelActorType::Cone, "Cone", { 1., 2., 32., 1. }, 1.f },
+		{ EPlaceableActorType::Plane, ELevelActorType::Plane, "Plane", { 2., 2., 2., 2. }, .01f }
+	};
+
+	const FStaticMeshPrimitivePreset* FindStaticMeshPrimitive(EPlaceableActorType Type)
+	{
+		for (const auto& Preset : StaticMeshPrimitivePresets)
+		{
+			if (Preset.PlaceableType == Type)
+			{
+				return &Preset;
+			}
+		}
+		return nullptr;
+	}
+
+	const FStaticMeshPrimitivePreset* FindStaticMeshPrimitive(ELevelActorType Type)
+	{
+		for (const auto& Preset : StaticMeshPrimitivePresets)
+		{
+			if (Preset.LevelType == Type)
+			{
+				return &Preset;
+			}
+		}
+		return nullptr;
+	}
+
+	bool IsReplaceableStaticMesh(ELevelActorType Type)
+	{
+		return Type == ELevelActorType::StaticMesh || FindStaticMeshPrimitive(Type);
+	}
+#endif
+
 	struct FLevelTransform
 	{
 		XMFLOAT3 Position{};
@@ -462,7 +510,7 @@ namespace
 		case ELevelActorType::Plane:
 			return Size(P[0]) && Size(P[1]) && Count(P[2], 2) && Count(P[3], 2);
 		case ELevelActorType::Sphere:
-			// The existing index builder uses the axial count as its ring stride.
+			// Retain the subdivision limits used by existing Level records.
 			return Size(P[0]) && Count(P[1], 3) && Count(P[2], 2) && P[2] <= P[1] &&
 				(P[3] == 0. || P[3] == 1.);
 		case ELevelActorType::Sky:
@@ -894,9 +942,9 @@ namespace
 		Actor.FogTransparency = Component.GetFogTransparentCoefficient();
 	}
 
-	bool ShouldSkip(GActorObject& Actor)
+	bool ShouldSkip(const GActorObject& Actor)
 	{
-		return !Actor.IsLevelActor() || dynamic_cast<GCamera*>(&Actor) || Actor.IsPeriodOfDestruction();
+		return !Actor.IsLevelActor() || dynamic_cast<const GCamera*>(&Actor) || Actor.IsPeriodOfDestruction();
 	}
 
 #if EDITOR_ENGINE
@@ -914,7 +962,7 @@ namespace
 	}
 #endif
 
-	GMesh* PopulateMesh(CWorld& World, const FLevelActorRecord& A, const std::string& ResolvedPath)
+	GMesh* CreateLevelMeshGeometry(CWorld& World, const FLevelActorRecord& A, const std::string& ResolvedPath)
 	{
 		const auto& P = A.Mesh.Parameters;
 		const auto MakePlacedMesh = [&](auto* Type) -> auto*
@@ -1014,7 +1062,13 @@ namespace
 		default:
 			return nullptr;
 		}
-		if (!Mesh || !Mesh->GetMeshSource().bInitialized)
+		return Mesh && Mesh->GetMeshSource().bInitialized ? Mesh : nullptr;
+	}
+
+	GMesh* PopulateMesh(CWorld& World, const FLevelActorRecord& A, const std::string& ResolvedPath)
+	{
+		auto* Mesh = CreateLevelMeshGeometry(World, A, ResolvedPath);
+		if (!Mesh)
 		{
 			return nullptr;
 		}
@@ -1168,12 +1222,42 @@ bool CLevel::RemoveActor(const CWorld& World, const GActorObject& Actor, std::st
 	return true;
 }
 
+const char* CLevel::GetStaticMeshPrimitiveLabel(EPlaceableActorType Type)
+{
+	const auto* Preset = FindStaticMeshPrimitive(Type);
+	return Preset ? Preset->Label : nullptr;
+}
+
+const char* CLevel::GetStaticMeshPrimitiveLabel(const GActorObject& Actor)
+{
+	const auto* Preset = FindStaticMeshPrimitive(GetActorType(Actor));
+	return Preset ? Preset->Label : nullptr;
+}
+
+bool CLevel::CanReplaceStaticMesh(const GActorObject& Actor)
+{
+	return !ShouldSkip(Actor) && IsReplaceableStaticMesh(GetActorType(Actor));
+}
+
+GActorObject* CLevel::CreateStaticMeshPrimitive(CWorld& World, EPlaceableActorType Type, float& PlacementHeight)
+{
+	const auto* Preset = FindStaticMeshPrimitive(Type);
+	if (!Preset)
+	{
+		return nullptr;
+	}
+	FLevelActorRecord Record;
+	Record.Type = Preset->LevelType;
+	Record.Mesh = { Preset->Parameters, {}, true, true };
+	PlacementHeight = Preset->PlacementHeight;
+	return CreateLevelMeshGeometry(World, Record, {});
+}
+
 bool CLevel::ReplaceStaticMesh(const CWorld& World, const GActorObject& Actor, const fs::path& Path,
 	size_t& ActorIndex, std::string& Error)
 {
 	if (!FindLevelActorIndex(World, Actor, ActorIndex) || ActorIndex >= Actors.size() ||
-		(Actors[ActorIndex].Type != ELevelActorType::Box &&
-		Actors[ActorIndex].Type != ELevelActorType::StaticMesh))
+		!IsReplaceableStaticMesh(Actors[ActorIndex].Type))
 	{
 		Error = "Choose a static mesh actor in the current Level.";
 		return false;
@@ -1192,6 +1276,34 @@ bool CLevel::ReplaceStaticMesh(const CWorld& World, const GActorObject& Actor, c
 	if (!ValidActor(Replacement) || !ResolveMeshAsset(Replacement, Resolved))
 	{
 		Error = "The selected file is not a supported static mesh asset: " + Path.filename().u8string();
+		return false;
+	}
+	Actors[ActorIndex] = std::move(Replacement);
+	return true;
+}
+
+bool CLevel::ReplaceStaticMesh(const CWorld& World, const GActorObject& Actor, EPlaceableActorType Type,
+	size_t& ActorIndex, std::string& Error)
+{
+	if (!FindLevelActorIndex(World, Actor, ActorIndex) || ActorIndex >= Actors.size() ||
+		!IsReplaceableStaticMesh(Actors[ActorIndex].Type))
+	{
+		Error = "Choose a static mesh actor in the current Level.";
+		return false;
+	}
+	const auto* Preset = FindStaticMeshPrimitive(Type);
+	if (!Preset)
+	{
+		Error = "Choose a built-in static mesh primitive.";
+		return false;
+	}
+	auto Replacement = Actors[ActorIndex];
+	Replacement.Type = Preset->LevelType;
+	Replacement.Mesh = { Preset->Parameters, {}, true, true };
+	Replacement.bReplacingStaticMesh = true;
+	if (!ValidActor(Replacement))
+	{
+		Error = "Could not apply the static mesh primitive to this actor.";
 		return false;
 	}
 	Actors[ActorIndex] = std::move(Replacement);
