@@ -11,7 +11,7 @@ public:
 	GPawn() = default;
 
 	bool IsAutoPossessed() const { return bAutoPossess; }
-	void Move(float ForwardInput, float RightInput, float DeltaTime);
+	bool Move(float ForwardInput, float RightInput, float DeltaTime);
 
 private:
 	friend class CWorld;

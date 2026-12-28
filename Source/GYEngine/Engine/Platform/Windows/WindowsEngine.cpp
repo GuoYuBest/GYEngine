@@ -1322,7 +1322,7 @@ void CWindowsEngine::Tick(float DeltaTime)
 	{
 		const float ForwardInput = static_cast<float>(ViewportInput::IsKeyDown('W')) - ViewportInput::IsKeyDown('S');
 		const float RightInput = static_cast<float>(ViewportInput::IsKeyDown('D')) - ViewportInput::IsKeyDown('A');
-		World->MoveStartupPawn(ForwardInput, RightInput, DeltaTime);
+		World->GetPlayerController().SetMoveInput(ForwardInput, RightInput, DeltaTime);
 	}
 	TickSceneObjects(DeltaTime);
 

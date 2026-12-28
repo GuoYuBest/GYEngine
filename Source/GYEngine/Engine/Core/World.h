@@ -3,6 +3,7 @@
 #include "CoreObject/CoreMinimalObject.h"
 #include "CodeReflection/CodeReflectionMacroTag.h"
 #include "../EngineType.h"
+#include "../GameplayFramework/PlayerController.h"
 #include "Level.h"
 #include "ProjectScript.h"
 #include <memory>
@@ -13,7 +14,6 @@ class CTransformationComponent;
 class CInputComponent;
 class GCamera;
 class GActorObject;
-class GPawn;
 
 enum class EPlaceableActorType { Actor, StaticMesh, Pawn, Camera };
 
@@ -33,7 +33,8 @@ public:
 	void InitializeLevelObjects();
 	bool SetStartupActor(GActorObject* Actor, bool bEnabled);
 	void StartGameplay();
-	void MoveStartupPawn(float ForwardInput, float RightInput, float DeltaTime);
+	FPlayerController& GetPlayerController() { return PlayerController; }
+	GActorObject* FindUniqueLevelActor(std::string_view Name) const;
 	bool StartProjectScript(const std::filesystem::path& ScriptPath, std::string& Error);
 	void TickProjectScript(float DeltaSeconds);
 #if EDITOR_ENGINE
@@ -83,7 +84,7 @@ private:
 	std::vector<CInputComponent*> SuspendedInputs;
 #endif
 	CLevel ActiveLevel;
-	GPawn* StartupPawn = nullptr;
+	FPlayerController PlayerController{ *this };
 	std::unique_ptr<FProjectScript> ProjectScript;
 	std::filesystem::path LevelPath;
 	std::string SavedSceneState;

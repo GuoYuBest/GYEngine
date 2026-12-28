@@ -140,25 +140,28 @@ bool CWorld::SetStartupActor(GActorObject* Actor, bool bEnabled)
 
 void CWorld::StartGameplay()
 {
-	for (auto* Actor : ActorObjects)
-	{
-		if (auto* Pawn = dynamic_cast<GPawn*>(Actor); Pawn && Pawn->IsAutoPossessed())
-		{
-			StartupPawn = Pawn;
-		}
-		if (auto* SceneCamera = dynamic_cast<GCameraActor*>(Actor); SceneCamera && SceneCamera->IsStartupCamera())
-		{
-			Camera->SetGameplayView(*SceneCamera);
-		}
-	}
+	PlayerController.Initialize();
 }
 
-void CWorld::MoveStartupPawn(float ForwardInput, float RightInput, float DeltaTime)
+GActorObject* CWorld::FindUniqueLevelActor(std::string_view Name) const
 {
-	if (StartupPawn)
+	if (Name.empty())
 	{
-		StartupPawn->Move(ForwardInput, RightInput, DeltaTime);
+		return nullptr;
 	}
+	GActorObject* Match = nullptr;
+	for (auto* Actor : ActorObjects)
+	{
+		if (Actor && Actor->IsLevelActor() && !Actor->IsPeriodOfDestruction() && Actor->GetName() == Name)
+		{
+			if (Match)
+			{
+				return nullptr;
+			}
+			Match = Actor;
+		}
+	}
+	return Match;
 }
 
 bool CWorld::StartProjectScript(const std::filesystem::path& ScriptPath, std::string& Error)

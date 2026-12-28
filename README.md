@@ -108,6 +108,37 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageGam
 
 项目的第一版脚本按 ES5 目标编译成单一脚本。逻辑可以拆成多个 `.ts` 文件，通过同一份 `tsconfig.json` 编译。编译失败时编辑器显示 TypeScript 文件和行号，Play 与打包会保留在失败前的状态。
 
+### 在 TypeScript 中控制玩家
+
+[GameplayFramework](Source/GYEngine/Engine/GameplayFramework/) 中的 `PlayerController.h/.cpp` 负责每个游戏世界的本地玩家控制。放置 Pawn 和 Camera 后，可在 Details 中通过 **Control on Start** 和 **Use on Start** 指定自动控制的 Pawn 和启动相机。默认 WASD 相对于 Pawn 自身的朝向移动。Play 中切换 Pawn 或相机只影响本次运行。
+
+| TypeScript API | 用途 |
+| --- | --- |
+| `possessPawn(name)`、`unpossessPawn()`、`getControlledPawnName()` | 接管、解除控制和查询当前 Pawn。没有控制对象时查询返回 `null`。 |
+| `movePlayer(forward, right, deltaSeconds)` | 沿当前 Pawn 的前向和右向移动。输入轴范围为 `[-1, 1]`，时间单位为秒。 |
+| `setPlayerRotation(pitch, yaw, roll)` | 设置当前 Pawn 的绝对旋转，单位为度。 |
+| `getPlayerMoveInput()`、`setDefaultPlayerMovementEnabled(enabled)` | 读取 WASD 的 `{ forward, right }` 输入，可关闭引擎的默认移动，由脚本处理同一份输入。 |
+| `setPlayerCamera(name)` | 将游戏视角切换到指定的 Camera Actor。 |
+
+按名字接管 Pawn 或切换相机时，目标名称在当前关卡中需唯一。找不到目标、存在重名或类型不符时返回 `false`，当前控制关系和视角保持原状。新项目会生成完整的 `Scripts/engine.d.ts`。已有项目可从 [类型声明模板](Tools/TypeScript/engine.d.ts) 同步新增的方法声明。
+
+```typescript
+GYEngine.registerGame({
+    beginPlay() {
+        if (!GYEngine.possessPawn("Player Pawn")) {
+            throw new Error("请在关卡中放置名为 Player Pawn 的 Pawn");
+        }
+        GYEngine.setPlayerRotation(0, 90, 0);
+        GYEngine.setPlayerCamera("Game Camera");
+        GYEngine.setDefaultPlayerMovementEnabled(false);
+    },
+    tick(deltaSeconds) {
+        const { forward, right } = GYEngine.getPlayerMoveInput();
+        GYEngine.movePlayer(forward, right, deltaSeconds);
+    }
+});
+```
+
 ## 打包 Windows 编辑器
 
 在安装了 C++ 桌面开发工作负载、Windows SDK 和 Git LFS 的 Windows 开发机上，使用 MSBuild 17.8 或更新版本执行以下命令。

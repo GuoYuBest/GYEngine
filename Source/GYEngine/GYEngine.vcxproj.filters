@@ -208,6 +208,9 @@
         <Filter Include="Engine\Core\Viewport">
             <UniqueIdentifier>{B1253128-8B44-4B1C-BDBA-A7B1F3B7439C}</UniqueIdentifier>
         </Filter>
+        <Filter Include="Engine\GameplayFramework">
+            <UniqueIdentifier>{68A95B8E-ABC6-485B-BDD7-E5F4B6B31950}</UniqueIdentifier>
+        </Filter>
         <Filter Include="Engine\Interface">
             <UniqueIdentifier>{A4044F98-BF2C-4E4E-B780-80752E87B1C2}</UniqueIdentifier>
         </Filter>
@@ -818,6 +821,9 @@
         </ClCompile>
         <ClCompile Include="Engine\EngineType.cpp">
             <Filter>Engine</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\GameplayFramework\PlayerController.cpp">
+            <Filter>Engine\GameplayFramework</Filter>
         </ClCompile>
         <ClCompile Include="Engine\Interface\DirectXDeviceInterfece.cpp">
             <Filter>Engine\Interface</Filter>
@@ -1577,6 +1583,9 @@
         </ClInclude>
         <ClInclude Include="Engine\EngineType.h">
             <Filter>Engine</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\GameplayFramework\PlayerController.h">
+            <Filter>Engine\GameplayFramework</Filter>
         </ClInclude>
         <ClInclude Include="Engine\Interface\DirectXDeviceInterfece.h">
             <Filter>Engine\Interface</Filter>

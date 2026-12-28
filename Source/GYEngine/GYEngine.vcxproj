@@ -164,6 +164,7 @@
         <ClCompile Include="Engine\Core\ProjectScript.cpp" />
         <ClCompile Include="Engine\EngineFactory.cpp" />
         <ClCompile Include="Engine\EngineType.cpp" />
+        <ClCompile Include="Engine\GameplayFramework\PlayerController.cpp" />
         <ClCompile Include="Engine\Interface\DirectXDeviceInterfece.cpp" />
         <ClCompile Include="Engine\Library\Core\BlueprinFunctiontLibrary.cpp" />
         <ClCompile Include="Engine\Library\EngineMisLibrary.cpp" />
@@ -441,6 +442,7 @@
         <ClInclude Include="Engine\EngineMinimal.h" />
         <ClInclude Include="Engine\EnginePch.h" />
         <ClInclude Include="Engine\EngineType.h" />
+        <ClInclude Include="Engine\GameplayFramework\PlayerController.h" />
         <ClInclude Include="Engine\Interface\DirectXDeviceInterfece.h" />
         <ClInclude Include="Engine\Library\Core\BlueprinFunctiontLibrary.h" />
         <ClInclude Include="Engine\Library\EngineMisLibrary.h" />

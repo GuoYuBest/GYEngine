@@ -3,6 +3,8 @@
 #include "World.h"
 #include "../Actor/CameraActor.h"
 #include "../Actor/Core/ActorObject.h"
+#include "../Actor/Pawn.h"
+#include "../GameplayFramework/PlayerController.h"
 
 #define USE_EDGEMODE_JSRT
 #include <jsrt.h>
@@ -12,6 +14,7 @@
 #include <climits>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <string_view>
 
 namespace
@@ -22,7 +25,8 @@ namespace
 	Function(JsGetCurrentContext) Function(JsSetCurrentContext) Function(JsGetGlobalObject) \
 	Function(JsCreateObject) Function(JsCreateFunction) Function(JsGetPropertyIdFromName) \
 	Function(JsSetProperty) Function(JsGetProperty) Function(JsGetValueType) Function(JsAddRef) \
-	Function(JsGetUndefinedValue) Function(JsBoolToBoolean) Function(JsNumberToDouble) \
+	Function(JsGetUndefinedValue) Function(JsGetNullValue) Function(JsBoolToBoolean) \
+	Function(JsBooleanToBool) Function(JsNumberToDouble) \
 	Function(JsDoubleToNumber) Function(JsPointerToString) Function(JsStringToPointer) \
 	Function(JsCreateTypeError) Function(JsSetException) Function(JsGetAndClearException) \
 	Function(JsRunScript) Function(JsCallFunction) Function(JsDisableRuntimeExecution) \
@@ -174,6 +178,14 @@ struct FProjectScript::FState
 		if (!Scope || Api.JsGetGlobalObject(&Global) != JsNoError || Api.JsCreateObject(&EngineObject) != JsNoError ||
 			!BindFunction(EngineObject, L"registerGame", &RegisterGame) ||
 			!BindFunction(EngineObject, L"setActorRotation", &SetActorRotation) ||
+			!BindFunction(EngineObject, L"possessPawn", &PossessPawn) ||
+			!BindFunction(EngineObject, L"unpossessPawn", &UnpossessPawn) ||
+			!BindFunction(EngineObject, L"getControlledPawnName", &GetControlledPawnName) ||
+			!BindFunction(EngineObject, L"movePlayer", &MovePlayer) ||
+			!BindFunction(EngineObject, L"setPlayerRotation", &SetPlayerRotation) ||
+			!BindFunction(EngineObject, L"getPlayerMoveInput", &GetPlayerMoveInput) ||
+			!BindFunction(EngineObject, L"setDefaultPlayerMovementEnabled", &SetDefaultPlayerMovementEnabled) ||
+			!BindFunction(EngineObject, L"setPlayerCamera", &SetPlayerCamera) ||
 			!SetProperty(Global, L"GYEngine", EngineObject))
 		{
 			Error = "Could not bind the game script API.";
@@ -360,6 +372,78 @@ struct FProjectScript::FState
 		return Api.JsStringToPointer(Value, &Text, &Count) == JsNoError ? ToUtf8({Text, Count}) : std::string{};
 	}
 
+	JsValueRef MakeString(std::string_view Text) const
+	{
+		if (Text.empty() || Text.size() > INT_MAX)
+		{
+			return JS_INVALID_REFERENCE;
+		}
+		const auto Bytes = static_cast<int>(Text.size());
+		const int Characters = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, Text.data(), Bytes, nullptr, 0);
+		if (Characters <= 0)
+		{
+			return JS_INVALID_REFERENCE;
+		}
+		std::wstring Value(Characters, L'\0');
+		JsValueRef Result = JS_INVALID_REFERENCE;
+		if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, Text.data(), Bytes, Value.data(), Characters) == Characters)
+		{
+			Api.JsPointerToString(Value.data(), Value.size(), &Result);
+		}
+		return Result;
+	}
+
+	JsValueRef MakeBoolean(bool bValue) const
+	{
+		JsValueRef Result = JS_INVALID_REFERENCE;
+		Api.JsBoolToBoolean(bValue, &Result);
+		return Result;
+	}
+
+	JsValueRef GetUndefined() const
+	{
+		JsValueRef Result = JS_INVALID_REFERENCE;
+		Api.JsGetUndefinedValue(&Result);
+		return Result;
+	}
+
+	bool ReadNumbers(const JsValueRef* Arguments, double (&Values)[3]) const
+	{
+		for (int Index = 0; Index < 3; ++Index)
+		{
+			if (Api.JsNumberToDouble(Arguments[Index], &Values[Index]) != JsNoError || !std::isfinite(Values[Index]))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	static float WrapDegrees(double Degrees)
+	{
+		return static_cast<float>(std::fmod(Degrees, 360.0));
+	}
+
+	template<class FCall>
+	JsValueRef CallEngineFunction(bool bConstruct, unsigned short ArgumentCount, unsigned short ExpectedCount,
+		std::wstring_view SignatureError, FCall&& Call)
+	{
+		try
+		{
+			// Chakra includes the receiver as argument zero.
+			if (!bConstruct && ArgumentCount == ExpectedCount + 1)
+			{
+				return Call();
+			}
+			Raise(SignatureError);
+		}
+		catch (...)
+		{
+			Raise(L"Could not execute the engine script function.");
+		}
+		return JS_INVALID_REFERENCE;
+	}
+
 	static JsValueRef CALLBACK RegisterGame(JsValueRef, bool bConstruct, JsValueRef* Arguments,
 		unsigned short ArgumentCount, void* State)
 	{
@@ -377,64 +461,178 @@ struct FProjectScript::FState
 			return JS_INVALID_REFERENCE;
 		}
 		Self.Game = Arguments[1];
-		JsValueRef Result = JS_INVALID_REFERENCE;
-		Self.Api.JsGetUndefinedValue(&Result);
-		return Result;
+		return Self.GetUndefined();
 	}
 
 	static JsValueRef CALLBACK SetActorRotation(JsValueRef, bool bConstruct, JsValueRef* Arguments,
 		unsigned short ArgumentCount, void* State)
 	{
 		auto& Self = *static_cast<FState*>(State);
-		try
+		constexpr auto SignatureError = L"Expected an actor name and three finite rotation angles.";
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 4, SignatureError, [&]
 		{
-			if (bConstruct || ArgumentCount != 5)
+			const auto Name = Self.GetString(Arguments[1]);
+			double Angles[3];
+			if (Name.empty() || !Self.ReadNumbers(Arguments + 2, Angles))
 			{
-				Self.Raise(L"Expected an actor name and three finite rotation angles.");
+				Self.Raise(SignatureError);
 				return JS_INVALID_REFERENCE;
 			}
-			const auto Name = Self.GetString(Arguments[1]);
-			double Angles[3]{};
-			for (int Index = 0; Index < 3; ++Index)
+			if (auto* Target = Self.World.FindUniqueLevelActor(Name))
 			{
-				if (Name.empty() || Self.Api.JsNumberToDouble(Arguments[Index + 2], &Angles[Index]) != JsNoError ||
-					!std::isfinite(Angles[Index]))
-				{
-					Self.Raise(L"Expected an actor name and three finite rotation angles.");
-					return JS_INVALID_REFERENCE;
-				}
-			}
-			GActorObject* Target = nullptr;
-			for (auto* Actor : Self.World.GetActors())
-			{
-				if (Actor && Actor->IsLevelActor() && Actor->GetName() == Name)
-				{
-					if (Target)
-					{
-						Target = nullptr;
-						break;
-					}
-					Target = Actor;
-				}
-			}
-			if (Target)
-			{
-				Target->SetRotation(frotator(static_cast<float>(std::fmod(Angles[0], 360.0)),
-					static_cast<float>(std::fmod(Angles[1], 360.0)), static_cast<float>(std::fmod(Angles[2], 360.0))));
-				if (auto* SceneCamera = dynamic_cast<GCameraActor*>(Target); SceneCamera && SceneCamera->IsStartupCamera())
+				Target->SetRotation(frotator(WrapDegrees(Angles[0]), WrapDegrees(Angles[1]), WrapDegrees(Angles[2])));
+				if (auto* SceneCamera = dynamic_cast<GCameraActor*>(Target);
+					SceneCamera && Self.World.GetPlayerController().IsActiveCamera(*SceneCamera))
 				{
 					Self.World.GetCamera()->SetGameplayView(*SceneCamera);
 				}
+				return Self.MakeBoolean(true);
+			}
+			return Self.MakeBoolean(false);
+		});
+	}
+
+	static JsValueRef CALLBACK PossessPawn(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		constexpr auto SignatureError = L"possessPawn expects a nonempty Pawn name.";
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 1, SignatureError, [&]
+		{
+			const auto Name = Self.GetString(Arguments[1]);
+			if (Name.empty())
+			{
+				Self.Raise(SignatureError);
+				return JS_INVALID_REFERENCE;
+			}
+			return Self.MakeBoolean(Self.World.GetPlayerController().Possess(Name));
+		});
+	}
+
+	static JsValueRef CALLBACK UnpossessPawn(JsValueRef, bool bConstruct, JsValueRef*,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 0, L"unpossessPawn expects no arguments.", [&]
+		{
+			Self.World.GetPlayerController().Unpossess();
+			return Self.GetUndefined();
+		});
+	}
+
+	static JsValueRef CALLBACK GetControlledPawnName(JsValueRef, bool bConstruct, JsValueRef*,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 0, L"getControlledPawnName expects no arguments.", [&]
+		{
+			if (auto* Pawn = Self.World.GetPlayerController().GetControlledPawn())
+			{
+				return Self.MakeString(Pawn->GetName());
 			}
 			JsValueRef Result = JS_INVALID_REFERENCE;
-			Self.Api.JsBoolToBoolean(Target != nullptr, &Result);
+			Self.Api.JsGetNullValue(&Result);
 			return Result;
-		}
-		catch (...)
+		});
+	}
+
+	static JsValueRef CALLBACK MovePlayer(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		constexpr auto SignatureError = L"movePlayer expects forward and right inputs in [-1, 1] and a positive delta in seconds.";
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 3, SignatureError, [&]
 		{
-			Self.Raise(L"Could not set actor rotation.");
+			double Values[3];
+			if (!Self.ReadNumbers(Arguments + 1, Values) || std::abs(Values[0]) > 1.0 || std::abs(Values[1]) > 1.0 ||
+				Values[2] <= 0.0 || Values[2] > (std::numeric_limits<float>::max)())
+			{
+				Self.Raise(SignatureError);
+				return JS_INVALID_REFERENCE;
+			}
+			const float DeltaSeconds = static_cast<float>(Values[2]);
+			if (DeltaSeconds == 0.f)
+			{
+				Self.Raise(SignatureError);
+				return JS_INVALID_REFERENCE;
+			}
+			return Self.MakeBoolean(Self.World.GetPlayerController().Move(
+				static_cast<float>(Values[0]), static_cast<float>(Values[1]), DeltaSeconds));
+		});
+	}
+
+	static JsValueRef CALLBACK SetPlayerRotation(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		constexpr auto SignatureError = L"setPlayerRotation expects three finite rotation angles in degrees.";
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 3, SignatureError, [&]
+		{
+			double Angles[3];
+			if (!Self.ReadNumbers(Arguments + 1, Angles))
+			{
+				Self.Raise(SignatureError);
+				return JS_INVALID_REFERENCE;
+			}
+			return Self.MakeBoolean(Self.World.GetPlayerController().SetRotation(
+				WrapDegrees(Angles[0]), WrapDegrees(Angles[1]), WrapDegrees(Angles[2])));
+		});
+	}
+
+	static JsValueRef CALLBACK GetPlayerMoveInput(JsValueRef, bool bConstruct, JsValueRef*,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 0, L"getPlayerMoveInput expects no arguments.", [&]
+		{
+			const auto Input = Self.World.GetPlayerController().GetMoveInput();
+			JsValueRef Object = JS_INVALID_REFERENCE;
+			JsValueRef Forward = JS_INVALID_REFERENCE;
+			JsValueRef Right = JS_INVALID_REFERENCE;
+			if (Self.Api.JsCreateObject(&Object) == JsNoError &&
+				Self.Api.JsDoubleToNumber(Input.Forward, &Forward) == JsNoError &&
+				Self.Api.JsDoubleToNumber(Input.Right, &Right) == JsNoError &&
+				Self.SetProperty(Object, L"forward", Forward) && Self.SetProperty(Object, L"right", Right))
+			{
+				return Object;
+			}
 			return JS_INVALID_REFERENCE;
-		}
+		});
+	}
+
+	static JsValueRef CALLBACK SetDefaultPlayerMovementEnabled(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		constexpr auto SignatureError = L"setDefaultPlayerMovementEnabled expects a boolean.";
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 1, SignatureError, [&]
+		{
+			bool bEnabled = false;
+			if (Self.Api.JsBooleanToBool(Arguments[1], &bEnabled) != JsNoError)
+			{
+				Self.Raise(SignatureError);
+				return JS_INVALID_REFERENCE;
+			}
+			Self.World.GetPlayerController().SetDefaultMovementEnabled(bEnabled);
+			return Self.GetUndefined();
+		});
+	}
+
+	static JsValueRef CALLBACK SetPlayerCamera(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		constexpr auto SignatureError = L"setPlayerCamera expects a nonempty Camera name.";
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 1, SignatureError, [&]
+		{
+			const auto Name = Self.GetString(Arguments[1]);
+			if (Name.empty())
+			{
+				Self.Raise(SignatureError);
+				return JS_INVALID_REFERENCE;
+			}
+			return Self.MakeBoolean(Self.World.GetPlayerController().SetCamera(Name));
+		});
 	}
 
 	CWorld& World;
