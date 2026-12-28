@@ -25,8 +25,14 @@ public:
 	virtual void ShutdownEditor() ;
 
 private:
+	void StartGamePackage(const std::filesystem::path& LevelPath, std::string& Message);
+	void UpdateGamePackage(std::string& Message);
+
 	FEditorWindowVisibility& WindowVisibility;
 	std::string LevelStatus;
 	std::string SaveBeforeSwitchError;
+	std::filesystem::path PackageLogPath;
+	std::filesystem::path PackageResultPath;
+	std::unique_ptr<void, decltype(&CloseHandle)> PackageProcess{ nullptr, &CloseHandle };
 	bool bPromptForLevelSwitch = false;
 };

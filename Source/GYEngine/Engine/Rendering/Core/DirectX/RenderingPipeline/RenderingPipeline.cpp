@@ -210,11 +210,11 @@ HRESULT FRenderingPipeline::PreDraw(float DeltaTime, ID3D12QueryHeap* TimestampH
 
 void FRenderingPipeline::Draw(float DeltaTime)
 {
-	DrawScene(DeltaTime);
+	DrawScene(DeltaTime, true);
 	DirectXPipelineState.Draw(DeltaTime);
 }
 
-void FRenderingPipeline::DrawScene(float DeltaTime)
+void FRenderingPipeline::DrawScene(float DeltaTime, bool bDrawEditorLayers)
 {	
 	//主视口
 	GeometryMap.DrawViewport(DeltaTime);
@@ -228,15 +228,12 @@ void FRenderingPipeline::DrawScene(float DeltaTime)
 	RenderLayer.Draw(RENDERLAYER_SKINNED_OPAQUE, DeltaTime);//渲染动画层
 	RenderLayer.Draw(RENDERLAYER_TRANSPARENT, DeltaTime);
 
-	//渲染选择层
-	RenderLayer.Draw(RENDERLAYER_SELECT, DeltaTime);
-	
-	//渲染旋转面片
-	RenderLayer.Draw(RENDERLAYER_OPERATION_HANDLE_ROT_PLANE, DeltaTime);
-
-	//渲染操作手柄
-	RenderLayer.Draw(RENDERLAYER_OPERATION_HANDLE, DeltaTime);
-
+	if (bDrawEditorLayers)
+	{
+		RenderLayer.Draw(RENDERLAYER_SELECT, DeltaTime);
+		RenderLayer.Draw(RENDERLAYER_OPERATION_HANDLE_ROT_PLANE, DeltaTime);
+		RenderLayer.Draw(RENDERLAYER_OPERATION_HANDLE, DeltaTime);
+	}
 }
 
 void FRenderingPipeline::PostDraw(float DeltaTime)

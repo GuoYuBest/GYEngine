@@ -43,7 +43,7 @@ public:
 	HRESULT PreDraw(float DeltaTime, ID3D12QueryHeap* TimestampHeap, UINT StartQuery,
 		bool bRecordFrameDetails = false);
 	virtual void Draw(float DeltaTime);
-	void DrawScene(float DeltaTime);
+	void DrawScene(float DeltaTime, bool bDrawEditorLayers);
 	virtual void PostDraw(float DeltaTime);
 
 public:

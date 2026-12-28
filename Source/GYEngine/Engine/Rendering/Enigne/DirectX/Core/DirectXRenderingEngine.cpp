@@ -201,7 +201,7 @@ int CDirectXRenderingEngine::Initialize(FWinMainCommandParameters InParameters)
 		return 1;
 	}
 
-	if (LightingBaselineOutputDirectory.empty())
+	if (bEditorRenderingEnabled && LightingBaselineOutputDirectory.empty())
 	{
 		InitializeFrameTiming();
 		// 查询设备所在适配器的 DXGI 本地内存段，包含当前进程的用量与预算。
@@ -225,7 +225,7 @@ int CDirectXRenderingEngine::PostInitialize()
 {
 	MeshManage->BuildMesh();
 
-	if (!CheckRenderResult(EditorPipeline.Initialize(), "Initialize editor rendering"))
+	if (bEditorRenderingEnabled && !CheckRenderResult(EditorPipeline.Initialize(), "Initialize editor rendering"))
 	{
 		return 1;
 	}
@@ -397,7 +397,7 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 	auto* Pipeline = MeshManage->GetRenderingPipeline();
 	auto* TimestampHeap = bLightingBaseline
 		? (bRecordTime ? LightingBaselineQueries.Get() : nullptr) : FrameTimestampQueries.Get();
-	if (!CheckRenderResult(Pipeline->PreDraw(DeltaTime, TimestampHeap, Query, !bLightingBaseline),
+	if (!CheckRenderResult(Pipeline->PreDraw(DeltaTime, TimestampHeap, Query, bEditorRenderingEnabled && !bLightingBaseline),
 		"GraphicsCommandList::Reset (frame)"))
 	{
 		return;
@@ -405,9 +405,9 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 
 	StartSetMainViewportRenderTarget();
 
-	if (bLightingBaseline)
+	if (bLightingBaseline || !bEditorRenderingEnabled)
 	{
-		Pipeline->DrawScene(DeltaTime);
+		Pipeline->DrawScene(DeltaTime, bEditorRenderingEnabled);
 	}
 	else
 	{
@@ -427,7 +427,7 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 			RecordLightingBaselineReadback();
 		}
 	}
-	else
+	else if (bEditorRenderingEnabled)
 	{
 		const auto RecordMarker = [&](EFrameGpuMarker Marker)
 		{
@@ -446,6 +446,10 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 			GraphicsCommandList->ResolveQueryData(TimestampHeap, D3D12_QUERY_TYPE_TIMESTAMP,
 				0, FrameTimestampCount, FrameTimestampReadback.Get(), 0);
 		}
+	}
+	else
+	{
+		ComposeSceneColor();
 	}
 	EndSetMainViewportRenderTarget();
 
@@ -479,11 +483,20 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 	{
 		return;
 	}
+	if (!bEditorRenderingEnabled && !bGameFrameReported &&
+		(PresentResult == S_OK || PresentResult == DXGI_STATUS_OCCLUDED))
+	{
+		bGameFrameReported = true;
+		const auto& Viewport = World->GetCamera()->ViewportInfo;
+		Engine_Log("Game first frame rendered: client %d x %d, viewport %.0f x %.0f at (%.0f, %.0f); present %s.",
+			BackBufferWidth, BackBufferHeight, Viewport.Width, Viewport.Height, Viewport.TopLeftX, Viewport.TopLeftY,
+			PresentResult == S_OK ? "succeeded" : "occluded");
+	}
 	if (PresentResult == DXGI_STATUS_OCCLUDED)
 	{
 		SuspendFramePerformance();
 	}
-	else if (PresentResult == S_OK)
+	else if (bEditorRenderingEnabled && PresentResult == S_OK)
 	{
 		const auto& DrawStatistics = Pipeline->GetSceneDrawStatistics();
 		// 加上色调映射使用的单次全屏三角形绘制，编辑器 UI 不计入场景提交量。

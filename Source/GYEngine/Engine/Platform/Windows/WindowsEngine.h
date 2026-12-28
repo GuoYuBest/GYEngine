@@ -45,6 +45,8 @@ public:
 
 protected:
 	bool ConfigureStartupScene();
+	bool ConfigureGameStartup();
+	bool ConfigureLevelCapture(const std::filesystem::path& OutputDirectory);
 	bool SwitchLevel(const std::filesystem::path& Path, std::string& Error);
 	void UpdateLevelBaselineViewport();
 	HWND MainWindowHandle = nullptr;//主windows句柄
@@ -54,6 +56,7 @@ protected:
 	bool bTestScene = false;
 	bool bNewLevel = false;
 	bool bStandaloneLevel = false;
+	bool bGameRuntime = false;
 	std::filesystem::path StartupLevelPath;
 	std::filesystem::path LevelExportPath;
 	std::filesystem::path PendingLevelPath;
@@ -64,7 +67,7 @@ protected:
 protected:
 	CDirectXRenderingEngine* RenderingEngine;
 #if EDITOR_ENGINE
-	class CEditorEngine* EditorEngine;
+	class CEditorEngine* EditorEngine = nullptr;
 #endif
 	CWorld* World = nullptr;
 	bool bRenderingReady = false;

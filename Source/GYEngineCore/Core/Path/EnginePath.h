@@ -5,6 +5,8 @@
 
 struct GYENGINECORE_API FEnginePathHelper
 {
+	static bool IsGameExecutable();
+
 	static std::string GetEngineRootPath();
 
 	static std::string GetEngineBinariesPath();

@@ -92,6 +92,8 @@ private:
 	struct FSceneReplacement;
 	std::unique_ptr<FSceneReplacement> SceneReplacement;
 	FIMGUIPipeline EditorPipeline;
+	bool bEditorRenderingEnabled = true;
+	bool bGameFrameReported = false;
 
 	void InitializeFrameTiming();
 	void SuspendFramePerformance();

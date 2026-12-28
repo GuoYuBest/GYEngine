@@ -20,6 +20,10 @@ namespace
 
             executable.resize(length);
             const fs::path binaryDirectory = fs::path(executable).parent_path();
+            if (FEnginePathHelper::IsGameExecutable())
+            {
+                return binaryDirectory;
+            }
             // guoyu:从可执行文件所在目录向上查找 Content 和 Shaders，避免资源路径随启动目录变化。
             for (fs::path candidate = binaryDirectory; !candidate.empty();)
             {
@@ -46,6 +50,15 @@ namespace
         }();
         return root;
     }
+}
+
+bool FEnginePathHelper::IsGameExecutable()
+{
+#if defined(GY_GAME_RUNTIME)
+    return true;
+#else
+    return false;
+#endif
 }
 
 std::string FEnginePathHelper::GetEngineRootPath()

@@ -15,11 +15,14 @@
 
 #include <commdlg.h>
 #include <shellapi.h>
+#include <cstdint>
 #include <cwchar>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -54,7 +57,8 @@ namespace
 		return true;
 	}
 
-	std::filesystem::path ChooseLevelPath(const std::filesystem::path& CurrentPath, bool bSave, std::string& Error)
+	std::filesystem::path ChooseLevelPath(const std::filesystem::path& CurrentPath, bool bSave, std::string& Error,
+		const wchar_t* Title = nullptr)
 	{
 		const auto& Extension = CLevel::FileExtension;
 		auto Directory = CurrentPath.empty() ? CLevel::GetContentDirectory() : CurrentPath.parent_path();
@@ -77,7 +81,7 @@ namespace
 		Dialog.lpstrInitialDir = Directory.c_str();
 		Dialog.lpstrFile = FileName.data();
 		Dialog.nMaxFile = static_cast<DWORD>(FileName.size());
-		Dialog.lpstrTitle = bSave ? L"Save Level As" : L"Open Level";
+		Dialog.lpstrTitle = Title ? Title : (bSave ? L"Save Level As" : L"Open Level");
 		Dialog.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR |
 			(bSave ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
 		if (!(bSave ? GetSaveFileNameW(&Dialog) : GetOpenFileNameW(&Dialog)))
@@ -176,10 +180,131 @@ void FToolbarEditor::InitializeEditor()
 
 }
 
+void FToolbarEditor::StartGamePackage(const std::filesystem::path& LevelPath, std::string& Message)
+{
+	const auto Root = std::filesystem::path(FEnginePathHelper::GetEngineShadersPath()).parent_path();
+	const auto Script = Root / L"Tools" / L"PackageGame.ps1";
+	std::error_code FileError;
+	if (!std::filesystem::is_regular_file(Script, FileError))
+	{
+		Message = "Game packaging requires Tools/PackageGame.ps1 from the GYEngine development repository.";
+		return;
+	}
+
+	wchar_t SystemDirectory[MAX_PATH]{};
+	const UINT DirectoryLength = GetSystemDirectoryW(SystemDirectory, MAX_PATH);
+	if (!DirectoryLength || DirectoryLength >= MAX_PATH)
+	{
+		Message = "Could not locate Windows PowerShell.";
+		return;
+	}
+	const auto PowerShell = std::filesystem::path(SystemDirectory) / L"WindowsPowerShell" / L"v1.0" / L"powershell.exe";
+	const auto Saved = Root / L"Saved";
+	std::filesystem::create_directories(Saved, FileError);
+	if (FileError)
+	{
+		Message = "Could not create the game packaging log directory.";
+		return;
+	}
+
+	FILETIME FileTime{};
+	GetSystemTimeAsFileTime(&FileTime);
+	const auto Stamp = (std::uint64_t(FileTime.dwHighDateTime) << 32) | FileTime.dwLowDateTime;
+	const auto JobPath = Saved / (L"PackageGame-" + std::to_wstring(Stamp) + L"-" + std::to_wstring(GetCurrentProcessId()));
+	PackageLogPath = JobPath;
+	PackageLogPath.replace_extension(L".log");
+	PackageResultPath = JobPath;
+	PackageResultPath.replace_extension(L".result");
+
+	SECURITY_ATTRIBUTES Channels{ sizeof(Channels), nullptr, TRUE };
+	const HANDLE LogFile = CreateFileW(PackageLogPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &Channels,
+		CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (LogFile == INVALID_HANDLE_VALUE)
+	{
+		Message = "Could not create the game packaging log (Windows error " + std::to_string(GetLastError()) + ").";
+		return;
+	}
+	const std::unique_ptr<void, decltype(&CloseHandle)> ScopedLog(LogFile, &CloseHandle);
+	const HANDLE NullInput = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &Channels,
+		OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (NullInput == INVALID_HANDLE_VALUE)
+	{
+		Message = "Could not prepare input for game packaging (Windows error " + std::to_string(GetLastError()) + ").";
+		return;
+	}
+	const std::unique_ptr<void, decltype(&CloseHandle)> ScopedInput(NullInput, &CloseHandle);
+
+	// The child inherits its log and null input only.
+	SIZE_T AttributeBytes = 0;
+	InitializeProcThreadAttributeList(nullptr, 1, 0, &AttributeBytes);
+	std::vector<unsigned char> AttributeStorage(AttributeBytes);
+	STARTUPINFOEXW Startup{};
+	Startup.StartupInfo.cb = sizeof(Startup);
+	Startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+	Startup.StartupInfo.hStdInput = NullInput;
+	Startup.StartupInfo.hStdOutput = LogFile;
+	Startup.StartupInfo.hStdError = LogFile;
+	Startup.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(AttributeStorage.data());
+	if (!AttributeBytes || !InitializeProcThreadAttributeList(Startup.lpAttributeList, 1, 0, &AttributeBytes))
+	{
+		Message = "Could not prepare game packaging process attributes.";
+		return;
+	}
+	const std::unique_ptr<_PROC_THREAD_ATTRIBUTE_LIST, decltype(&DeleteProcThreadAttributeList)> Attributes(
+		Startup.lpAttributeList, &DeleteProcThreadAttributeList);
+	HANDLE ChildHandles[] = { NullInput, LogFile };
+	if (!UpdateProcThreadAttribute(Startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+		ChildHandles, sizeof(ChildHandles), nullptr, nullptr))
+	{
+		Message = "Could not attach the game packaging log.";
+		return;
+	}
+
+	// All quoted paths name files and therefore cannot contain quotes or end in a backslash.
+	std::wstring Command = L"\"" + PowerShell.wstring() + L"\" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File \"" +
+		Script.wstring() + L"\" -Level \"" + LevelPath.wstring() + L"\" -ResultFile \"" + PackageResultPath.wstring() + L"\"";
+	PROCESS_INFORMATION Child{};
+	if (!CreateProcessW(PowerShell.c_str(), Command.data(), nullptr, nullptr, TRUE,
+		CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, Root.c_str(), &Startup.StartupInfo, &Child))
+	{
+		Message = "Could not start game packaging (Windows error " + std::to_string(GetLastError()) + ").";
+		return;
+	}
+	CloseHandle(Child.hThread);
+	PackageProcess.reset(Child.hProcess);
+}
+
+void FToolbarEditor::UpdateGamePackage(std::string& Message)
+{
+	if (!PackageProcess)
+	{
+		return;
+	}
+	const DWORD WaitResult = WaitForSingleObject(PackageProcess.get(), 0);
+	if (WaitResult == WAIT_TIMEOUT)
+	{
+		return;
+	}
+	DWORD ExitCode = 1;
+	const bool bSucceeded = WaitResult == WAIT_OBJECT_0 && GetExitCodeProcess(PackageProcess.get(), &ExitCode) && ExitCode == 0;
+	PackageProcess.reset();
+	std::ifstream Receipt(PackageResultPath, std::ios::binary);
+	std::string ZipPath;
+	if (bSucceeded && std::getline(Receipt, ZipPath) && !ZipPath.empty())
+	{
+		Message = "Game package saved:\n" + ZipPath;
+	}
+	else
+	{
+		Message = "Game packaging failed. See the log:\n" + PackageLogPath.u8string();
+	}
+}
+
 void FToolbarEditor::DrawEditor(float DeltaTime)
 {
 	auto* World = IDirectXDeviceInterfece{}.GetWorld();
 	std::string LevelMessage = std::exchange(LevelSwitchError, {});
+	UpdateGamePackage(LevelMessage);
 	if (ImGui::BeginMainMenuBar())
 	{
 		if (ImGui::BeginMenu("Windows"))
@@ -217,6 +342,24 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 				if (SaveCurrentLevel(*World, bSaveAs, LevelMessage))
 				{
 					LevelMessage = "Saved " + World->GetLevelPath().filename().u8string() + ".";
+				}
+			}
+			if (ImGui::MenuItem(PackageProcess ? "Packaging Game..." : "Package Game...", nullptr, false, !PackageProcess))
+			{
+				const auto CurrentPath = World ? World->GetLevelPath() : std::filesystem::path{};
+				const auto Path = ChooseLevelPath(CurrentPath, false, LevelMessage, L"Choose Startup Level");
+				if (!Path.empty())
+				{
+					std::error_code FileError;
+					if (World && !CurrentPath.empty() && std::filesystem::equivalent(Path, CurrentPath, FileError) &&
+						World->HasUnsavedLevelChanges())
+					{
+						LevelMessage = "Save changes to the current Level before packaging it.";
+					}
+					else
+					{
+						StartGamePackage(Path, LevelMessage);
+					}
 				}
 			}
 			ImGui::Separator();
@@ -374,6 +517,7 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 
 void FToolbarEditor::ShutdownEditor()
 {
+	PackageProcess.reset();
 	PendingLevelPath.reset();
 	LevelSwitchError.clear();
 }

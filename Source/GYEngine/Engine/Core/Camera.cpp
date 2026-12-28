@@ -38,8 +38,13 @@ void GCamera::OnInitialize()
 	const float AspectRatio = static_cast<float>(RenderConfig->ClientWidth) / RenderConfig->ClientHeight;
 	SetFrustum(0.25f * XM_PI, AspectRatio, 1.f, 10000.f);
 
-	InputComponent->CaptureKeyboardInforDelegate.Bind(this, &GCamera::HandleKeyboardInput);
-	InputComponent->OnLMouseButtonDownDelegate.Bind(this, &GCamera::OnClickedScreen);
+#if EDITOR_ENGINE
+	if (GetEditorEngine())
+	{
+		InputComponent->CaptureKeyboardInforDelegate.Bind(this, &GCamera::HandleKeyboardInput);
+		InputComponent->OnLMouseButtonDownDelegate.Bind(this, &GCamera::OnClickedScreen);
+	}
+#endif
 	InputComponent->OnMouseButtonDownDelegate.Bind(this, &GCamera::OnRightMouseButtonDown);
 	InputComponent->OnMouseButtonUpDelegate.Bind(this, &GCamera::OnRightMouseButtonUp);
 	InputComponent->OnMouseMoveDelegate.Bind(this, &GCamera::OnMouseMove);

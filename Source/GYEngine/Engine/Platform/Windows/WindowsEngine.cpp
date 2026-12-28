@@ -21,8 +21,10 @@
 #include "WindowsMessageProcessing.h"
 
 #include <shellapi.h>
+#include <algorithm>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <string_view>
 #include <utility>
 
@@ -35,6 +37,74 @@ namespace
 {
 	constexpr int LightingBaselineWidth = 1280;
 	constexpr int LightingBaselineHeight = 720;
+	constexpr size_t MaximumStartupPathBytes = 4096;
+
+	bool ReadGameStartupLevel(const std::filesystem::path& Root, std::filesystem::path& Level)
+	{
+		std::ifstream Manifest(Root / L"GameStartup.txt", std::ios::binary);
+		char Bytes[MaximumStartupPathBytes + 1]{};
+		Manifest.read(Bytes, sizeof(Bytes));
+		if (!Manifest.eof() || Manifest.bad() || Manifest.gcount() == 0)
+		{
+			return false;
+		}
+
+		std::string Text(Bytes, static_cast<size_t>(Manifest.gcount()));
+		if (Text.compare(0, 3, "\xEF\xBB\xBF") == 0)
+		{
+			Text.erase(0, 3);
+		}
+		if (!Text.empty() && Text.back() == '\n')
+		{
+			Text.pop_back();
+			if (!Text.empty() && Text.back() == '\r')
+			{
+				Text.pop_back();
+			}
+		}
+		if (Text.empty() || std::any_of(Text.begin(), Text.end(), [](unsigned char Byte)
+			{ return Byte < 32 || Byte == 127 || Byte == ':'; }))
+		{
+			return false;
+		}
+
+		std::filesystem::path Relative;
+		try
+		{
+			Relative = std::filesystem::u8path(Text);
+		}
+		catch (const std::exception&)
+		{
+			return false;
+		}
+		if (Relative.empty() || Relative.has_root_path() ||
+			_wcsicmp(Relative.begin()->c_str(), L"Content") != 0 ||
+			_wcsicmp(Relative.extension().c_str(), CLevel::FileExtension) != 0 ||
+			std::any_of(Relative.begin(), Relative.end(), [](const auto& Part)
+			{ return Part.empty() || Part == L"." || Part == L".."; }))
+		{
+			return false;
+		}
+
+		std::error_code Error;
+		const auto Content = std::filesystem::canonical(Root / L"Content", Error);
+		if (Error)
+		{
+			return false;
+		}
+		const auto Absolute = std::filesystem::canonical(Root / Relative, Error);
+		if (Error || !std::filesystem::is_regular_file(Absolute, Error) || Error)
+		{
+			return false;
+		}
+		const auto ContainedPath = Absolute.lexically_relative(Content);
+		if (ContainedPath.empty() || *ContainedPath.begin() == L"..")
+		{
+			return false;
+		}
+		Level = Absolute;
+		return true;
+	}
 
 	bool ParseLightingScene(std::wstring_view Preset, ELightingBaselineScene& Scene)
 	{
@@ -132,17 +202,15 @@ namespace
 
 CWindowsEngine::CWindowsEngine()
 	:RenderingEngine(new CDirectX12RenderingEngine())
-#if EDITOR_ENGINE
-	,EditorEngine(new CEditorEngine())
-#endif // 0
-
 {
-	
 }
 
 CWindowsEngine::~CWindowsEngine()
 {
 	delete RenderingEngine;
+#if EDITOR_ENGINE
+	delete EditorEngine;
+#endif
 }
 
 int CWindowsEngine::PreInitialize(FWinMainCommandParameters InParameters)
@@ -150,6 +218,7 @@ int CWindowsEngine::PreInitialize(FWinMainCommandParameters InParameters)
 	//自适应屏幕大小绑定
 	OnResetSizeDelegate.AddFunction(this, &CWindowsEngine::OnResize);
 
+	bGameRuntime = FEnginePathHelper::IsGameExecutable();
 	InitializeEnginePaths();
 
 	//日志系统初始化
@@ -163,14 +232,75 @@ int CWindowsEngine::PreInitialize(FWinMainCommandParameters InParameters)
 	//处理命令
 
 
-	if (!ConfigureStartupScene())
+	if (!(bGameRuntime ? ConfigureGameStartup() : ConfigureStartupScene()))
 	{
 		return 1;
 	}
+	RenderingEngine->bEditorRenderingEnabled = !bGameRuntime;
+#if EDITOR_ENGINE
+	if (!bGameRuntime)
+	{
+		EditorEngine = new CEditorEngine();
+	}
+#endif
 	Engine_Log("Engine pre initialization complete.");
 
 	//渲染引擎初始化
 	return RenderingEngine->PreInitialize(InParameters);
+}
+
+bool CWindowsEngine::ConfigureGameStartup()
+{
+	int Count = 0;
+	LPWSTR* Args = CommandLineToArgvW(GetCommandLineW(), &Count);
+	if (!Args)
+	{
+		Engine_Log_Error("Could not read game command line.");
+		return false;
+	}
+	std::filesystem::path CaptureDirectory;
+	const bool bCaptureGame = Count == 3 && std::wstring_view(Args[1]) == L"--game-baseline" && Args[2][0];
+	if (bCaptureGame)
+	{
+		CaptureDirectory = Args[2];
+	}
+	LocalFree(Args);
+	if (Count != 1 && !bCaptureGame)
+	{
+		Engine_Log_Error("Usage: GYGame.exe [--game-baseline <new-output-directory>].");
+		return false;
+	}
+
+	const std::filesystem::path Shaders = FEnginePathHelper::GetEngineShadersPath();
+	std::error_code Error;
+	if (!std::filesystem::is_directory(Shaders, Error) || Error)
+	{
+		Engine_Log_Error("The game package is missing its Shaders directory.");
+		return false;
+	}
+	if (!ReadGameStartupLevel(Shaders.parent_path(), StartupLevelPath))
+	{
+		Engine_Log_Error("GameStartup.txt must name one existing .gylevel under the package Content directory.");
+		return false;
+	}
+	Engine_Log("Game startup level: %s", StartupLevelPath.filename().u8string().c_str());
+	return !bCaptureGame || ConfigureLevelCapture(CaptureDirectory);
+}
+
+bool CWindowsEngine::ConfigureLevelCapture(const std::filesystem::path& OutputDirectory)
+{
+	std::error_code Error;
+	if (!std::filesystem::create_directories(OutputDirectory, Error))
+	{
+		Engine_Log_Error("Baseline capture requires a new writable output directory.");
+		return false;
+	}
+	auto* Config = FEngineRenderConfig::GetRenderConfig();
+	Config->ClientWidth = LightingBaselineWidth;
+	Config->ClientHeight = LightingBaselineHeight;
+	bLightingBaseline = true;
+	RenderingEngine->EnableLightingBaseline(OutputDirectory);
+	return true;
 }
 
 bool CWindowsEngine::ConfigureStartupScene()
@@ -236,21 +366,7 @@ bool CWindowsEngine::ConfigureStartupScene()
 			Engine_Log_Error("Usage: --new-level, --open-level <file.gylevel>, or --level-baseline <file.gylevel> <new-output-directory> [levels-to-switch-through...].");
 			return false;
 		}
-		if (bCaptureLevel)
-		{
-			std::error_code Error;
-			if (!std::filesystem::create_directories(CaptureDirectory, Error))
-			{
-				Engine_Log_Error("Level baseline requires a new writable output directory.");
-				return false;
-			}
-			auto* Config = FEngineRenderConfig::GetRenderConfig();
-			Config->ClientWidth = LightingBaselineWidth;
-			Config->ClientHeight = LightingBaselineHeight;
-			bLightingBaseline = true;
-			RenderingEngine->EnableLightingBaseline(CaptureDirectory);
-		}
-		return true;
+		return !bCaptureLevel || ConfigureLevelCapture(CaptureDirectory);
 	}
 	const bool bCaptureRequested = Mode == L"--lighting-baseline";
 	const bool bTestSceneRequested = Mode == L"--test-scene";
@@ -319,18 +435,7 @@ bool CWindowsEngine::ConfigureStartupScene()
 	const std::filesystem::path OutputDirectory(Args[3]);
 	LocalFree(Args);
 
-	std::error_code Error;
-	if (!std::filesystem::create_directories(OutputDirectory, Error))
-	{
-		Engine_Log_Error("Lighting baseline requires a new writable output directory.");
-		return false;
-	}
-
-	Config->ClientWidth = LightingBaselineWidth;
-	Config->ClientHeight = LightingBaselineHeight;
-	bLightingBaseline = true;
-	RenderingEngine->EnableLightingBaseline(OutputDirectory);
-	return true;
+	return ConfigureLevelCapture(OutputDirectory);
 }
 
 int CWindowsEngine::Initialize(FWinMainCommandParameters InParameters)
@@ -386,7 +491,7 @@ int CWindowsEngine::PostInitialize()
 	}
 
 #if EDITOR_ENGINE
-	if (!bLightingBaseline && LevelExportPath.empty())
+	if (EditorEngine && !bLightingBaseline && LevelExportPath.empty())
 	{
 		EditorEngine->InitializeOperationHandles(*World);
 	}
@@ -449,18 +554,22 @@ int CWindowsEngine::PostInitialize()
 	}
 
 #if EDITOR_ENGINE
-	if (bLightingBaseline || bTestScene || bNewLevel || bStandaloneLevel || !LevelExportPath.empty())
+	if (EditorEngine && (bLightingBaseline || bTestScene || bNewLevel || bStandaloneLevel || !LevelExportPath.empty()))
 	{
 		// Test windows use a session-only layout so they do not overwrite the main editor's layout.
 		ImGui::GetIO().IniFilename = nullptr;
 	}
-	if (bTestScene)
+	if (EditorEngine && bTestScene)
 	{
 		EditorEngine->ConfigureTestSceneWorkspace();
 	}
 #endif
 	const auto ActorCount = static_cast<unsigned int>(World->GetActors().size());
-	if (bLightingBaseline)
+	if (bGameRuntime)
+	{
+		Engine_Log("Game scene ready: %u actors.", ActorCount);
+	}
+	else if (bLightingBaseline)
 	{
 		Engine_Log("Lighting baseline scene ready: %u actors.", ActorCount);
 	}
@@ -477,7 +586,10 @@ int CWindowsEngine::PostInitialize()
 	{
 		Tmp->OnInitialize();
 	}
-	World->RememberLevelState();
+	if (!bGameRuntime)
+	{
+		World->RememberLevelState();
+	}
 	if (!BaselineLevelSwitches.empty())
 	{
 		Engine_Log("Level switch baseline started in window %p with %zu live objects.", MainWindowHandle, GObjects.size());
@@ -550,7 +662,7 @@ bool CWindowsEngine::SwitchLevel(const std::filesystem::path& Path, std::string&
 		}
 		World->GetCamera()->OnResize(Config.ClientWidth, Config.ClientHeight);
 #if EDITOR_ENGINE
-		if (!bLightingBaseline)
+		if (EditorEngine && !bLightingBaseline)
 		{
 			EditorEngine->InitializeOperationHandles(*World, false);
 		}
@@ -571,7 +683,7 @@ bool CWindowsEngine::SwitchLevel(const std::filesystem::path& Path, std::string&
 	Candidate.release();
 	ResetViewportInputForLevelSwitch(MainWindowHandle);
 #if EDITOR_ENGINE
-	if (!bLightingBaseline)
+	if (EditorEngine && !bLightingBaseline)
 	{
 		EditorEngine->ResetLevelSelection();
 		EditorEngine->BindLevelOperationHandles(*World);
@@ -579,8 +691,11 @@ bool CWindowsEngine::SwitchLevel(const std::filesystem::path& Path, std::string&
 #endif
 	delete PreviousWorld;
 	World->InitializeLevelObjects();
-	World->RememberLevelState();
-	const auto Title = L"GYEngine - " + Path.stem().wstring();
+	if (!bGameRuntime)
+	{
+		World->RememberLevelState();
+	}
+	const auto Title = (bGameRuntime ? L"GYGame - " : L"GYEngine - ") + Path.stem().wstring();
 	SetWindowTextW(MainWindowHandle, Title.c_str());
 	if (bLightingBaseline)
 	{
@@ -617,7 +732,7 @@ void CWindowsEngine::Tick(float DeltaTime)
 	{
 		Engine_Log_Error("Level switch failed: %s", SwitchError.c_str());
 #if EDITOR_ENGINE
-		if (!bLightingBaseline)
+		if (EditorEngine && !bLightingBaseline)
 		{
 			EditorEngine->ReportLevelSwitchError(std::move(SwitchError));
 		}
@@ -685,9 +800,18 @@ void CWindowsEngine::OnResize(int InWidth, int InHeight)
 	RenderConfig->ClientWidth = InWidth;
 	RenderConfig->ClientHeight = InHeight;
 	RenderingEngine->OnResize(InWidth, InHeight);
+	if (bGameRuntime && World && World->GetCamera())
+	{
+		auto* Camera = World->GetCamera();
+		Camera->SetFrustum(Camera->GetFOV(), static_cast<float>(InWidth) / InHeight,
+			Camera->GetNear(), Camera->GetFar());
+	}
 
 #if EDITOR_ENGINE
-	EditorEngine->OnResize(InWidth, InHeight);
+	if (EditorEngine)
+	{
+		EditorEngine->OnResize(InWidth, InHeight);
+	}
 #endif
 }
 
@@ -729,6 +853,10 @@ void CWindowsEngine::InitializeEnginePaths()
 
 	//日志系统初始化
 	CreateFileDirectory(FEnginePathHelper::GetEngineLogsPath());
+	if (bGameRuntime)
+	{
+		return;
+	}
 
 	//Content
 	CreateFileDirectory(FEnginePathHelper::GetEngineContentPath());
@@ -829,7 +957,7 @@ bool CWindowsEngine::CreateMainWindow(FWinMainCommandParameters InParameters)
 	}
 
 	const std::wstring WindowTitle = !StartupLevelPath.empty()
-		? L"GYEngine - " + StartupLevelPath.stem().wstring()
+		? (bGameRuntime ? L"GYGame - " : L"GYEngine - ") + StartupLevelPath.stem().wstring()
 		: bNewLevel ? L"GYEngine - Untitled Level"
 		: bTestScene ? GetTestSceneWindowTitle(LightingScene) : EngineWindowName;
 	MainWindowHandle = CreateWindowExW(

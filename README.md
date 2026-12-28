@@ -55,12 +55,24 @@ GYEngine 是运行在 Windows 上的 C++ 3D 引擎和场景编辑器。启动编
 
 Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYCompileJobs=4` 可调低并行数。GYEngine 主工程使用由稳定 SDK 和标准库头组成的预编译头，排查包含依赖时可用 `-p:GYUseEnginePch=false` 构建。
 
+## 打包 Windows 游戏关卡
+
+先将关卡保存到项目的 `Content/`，再在源码版编辑器的 **Scenes → Package Game...** 中选择该关卡。也可以在开发机上运行以下命令。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageGame.ps1 -Level .\Content\Levels\Gallery.gylevel
+```
+
+打包使用 `Release | x64`。游戏构建的二进制和导入库位于 `Binaries/Win64/Game/`，对象文件和反射代码位于 `Intermediate/x64/ReleaseGame/`，发布 ZIP 输出到 `Saved/Packages/`。包内的 `GameStartup.txt` 指定启动关卡，完整解压后双击 `GYGame.exe` 即可进入该关卡。场景使用关卡保存的相机和光照设置铺满窗口，游戏模式默认隐藏编辑器界面和性能统计。运行需要支持 Direct3D 12 的 Windows x64 设备。
+
+包内只包含选中的 `.gylevel`。网格、贴图、材质和着色器沿用现有资源加载方式，打包时保留 Git 已跟踪的共享资源，新增依赖资源需要先加入 Git。关卡可直接选取尚未加入 Git 的已保存文件。
+
 ## 打包 Windows 编辑器
 
 在安装了 C++ 桌面开发工作负载、Windows SDK 和 Git LFS 的 Windows 开发机上，使用 MSBuild 17.8 或更新版本执行以下命令。
 
 ```powershell
-& .\Tools\PackageEditor.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageEditor.ps1
 ```
 
 脚本构建 `Release | x64`。编译产物位于 `Binaries/Win64/Release/`，反射代码和中间文件位于 `Intermediate/x64/Release/`，发布 ZIP 写到 `Saved/Packages/`。
