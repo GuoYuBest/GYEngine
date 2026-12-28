@@ -24,7 +24,7 @@ void FOutLineEditor::DrawEditor(float DeltaTime)
 	{
 		if (CWorld* InWorld = GetWorld())
 		{
-			if (ImGui::BeginChild("OutLine pane", ImVec2(150, 0), true))
+			if (ImGui::BeginChild("OutLine pane", ImVec2(0, 0), true))
 			{
 				auto* Selection = FOperationHandleSelectManage::Get();
 				for (GActorObject* Actor : InWorld->GetActors())
