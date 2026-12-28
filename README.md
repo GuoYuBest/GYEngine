@@ -55,9 +55,28 @@ GYEngine 是运行在 Windows 上的 C++ 3D 引擎和场景编辑器。启动编
 
 Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYCompileJobs=4` 可调低并行数。GYEngine 主工程使用由稳定 SDK 和标准库头组成的预编译头，排查包含依赖时可用 `-p:GYUseEnginePch=false` 构建。
 
+## 创建和打开游戏项目
+
+在编辑器菜单中选择 **Project → New Project…**，选择父目录并输入项目名称。编辑器会新建项目目录并打开一张带地面和方向光的 `Main` 关卡。可以用 **Project → Open Project…** 打开 `.gyproject`，也可以从项目目录用 **Open in GYEngine** 快捷方式启动关联的编辑器。
+
+| 项目文件或目录 | 用途 |
+| --- | --- |
+| `<项目名>.gyproject` | 记录项目版本、启动关卡和创建时关联的 GYEngine 编辑器。 |
+| `Content/Levels/Main.gylevel` | 新项目的初始 3D 关卡，可在编辑器内替换。 |
+| `Content/` | 存放本项目的关卡、模型、材质和纹理。 |
+| `Saved/` | 存放本项目的日志、编辑器布局和游戏包。 |
+
+保存关卡后，可以用 **Project → Set Current Level as Startup** 指定开局关卡，再用 **Project → Package Game…** 构建独立的 Windows 游戏包。项目以单独的编辑器进程打开，可以同时编辑多个项目。命令行也可创建和打开项目。
+
+```powershell
+.\Binaries\Win64\GYEngine.exe --create-project E:\GYProjects\FirstGame\FirstGame.gyproject
+.\Binaries\Win64\GYEngine.exe --project E:\GYProjects\FirstGame\FirstGame.gyproject
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageGame.ps1 -Project E:\GYProjects\FirstGame\FirstGame.gyproject
+```
+
 ## 打包 Windows 游戏关卡
 
-先将关卡保存到项目的 `Content/`，再在源码版编辑器的 **Scenes → Package Game...** 中选择该关卡。也可以在开发机上运行以下命令。
+使用引擎内置工作区时，先将关卡保存到 `Content/`，再在源码版编辑器的 **Scenes → Package Game...** 中选择该关卡。也可以在开发机上运行以下命令。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageGame.ps1 -Level .\Content\Levels\Gallery.gylevel

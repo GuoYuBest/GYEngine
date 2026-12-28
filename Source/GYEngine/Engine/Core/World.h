@@ -33,6 +33,7 @@ public:
 	void StartGameplay();
 	void MoveStartupPawn(float ForwardInput, float RightInput, float DeltaTime);
 #if EDITOR_ENGINE
+	bool LoadProjectStarter(std::string& Error);
 	bool CapturePlayLevel(CLevel& Snapshot, std::string& Error) const;
 	bool LoadPlayLevel(CLevel&& Snapshot, std::string& Error);
 	bool LoadEditingSnapshot(CLevel&& Snapshot, const CWorld& Previous, std::string& Error);

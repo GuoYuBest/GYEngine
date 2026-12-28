@@ -22,6 +22,7 @@
         <ClCompile Include="Engine\Core\AdvancedLightingScene.cpp" />
         <ClCompile Include="Engine\Core\IndoorBakeRecipe.cpp" />
         <ClCompile Include="Engine\Core\Level.cpp" />
+        <ClCompile Include="Engine\Core\GameProject.cpp" />
         <ClCompile Include="Engine\Actor\Light\RectLight.cpp" />
         <ClCompile Include="Engine\Component\Light\RectLightComponent.cpp" />
         <ClCompile Include="EditorEngine\Core\IndoorBakeAuthoring.cpp" />
@@ -278,6 +279,7 @@
         <ClInclude Include="Engine\Core\AdvancedLightingScene.h" />
         <ClInclude Include="Engine\Core\IndoorBakeRecipe.h" />
         <ClInclude Include="Engine\Core\Level.h" />
+        <ClInclude Include="Engine\Core\GameProject.h" />
         <ClInclude Include="Engine\Core\IndoorAlternateLayout.inl" />
         <ClInclude Include="Engine\Actor\Light\RectLight.h" />
         <ClInclude Include="Engine\Component\Light\RectLightComponent.h" />

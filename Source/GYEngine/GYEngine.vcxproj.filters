@@ -393,6 +393,9 @@
         <ClCompile Include="Engine\Core\Level.cpp">
             <Filter>Engine\Core</Filter>
         </ClCompile>
+        <ClCompile Include="Engine\Core\GameProject.cpp">
+            <Filter>Engine\Core</Filter>
+        </ClCompile>
         <ClCompile Include="Engine\Actor\Light\RectLight.cpp">
             <Filter>Engine\Actor\Light</Filter>
         </ClCompile>
@@ -1087,6 +1090,9 @@
             <Filter>Engine\Core</Filter>
         </ClInclude>
         <ClInclude Include="Engine\Core\Level.h">
+            <Filter>Engine\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Core\GameProject.h">
             <Filter>Engine\Core</Filter>
         </ClInclude>
         <ClInclude Include="Engine\Core\IndoorAlternateLayout.inl">

@@ -16,10 +16,10 @@ GMoveArrow::GMoveArrow()
 void GMoveArrow::CreateMesh()
 {
 	string MeshPath = FEnginePathHelper::ResolveAbsolutePath(
-		FEnginePathHelper::GetEngineContentPath() + "\\Handle\\MoveArrow.fbx");
+		FEnginePathHelper::GetEngineBuiltinContentPath() + "\\Handle\\MoveArrow.fbx");
 
 	string AnyAxisMeshPath = FEnginePathHelper::ResolveAbsolutePath(
-		FEnginePathHelper::GetEngineContentPath() + "\\Handle\\AnyAxis_Type_1.fbx");
+		FEnginePathHelper::GetEngineBuiltinContentPath() + "\\Handle\\AnyAxis_Type_1.fbx");
 
 	FIEParam IEParam;
 	IEParam.bOriginalCoordinate = false;

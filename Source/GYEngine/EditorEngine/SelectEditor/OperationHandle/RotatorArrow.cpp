@@ -38,13 +38,13 @@ GRotatorArrow::GRotatorArrow()
 void GRotatorArrow::CreateMesh()
 {
 	string MeshPathX = FEnginePathHelper::ResolveAbsolutePath(
-		FEnginePathHelper::GetEngineContentPath() + "\\Handle\\RotateHandleX.fbx");
+		FEnginePathHelper::GetEngineBuiltinContentPath() + "\\Handle\\RotateHandleX.fbx");
 
 	string MeshPathY = FEnginePathHelper::ResolveAbsolutePath(
-		FEnginePathHelper::GetEngineContentPath() + "\\Handle\\RotateHandleY.fbx");
+		FEnginePathHelper::GetEngineBuiltinContentPath() + "\\Handle\\RotateHandleY.fbx");
 
 	string MeshPathZ = FEnginePathHelper::ResolveAbsolutePath(
-		FEnginePathHelper::GetEngineContentPath() + "\\Handle\\RotateHandleZ.fbx");
+		FEnginePathHelper::GetEngineBuiltinContentPath() + "\\Handle\\RotateHandleZ.fbx");
 
 	FIEParam IEParam;
 	IEParam.bOriginalCoordinate = false;

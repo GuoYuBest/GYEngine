@@ -1,5 +1,6 @@
 #include "World.h"
 #include "Camera.h"
+#include "GameProject.h"
 #include "IndoorBakeRecipe.h"
 #include "../Actor/CameraActor.h"
 #include "../Actor/Pawn.h"
@@ -41,7 +42,7 @@ namespace
 		std::filesystem::path& Absolute, std::filesystem::path& Relative)
 	{
 		std::error_code Error;
-		const auto Root = std::filesystem::canonical(FEnginePathHelper::GetEngineRootPath(), Error);
+		const auto Root = std::filesystem::canonical(FEnginePathHelper::GetProjectRootPath(), Error);
 		if (Error)
 		{
 			return false;
@@ -160,6 +161,11 @@ void CWorld::MoveStartupPawn(float ForwardInput, float RightInput, float DeltaTi
 }
 
 #if EDITOR_ENGINE
+bool CWorld::LoadProjectStarter(std::string& Error)
+{
+	return PopulateLevel(CLevel::MakeProjectStarter(), {}, Error);
+}
+
 bool CWorld::CapturePlayLevel(CLevel& Snapshot, std::string& Error) const
 {
 	return CaptureLevel(Snapshot, Error);
@@ -361,6 +367,13 @@ bool CWorld::CaptureLevel(CLevel& Snapshot, std::string& Error) const
 
 bool CWorld::SaveLevel(const std::filesystem::path& Path, std::string& Error, bool bReplaceExisting)
 {
+#if EDITOR_ENGINE
+	if (!FGameProject::IsProjectLevel(Path, false))
+	{
+		Error = "Save the Level inside the active project's Content folder.";
+		return false;
+	}
+#endif
 	CLevel Snapshot;
 	if (!CaptureLevel(Snapshot, Error))
 	{
@@ -369,7 +382,7 @@ bool CWorld::SaveLevel(const std::filesystem::path& Path, std::string& Error, bo
 	auto& Settings = Snapshot.Settings;
 	if (!Settings.IndoorBouncePath.empty())
 	{
-		const auto Absolute = std::filesystem::path(FEnginePathHelper::GetEngineRootPath()) / Settings.IndoorBouncePath;
+		const auto Absolute = std::filesystem::path(FEnginePathHelper::GetProjectRootPath()) / Settings.IndoorBouncePath;
 		FIndoorBakeBounds Bounds;
 		std::string BakeError;
 		if (Settings.bEnableIndoorBounce && !FIndoorBakeRecipe::ValidateBundle(*this, Absolute, Bounds, BakeError))
@@ -407,6 +420,13 @@ bool CWorld::SaveLevel(const std::filesystem::path& Path, std::string& Error, bo
 
 bool CWorld::LoadLevel(const std::filesystem::path& Path, std::string& Error)
 {
+#if EDITOR_ENGINE
+	if (!FGameProject::IsProjectLevel(Path, true))
+	{
+		Error = "Open a Level inside the active project's Content folder.";
+		return false;
+	}
+#endif
 	if (!ActorObjects.empty() || !LevelPath.empty())
 	{
 		Error = "Open the Level in a fresh world.";

@@ -9,7 +9,7 @@ CParallelLightComponent::CParallelLightComponent()
 {
 #if EDITOR_ENGINE
 	//读取模型资源
-	string MeshPath = FEnginePathHelper::GetEngineContentPath() + "/SunMesh.obj";
+	string MeshPath = FEnginePathHelper::GetEngineBuiltinContentPath() + "/SunMesh.obj";
 
 	BUILD_OBJECT_PARAMETERS_BY_COMPONENT(, this);
 

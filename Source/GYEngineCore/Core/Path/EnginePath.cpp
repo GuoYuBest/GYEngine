@@ -6,6 +6,8 @@ namespace fs = std::filesystem;
 
 namespace
 {
+    fs::path ActiveProjectRoot;
+
     const fs::path& EngineRoot()
     {
         static const fs::path root = []()
@@ -50,6 +52,11 @@ namespace
         }();
         return root;
     }
+
+    const fs::path& ProjectRoot()
+    {
+        return ActiveProjectRoot.empty() ? EngineRoot() : ActiveProjectRoot;
+    }
 }
 
 bool FEnginePathHelper::IsGameExecutable()
@@ -66,6 +73,16 @@ std::string FEnginePathHelper::GetEngineRootPath()
     return EngineRoot().string();
 }
 
+std::string FEnginePathHelper::GetProjectRootPath()
+{
+    return ProjectRoot().string();
+}
+
+void FEnginePathHelper::SetProjectRootPath(const std::wstring& InPath)
+{
+    ActiveProjectRoot = InPath;
+}
+
 std::string FEnginePathHelper::GetEngineBinariesPath()
 {
     return (EngineRoot() / "Binaries" / "Win64").string();
@@ -73,7 +90,12 @@ std::string FEnginePathHelper::GetEngineBinariesPath()
 
 std::string FEnginePathHelper::GetEngineLogsPath()
 {
-    return (EngineRoot() / "Saved" / "Logs").string();
+    return (ProjectRoot() / "Saved" / "Logs").string();
+}
+
+std::string FEnginePathHelper::GetEngineSavedPath()
+{
+    return (ProjectRoot() / "Saved").string();
 }
 
 std::string FEnginePathHelper::GetEngineSourcePath()
@@ -92,6 +114,11 @@ std::string FEnginePathHelper::GetEngineCodeReflectionPath()
 }
 
 std::string FEnginePathHelper::GetEngineContentPath()
+{
+    return (ProjectRoot() / "Content").string();
+}
+
+std::string FEnginePathHelper::GetEngineBuiltinContentPath()
 {
     return (EngineRoot() / "Content").string();
 }

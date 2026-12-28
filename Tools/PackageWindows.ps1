@@ -2,27 +2,42 @@
 param(
     [string]$OutputDirectory,
     [string]$GameLevel,
+    [string]$Project,
     [string]$AssetManifest,
     [string]$ResultFile
 )
 
 $ErrorActionPreference = 'Stop'
 $Repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$AssetProjectRoot = $Repository
+$ProjectFile = $null
+if ($Project) {
+    if ($GameLevel) { throw 'Specify a project or an explicit startup level.' }
+    $ProjectFile = Get-Item -LiteralPath $Project
+    if ($ProjectFile.PSIsContainer -or $ProjectFile.Extension -ne '.gyproject' -or
+        ($ProjectFile.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Select a regular .gyproject file.'
+    }
+    $AssetProjectRoot = $ProjectFile.Directory.FullName
+}
+$bGamePackage = [bool]($GameLevel -or $Project)
 if (-not $OutputDirectory) {
-    $OutputDirectory = Join-Path $Repository 'Saved/Packages'
+    $OutputDirectory = Join-Path $AssetProjectRoot 'Saved/Packages'
 }
 
-function Get-ProjectAssetPath([string]$Name, [string]$RootName) {
+function Get-ProjectAssetPath([string]$Name, [string]$RootName, [string]$SourceRoot = $AssetProjectRoot) {
     $Name = $Name.Replace('\', '/')
     $Parts = $Name -split '/'
     if (($RootName -and -not $Name.StartsWith("$RootName/", [StringComparison]::OrdinalIgnoreCase)) -or
         $Name -match '[:\x00-\x1f]' -or $Parts -contains '..' -or $Parts -contains '.' -or $Parts -contains '') {
         throw "Expected a project-relative asset file. Received '$Name'."
     }
-    $Root = if ($RootName) { Join-Path $Repository $RootName } else { $Repository }
-    $File = Get-Item -LiteralPath (Join-Path $Repository $Name)
+    $Root = if ($RootName) { Join-Path $SourceRoot $RootName } else { $SourceRoot }
+    $RootPrefix = $Root.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $SourcePrefix = $SourceRoot.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $File = Get-Item -LiteralPath (Join-Path $SourceRoot $Name)
     if ($File.PSIsContainer -or ($File.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-        -not $File.FullName.StartsWith($Root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        -not $File.FullName.StartsWith($RootPrefix, [StringComparison]::OrdinalIgnoreCase)) {
         throw "Packaging requires a regular file. Received '$Name'."
     }
     for ($Directory = $File.Directory; $Directory; $Directory = $Directory.Parent) {
@@ -31,7 +46,7 @@ function Get-ProjectAssetPath([string]$Name, [string]$RootName) {
         }
         if ($Directory.FullName -eq $Root) { break }
     }
-    return $File.FullName.Substring($Repository.Length + 1).Replace('\', '/')
+    return $File.FullName.Substring($SourcePrefix.Length).Replace('\', '/')
 }
 
 function Get-BuildProperties([string[]]$Options) {
@@ -49,26 +64,39 @@ function Invoke-PackageBuild([string[]]$Options) {
     }
 }
 
-$GameAssetPath = $null
-$ExplicitAssets = @()
-if ($GameLevel) {
-    $LevelFile = Get-Item -LiteralPath $GameLevel
-    $ContentPrefix = (Join-Path $Repository 'Content') + [IO.Path]::DirectorySeparatorChar
+function Get-LevelAssetPath([string]$LevelPath) {
+    $LevelFile = Get-Item -LiteralPath $LevelPath
+    $ContentPrefix = (Join-Path $AssetProjectRoot 'Content') + [IO.Path]::DirectorySeparatorChar
     if ($LevelFile.PSIsContainer -or $LevelFile.Extension -ne '.gylevel' -or
         -not $LevelFile.FullName.StartsWith($ContentPrefix, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'Select a saved .gylevel file inside this project Content directory.'
     }
-    $GameAssetPath = Get-ProjectAssetPath ('Content/' + $LevelFile.FullName.Substring($ContentPrefix.Length)) 'Content'
-    if ($ResultFile -and (Test-Path -LiteralPath $ResultFile)) {
-        throw 'The packaging result file already exists.'
-    }
-    if ($AssetManifest) {
-        $ExplicitAssets = @(Get-Content -LiteralPath $AssetManifest -Encoding UTF8 | ForEach-Object {
-            $Line = $_.Trim()
-            if ($Line -and -not $Line.StartsWith('#')) { Get-ProjectAssetPath $Line 'Content' }
-        })
+    return Get-ProjectAssetPath ('Content/' + $LevelFile.FullName.Substring($ContentPrefix.Length)) 'Content'
+}
+
+function Invoke-ProjectCooker([string]$Description, [scriptblock]$Arguments) {
+    $Receipt = Join-Path ([IO.Path]::GetTempPath()) ('GYGameAssets-' + [Guid]::NewGuid().ToString('N') + '.txt')
+    $Diagnostics = "$Receipt.err"
+    try {
+        $CommandLine = & $Arguments $Receipt
+        $Process = Start-Process -FilePath $Cooker -ArgumentList $CommandLine -WorkingDirectory $Repository `
+            -RedirectStandardError $Diagnostics -WindowStyle Hidden -Wait -PassThru
+        if ($Process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $Receipt -PathType Leaf)) {
+            $Reason = Get-Content -LiteralPath $Diagnostics -Raw -Encoding UTF8
+            throw "$Description failed. $Reason"
+        }
+        Get-Content -LiteralPath $Receipt -Encoding UTF8
+    } finally {
+        foreach ($TemporaryFile in @($Receipt, $Diagnostics)) {
+            if (Test-Path -LiteralPath $TemporaryFile) { Remove-Item -LiteralPath $TemporaryFile }
+        }
     }
 }
+
+if ($bGamePackage -and $ResultFile -and (Test-Path -LiteralPath $ResultFile)) {
+    throw 'The packaging result file already exists.'
+}
+$GameAssetPath = if ($GameLevel) { Get-LevelAssetPath $GameLevel } else { $null }
 $VsWhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 if (-not (Test-Path -LiteralPath $VsWhere -PathType Leaf)) {
     throw 'Install Visual Studio or Build Tools with the C++ desktop workload.'
@@ -81,7 +109,7 @@ if ($LASTEXITCODE -ne 0 -or -not $MSBuild) {
 
 $ReleaseOptions = @('-p:Configuration=Release;Platform=x64')
 $BuildOptions = $ReleaseOptions
-if ($GameAssetPath) {
+if ($bGamePackage) {
     $BuildOptions += '-p:GYPackageGame=true'
 }
 $EngineProject = Join-Path $Repository 'Source/GYEngine/GYEngine.vcxproj'
@@ -94,48 +122,55 @@ if (-not $CrtFiles.Count) {
     throw 'No x64 C++ redistributable DLLs were found in this Visual Studio installation.'
 }
 
-if ($GameAssetPath) {
+$ShaderAssets = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+if ($bGamePackage) {
     $CookOptions = $ReleaseOptions + '-p:GYPackageCook=true'
     $CookProperties = Get-BuildProperties $CookOptions
     Invoke-PackageBuild $CookOptions
     $Cooker = Join-Path $CookProperties.GYBinariesDir 'GYEngine.exe'
+    if ($ProjectFile) {
+        $Startup = @(Invoke-ProjectCooker 'Resolving the project startup level' {
+            param($Receipt)
+            '--get-project-startup "{0}" "{1}"' -f $ProjectFile.FullName, $Receipt
+        })
+        if ($Startup.Count -ne 1) { throw 'Expected one project startup level.' }
+        $GameAssetPath = Get-LevelAssetPath $Startup[0]
+    }
+    $ExplicitAssets = @()
+    if ($AssetManifest) {
+        $ExplicitAssets = @(Get-Content -LiteralPath $AssetManifest -Encoding UTF8 | ForEach-Object {
+            $Line = $_.Trim()
+            if ($Line -and -not $Line.StartsWith('#')) { Get-ProjectAssetPath $Line 'Content' }
+        })
+    }
     $Assets = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($Path in $ExplicitAssets) { $null = $Assets.Add($Path) }
     $Levels = @($GameAssetPath) + @($ExplicitAssets | Where-Object { $_ -like '*.gylevel' -and $_ -ne $GameAssetPath })
     foreach ($Level in $Levels | Sort-Object -Unique) {
-        $Receipt = Join-Path ([IO.Path]::GetTempPath()) ('GYGameAssets-' + [Guid]::NewGuid().ToString('N') + '.txt')
-        $Diagnostics = "$Receipt.err"
-        try {
-            $LevelPath = Join-Path $Repository $Level
-            $Process = Start-Process -FilePath $Cooker -ArgumentList ('--list-game-dependencies "{0}" "{1}"' -f $LevelPath, $Receipt) `
-                -WorkingDirectory $Repository -RedirectStandardError $Diagnostics -WindowStyle Hidden -Wait -PassThru
-            if ($Process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $Receipt -PathType Leaf)) {
-                $Reason = Get-Content -LiteralPath $Diagnostics -Raw -Encoding UTF8
-                throw "Cannot collect dependencies for $Level. $Reason"
-            }
-            foreach ($Name in Get-Content -LiteralPath $Receipt -Encoding UTF8) {
-                if ($Name -like 'Content/*') {
-                    $null = $Assets.Add((Get-ProjectAssetPath $Name 'Content'))
-                } elseif ($Name -match '\.(dds|inl)$') {
-                    # Authored indoor bakes can reference files anywhere inside the project.
-                    $null = $Assets.Add((Get-ProjectAssetPath $Name))
-                } else {
-                    throw "Unexpected exported dependency: $Name"
-                }
-            }
-            if (-not $Assets.Contains($Level)) { throw "Dependency export omitted $Level." }
-        } finally {
-            foreach ($TemporaryFile in @($Receipt, $Diagnostics)) {
-                if (Test-Path -LiteralPath $TemporaryFile) { Remove-Item -LiteralPath $TemporaryFile }
+        $Names = Invoke-ProjectCooker "Dependency export for $Level" {
+            param($Receipt)
+            $Request = '--list-game-dependencies "{0}" "{1}"' -f (Join-Path $AssetProjectRoot $Level), $Receipt
+            if ($ProjectFile) { $Request += ' --project "{0}"' -f $ProjectFile.FullName }
+            $Request
+        }
+        foreach ($Name in $Names) {
+            if ($Name -like 'Content/*') {
+                $null = $Assets.Add((Get-ProjectAssetPath $Name 'Content'))
+            } elseif ($Name -match '\.(dds|inl)$') {
+                $null = $Assets.Add((Get-ProjectAssetPath $Name))
+            } else {
+                throw "Unexpected exported dependency: $Name"
             }
         }
+        if (-not $Assets.Contains($Level)) { throw "Dependency export omitted $Level." }
     }
 
     $ShaderQueue = [Collections.Generic.Queue[string]]::new()
     foreach ($Root in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'GameShaderRoots.txt')) { $ShaderQueue.Enqueue($Root) }
     while ($ShaderQueue.Count) {
-        $Shader = Get-ProjectAssetPath ($ShaderQueue.Dequeue()) 'Shaders'
-        if ($Assets.Add($Shader)) {
+        $Shader = Get-ProjectAssetPath ($ShaderQueue.Dequeue()) 'Shaders' $Repository
+        if ($ShaderAssets.Add($Shader)) {
+            if (-not $Assets.Add($Shader)) { throw "Project dependency conflicts with an engine shader: $Shader" }
             $ShaderDirectory = $Shader.Substring(0, $Shader.LastIndexOf('/'))
             foreach ($Match in Select-String -LiteralPath (Join-Path $Repository $Shader) -Pattern '^\s*#\s*include\s+"([^"]+)"') {
                 $ShaderQueue.Enqueue($ShaderDirectory + '/' + $Match.Matches[0].Groups[1].Value)
@@ -160,7 +195,8 @@ Invoke-PackageBuild $BuildOptions
 
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $PackageDirectory = New-Item -ItemType Directory -Path $OutputDirectory -Force
-$PackageName = if ($GameAssetPath) { 'GYGame-' + $LevelFile.BaseName } else { 'GYEngine' }
+$PackageName = if ($ProjectFile) { 'GYGame-' + $ProjectFile.BaseName } `
+    elseif ($GameAssetPath) { 'GYGame-' + [IO.Path]::GetFileNameWithoutExtension($GameAssetPath) } else { 'GYEngine' }
 $Package = Join-Path $PackageDirectory.FullName ('{0}-Win64-{1}.zip' -f $PackageName, (Get-Date -Format 'yyyyMMdd-HHmmssfff'))
 $TemporaryPackage = "$Package.$([Guid]::NewGuid().ToString('N')).partial"
 try {
@@ -175,7 +211,8 @@ try {
             $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Archive, $File.FullName, $File.Name)
         }
         foreach ($Name in $Assets | Sort-Object) {
-            $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Archive, (Join-Path $Repository $Name), $Name)
+            $SourceRoot = if ($ShaderAssets.Contains($Name)) { $Repository } else { $AssetProjectRoot }
+            $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Archive, (Join-Path $SourceRoot $Name), $Name)
         }
         if ($GameAssetPath) {
             $Startup = $Archive.CreateEntry('GameStartup.txt').Open()

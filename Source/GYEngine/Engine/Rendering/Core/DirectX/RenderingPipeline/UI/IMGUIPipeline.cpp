@@ -30,7 +30,7 @@ HRESULT FIMGUIPipeline::Initialize()
 	ImGui::CreateContext();
 
 	// guoyu:用户布局保存在 Saved。首次启动时按实际视口生成默认停靠布局。
-	static const std::string EditorIniPath = FEnginePathHelper::GetEngineRootPath() + "\\Saved\\imgui.ini";
+	static const std::string EditorIniPath = FEnginePathHelper::GetEngineSavedPath() + "\\imgui.ini";
 	ImGui::GetIO().IniFilename = EditorIniPath.c_str();
 
 	//元件的颜色初始化

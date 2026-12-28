@@ -16,10 +16,10 @@ GScalingArrow::GScalingArrow()
 void GScalingArrow::CreateMesh()
 {
 	string MeshPath = FEnginePathHelper::ResolveAbsolutePath(
-		FEnginePathHelper::GetEngineContentPath() + "\\Handle\\ScalingArrow.fbx");
+		FEnginePathHelper::GetEngineBuiltinContentPath() + "\\Handle\\ScalingArrow.fbx");
 
 	string AnyAxisMeshPath = FEnginePathHelper::ResolveAbsolutePath(
-		FEnginePathHelper::GetEngineContentPath() + "\\Handle\\AnyAxis_Type_1.fbx");
+		FEnginePathHelper::GetEngineBuiltinContentPath() + "\\Handle\\AnyAxis_Type_1.fbx");
 
 	FIEParam IEParam;
 	IEParam.bOriginalCoordinate = false;

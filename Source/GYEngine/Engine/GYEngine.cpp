@@ -7,6 +7,7 @@
 #include "Timer.h"
 
 #if EDITOR_ENGINE
+#include "Core/GameProject.h"
 #include "Core/Level.h"
 #include <shellapi.h>
 #include <cstdio>
@@ -15,11 +16,37 @@
 
 namespace
 {
+	bool WriteCommandReceipt(const wchar_t* Path, const std::string& Text)
+	{
+		if (Text.size() > (std::numeric_limits<DWORD>::max)())
+		{
+			std::fprintf(stderr, "The result exceeds the supported size.\n");
+			return false;
+		}
+		const HANDLE Output = CreateFileW(Path, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+		if (Output == INVALID_HANDLE_VALUE)
+		{
+			std::fprintf(stderr, "Could not create the result file (Windows error %lu).\n", GetLastError());
+			return false;
+		}
+		DWORD BytesWritten = 0;
+		const bool bWritten = WriteFile(Output, Text.data(), static_cast<DWORD>(Text.size()), &BytesWritten, nullptr) &&
+			BytesWritten == Text.size();
+		CloseHandle(Output);
+		if (!bWritten)
+		{
+			DeleteFileW(Path);
+			std::fprintf(stderr, "Could not completely write the result file.\n");
+		}
+		return bWritten;
+	}
+
 	int WriteGameDependencyManifest(int Count, wchar_t** Arguments)
 	{
-		if (Count != 4)
+		const bool bUseProject = Count == 6 && std::wstring_view(Arguments[4]) == L"--project";
+		if (Count != 4 && !bUseProject)
 		{
-			std::fprintf(stderr, "Usage: --list-game-dependencies <level> <new-manifest>\n");
+			std::fprintf(stderr, "Usage: --list-game-dependencies <level> <new-manifest> [--project <file.gyproject>]\n");
 			return 1;
 		}
 		try
@@ -27,7 +54,8 @@ namespace
 			CLevel Level;
 			std::vector<std::filesystem::path> Files;
 			std::string Error;
-			if (!Level.Load(Arguments[2], Error) || !Level.CollectGameDependencies(Arguments[2], Files, Error))
+			if ((bUseProject && !FGameProject::Open(Arguments[5], Error)) ||
+				!Level.Load(Arguments[2], Error) || !Level.CollectGameDependencies(Arguments[2], Files, Error))
 			{
 				std::fprintf(stderr, "%s\n", Error.c_str());
 				return 1;
@@ -38,32 +66,37 @@ namespace
 				Manifest += Path.generic_u8string();
 				Manifest += '\n';
 			}
-			if (Manifest.size() > (std::numeric_limits<DWORD>::max)())
-			{
-				std::fprintf(stderr, "The dependency manifest exceeds the supported size.\n");
-				return 1;
-			}
-			const HANDLE Output = CreateFileW(Arguments[3], GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-			if (Output == INVALID_HANDLE_VALUE)
-			{
-				std::fprintf(stderr, "Could not create the dependency manifest (Windows error %lu).\n", GetLastError());
-				return 1;
-			}
-			DWORD BytesWritten = 0;
-			const bool bWritten = WriteFile(Output, Manifest.data(), static_cast<DWORD>(Manifest.size()), &BytesWritten, nullptr) &&
-				BytesWritten == Manifest.size();
-			CloseHandle(Output);
-			if (!bWritten)
-			{
-				DeleteFileW(Arguments[3]);
-				std::fprintf(stderr, "Could not completely write the dependency manifest.\n");
-				return 1;
-			}
-			return 0;
+			return WriteCommandReceipt(Arguments[3], Manifest) ? 0 : 1;
 		}
 		catch (const std::exception& Error)
 		{
 			std::fprintf(stderr, "Could not collect game dependencies: %s\n", Error.what());
+			return 1;
+		}
+	}
+
+	int RunProjectCommand(std::wstring_view Mode, int Count, wchar_t** Arguments)
+	{
+		const bool bCreate = Mode == L"--create-project";
+		if (Count != (bCreate ? 3 : 4))
+		{
+			std::fprintf(stderr, "Usage: --create-project <file.gyproject> | --get-project-startup <file.gyproject> <new-receipt>\n");
+			return 1;
+		}
+		try
+		{
+			std::string Error;
+			FGameProject Project;
+			if (!(bCreate ? FGameProject::Create(Arguments[2], Error) : FGameProject::Read(Arguments[2], Project, Error)))
+			{
+				std::fprintf(stderr, "%s\n", Error.c_str());
+				return 1;
+			}
+			return bCreate || WriteCommandReceipt(Arguments[3], Project.StartupLevel.generic_u8string() + '\n') ? 0 : 1;
+		}
+		catch (const std::exception& Error)
+		{
+			std::fprintf(stderr, "Could not process the game project: %s\n", Error.what());
 			return 1;
 		}
 	}
@@ -169,10 +202,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE prevInstance, PSTR cmdLine, in
 	int ArgumentCount = 0;
 	if (auto* Arguments = CommandLineToArgvW(GetCommandLineW(), &ArgumentCount))
 	{
-		const bool bDependencyCommand = ArgumentCount > 1 && std::wstring_view(Arguments[1]) == L"--list-game-dependencies";
-		const int Result = bDependencyCommand ? WriteGameDependencyManifest(ArgumentCount, Arguments) : 0;
+		const std::wstring_view Mode = ArgumentCount > 1 ? Arguments[1] : L"";
+		const bool bDependencyCommand = Mode == L"--list-game-dependencies";
+		const bool bProjectCommand = Mode == L"--create-project" || Mode == L"--get-project-startup";
+		const int Result = bDependencyCommand ? WriteGameDependencyManifest(ArgumentCount, Arguments) :
+			bProjectCommand ? RunProjectCommand(Mode, ArgumentCount, Arguments) : 0;
 		LocalFree(Arguments);
-		if (bDependencyCommand)
+		if (bDependencyCommand || bProjectCommand)
 		{
 			return Result;
 		}

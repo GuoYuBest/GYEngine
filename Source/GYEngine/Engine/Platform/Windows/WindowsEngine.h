@@ -73,7 +73,7 @@ protected:
 	};
 	bool CanQueueActorEdit() const;
 	bool EditActorInLevel(const FActorEditRequest& Request, std::string& Error);
-	bool ConfigureStartupScene();
+	bool ConfigureStartupScene(int Count, const LPWSTR* Args);
 	bool SwitchLevel(const std::filesystem::path& Path, std::string& Error);
 	bool BeginPlay(std::string& Error);
 	bool EndPlay(std::string& Error);

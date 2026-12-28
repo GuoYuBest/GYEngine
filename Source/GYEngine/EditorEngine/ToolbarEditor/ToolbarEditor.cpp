@@ -6,6 +6,7 @@
 #include "../../Engine/Interface/DirectXDeviceInterfece.h"
 #include "../../Engine/Actor/Light/RectLight.h"
 #include "../../Engine/Core/Camera.h"
+#include "../../Engine/Core/GameProject.h"
 #include "../../Engine/Core/World.h"
 #include "../../Engine/Platform/Windows/WindowsEngine.h"
 #include "../../Engine/Mesh/Core/Mesh.h"
@@ -58,10 +59,68 @@ namespace
 		return true;
 	}
 
+	std::wstring ProjectArguments(const std::filesystem::path& ProjectFile)
+	{
+		return L"--project \"" + ProjectFile.wstring() + L"\"";
+	}
+
+	std::filesystem::path ChooseFilePath(const std::filesystem::path& Directory, std::wstring FileName,
+		const wchar_t* Filter, const wchar_t* Extension, const wchar_t* Title,
+		bool bSave, bool bConfirmReplace, std::string& Error)
+	{
+		FileName.resize(32768, L'\0');
+		OPENFILENAMEW Dialog{};
+		Dialog.lStructSize = sizeof(Dialog);
+		Dialog.hwndOwner = IDirectXDeviceInterfece{}.GetMainWindowHandle();
+		Dialog.lpstrFilter = Filter;
+		Dialog.nFilterIndex = 1;
+		Dialog.lpstrInitialDir = Directory.empty() ? nullptr : Directory.c_str();
+		Dialog.lpstrFile = FileName.data();
+		Dialog.nMaxFile = static_cast<DWORD>(FileName.size());
+		Dialog.lpstrTitle = Title;
+		Dialog.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR |
+			(!bSave ? OFN_FILEMUSTEXIST : 0) | (bSave && bConfirmReplace ? OFN_OVERWRITEPROMPT : 0);
+		if (!(bSave ? GetSaveFileNameW(&Dialog) : GetOpenFileNameW(&Dialog)))
+		{
+			const DWORD DialogError = CommDlgExtendedError();
+			if (DialogError)
+			{
+				Error = "Could not open the file picker (Windows error " + std::to_string(DialogError) + ").";
+			}
+			return {};
+		}
+
+		std::filesystem::path Path(FileName.c_str());
+		if (bSave && !Path.has_extension())
+		{
+			Path.replace_extension(Extension);
+			if (bConfirmReplace)
+			{
+				std::error_code PathError;
+				const bool bExists = std::filesystem::exists(Path, PathError);
+				if (PathError)
+				{
+					Error = "Could not check the save destination.";
+					return {};
+				}
+				if (bExists && MessageBoxW(Dialog.hwndOwner, (L"Replace " + Path.filename().wstring() + L"?").c_str(),
+					Title, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+				{
+					return {};
+				}
+			}
+		}
+		if (_wcsicmp(Path.extension().c_str(), Extension) != 0)
+		{
+			Error = "Choose a file with the " + std::filesystem::path(Extension).u8string() + " extension.";
+			return {};
+		}
+		return Path;
+	}
+
 	std::filesystem::path ChooseLevelPath(const std::filesystem::path& CurrentPath, bool bSave, std::string& Error,
 		const wchar_t* Title = nullptr)
 	{
-		const auto& Extension = CLevel::FileExtension;
 		auto Directory = CurrentPath.empty() ? CLevel::GetContentDirectory() : CurrentPath.parent_path();
 		std::error_code DirectoryError;
 		if (!std::filesystem::is_directory(Directory, DirectoryError))
@@ -73,51 +132,48 @@ namespace
 		{
 			FileName = CurrentPath.empty() ? L"Untitled.gylevel" : CurrentPath.filename().wstring();
 		}
-		FileName.resize(32768, L'\0');
-		OPENFILENAMEW Dialog{};
-		Dialog.lStructSize = sizeof(Dialog);
-		Dialog.hwndOwner = IDirectXDeviceInterfece{}.GetMainWindowHandle();
-		Dialog.lpstrFilter = L"GYEngine Level (*.gylevel)\0*.gylevel\0";
-		Dialog.nFilterIndex = 1;
-		Dialog.lpstrInitialDir = Directory.c_str();
-		Dialog.lpstrFile = FileName.data();
-		Dialog.nMaxFile = static_cast<DWORD>(FileName.size());
-		Dialog.lpstrTitle = Title ? Title : (bSave ? L"Save Level As" : L"Open Level");
-		Dialog.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR |
-			(bSave ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
-		if (!(bSave ? GetSaveFileNameW(&Dialog) : GetOpenFileNameW(&Dialog)))
-		{
-			const DWORD DialogError = CommDlgExtendedError();
-			if (DialogError)
-			{
-				Error = "Could not open the Level file picker (Windows error " + std::to_string(DialogError) + ").";
-			}
-			return {};
-		}
+		return ChooseFilePath(Directory, std::move(FileName), L"GYEngine Level (*.gylevel)\0*.gylevel\0",
+			CLevel::FileExtension, Title ? Title : (bSave ? L"Save Level As" : L"Open Level"), bSave, true, Error);
+	}
 
-		std::filesystem::path Path(FileName.c_str());
-		if (bSave && !Path.has_extension())
+	void OpenProjectWindow(bool bCreate, std::string& Message)
+	{
+		const auto* ActiveProject = FGameProject::GetActive();
+		const auto Parent = ActiveProject ? ActiveProject->FilePath.parent_path().parent_path() : std::filesystem::path{};
+		auto ProjectFile = ChooseFilePath(Parent, bCreate ? L"MyGame.gyproject" : L"",
+			L"GYEngine Project (*.gyproject)\0*.gyproject\0", FGameProject::FileExtension,
+			bCreate ? L"New Project - Choose Parent Folder and Project Name" : L"Open Project",
+			bCreate, false, Message);
+		if (ProjectFile.empty())
 		{
-			Path.replace_extension(Extension);
-			std::error_code PathError;
-			const bool bExists = std::filesystem::exists(Path, PathError);
-			if (PathError)
+			return;
+		}
+		if (bCreate)
+		{
+			ProjectFile = ProjectFile.parent_path() / ProjectFile.stem() / ProjectFile.filename();
+			if (!FGameProject::Create(ProjectFile, Message))
 			{
-				Error = "Could not check the Level destination.";
-				return {};
-			}
-			if (bExists && MessageBoxW(Dialog.hwndOwner, (L"Replace " + Path.filename().wstring() + L"?").c_str(),
-				L"Save Level As", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
-			{
-				return {};
+				return;
 			}
 		}
-		if (_wcsicmp(Path.extension().c_str(), Extension) != 0)
+		else
 		{
-			Error = "Choose a filename with the .gylevel extension.";
-			return {};
+			FGameProject Project;
+			if (!FGameProject::Read(ProjectFile, Project, Message))
+			{
+				return;
+			}
+			ProjectFile = Project.FilePath;
+			std::error_code FileError;
+			if (ActiveProject && std::filesystem::equivalent(ProjectFile, ActiveProject->FilePath, FileError))
+			{
+				return;
+			}
 		}
-		return Path;
+		if (!LaunchSceneWindow(ProjectArguments(ProjectFile), Message) && bCreate)
+		{
+			Message = "Project created at " + ProjectFile.u8string() + ".\n" + Message;
+		}
 	}
 
 	bool SaveCurrentLevel(CWorld& World, bool bSaveAs, std::string& Error)
@@ -127,11 +183,21 @@ namespace
 		{
 			Path = ChooseLevelPath(Path, true, Error);
 		}
-		if (Path.empty() || !World.SaveLevel(Path, Error))
+		if (Path.empty())
 		{
 			return false;
 		}
-		const auto Title = L"GYEngine - " + Path.stem().wstring();
+		if (!FGameProject::IsProjectLevel(Path, false))
+		{
+			Error = "Save the Level inside the active project's Content folder.";
+			return false;
+		}
+		if (!World.SaveLevel(Path, Error))
+		{
+			return false;
+		}
+		const auto* Project = FGameProject::GetActive();
+		const auto Title = L"GYEngine - " + (Project ? Project->FilePath.stem().wstring() + L" - " : L"") + Path.stem().wstring();
 		SetWindowTextW(IDirectXDeviceInterfece{}.GetMainWindowHandle(), Title.c_str());
 		return true;
 	}
@@ -168,6 +234,11 @@ bool LevelEditor::OpenLevel(const std::filesystem::path& Path, std::string& Erro
 		Error = "Could not find the Level file: " + Path.filename().u8string();
 		return false;
 	}
+	if (!FGameProject::IsProjectLevel(Path, true))
+	{
+		Error = "Open a Level from the active project's Content folder.";
+		return false;
+	}
 	if (PendingLevelPath)
 	{
 		Error = "A Level switch is already pending.";
@@ -189,6 +260,7 @@ void FToolbarEditor::InitializeEditor()
 
 void FToolbarEditor::StartGamePackage(const std::filesystem::path& LevelPath, std::string& Message)
 {
+	const auto* Project = FGameProject::GetActive();
 	const auto Root = std::filesystem::path(FEnginePathHelper::GetEngineShadersPath()).parent_path();
 	const auto Script = Root / L"Tools" / L"PackageGame.ps1";
 	std::error_code FileError;
@@ -206,7 +278,7 @@ void FToolbarEditor::StartGamePackage(const std::filesystem::path& LevelPath, st
 		return;
 	}
 	const auto PowerShell = std::filesystem::path(SystemDirectory) / L"WindowsPowerShell" / L"v1.0" / L"powershell.exe";
-	const auto Saved = Root / L"Saved";
+	const std::filesystem::path Saved(FEnginePathHelper::GetEngineSavedPath());
 	std::filesystem::create_directories(Saved, FileError);
 	if (FileError)
 	{
@@ -268,8 +340,10 @@ void FToolbarEditor::StartGamePackage(const std::filesystem::path& LevelPath, st
 	}
 
 	// All quoted paths name files and therefore cannot contain quotes or end in a backslash.
+	const auto& SourcePath = Project ? Project->FilePath : LevelPath;
+	const wchar_t* SourceArgument = Project ? L" -Project \"" : L" -Level \"";
 	std::wstring Command = L"\"" + PowerShell.wstring() + L"\" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File \"" +
-		Script.wstring() + L"\" -Level \"" + LevelPath.wstring() + L"\" -ResultFile \"" + PackageResultPath.wstring() + L"\"";
+		Script.wstring() + L"\"" + SourceArgument + SourcePath.wstring() + L"\" -ResultFile \"" + PackageResultPath.wstring() + L"\"";
 	PROCESS_INFORMATION Child{};
 	if (!CreateProcessW(PowerShell.c_str(), Command.data(), nullptr, nullptr, TRUE,
 		CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, Root.c_str(), &Startup.StartupInfo, &Child))
@@ -358,6 +432,7 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 	const bool bPlaying = Engine && Engine->IsPlaying();
 	const bool bPlayPending = Engine && Engine->HasPendingPlayTransition();
 	auto* World = Engine ? Engine->GetWorld() : nullptr;
+	const auto* Project = FGameProject::GetActive();
 	std::string LevelMessage = std::exchange(LevelSwitchError, {});
 	if (!bPlaying)
 	{
@@ -366,6 +441,53 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 	if (ImGui::BeginMainMenuBar())
 	{
 		const bool bCanEdit = !bPlaying && !bPlayPending;
+		if (ImGui::BeginMenu("Project", bCanEdit))
+		{
+			if (ImGui::MenuItem("New Project..."))
+			{
+				OpenProjectWindow(true, LevelMessage);
+			}
+			if (ImGui::MenuItem("Open Project..."))
+			{
+				OpenProjectWindow(false, LevelMessage);
+			}
+			if (Project)
+			{
+				ImGui::Separator();
+				ImGui::TextDisabled("Startup Level: %s", Project->StartupLevel.filename().u8string().c_str());
+				if (ImGui::MenuItem("Set Current Level as Startup", nullptr, false, World && !World->GetLevelPath().empty()))
+				{
+					if (World->HasUnsavedLevelChanges())
+					{
+						LevelMessage = "Save the current Level before setting it as the startup Level.";
+					}
+					else if (FGameProject::SetStartupLevel(World->GetLevelPath(), LevelMessage))
+					{
+						LevelMessage = "Startup Level set to " + World->GetLevelPath().filename().u8string() + ".";
+					}
+				}
+				if (ImGui::MenuItem(PackageProcess ? "Packaging Game..." : "Package Game...", nullptr, false, !PackageProcess))
+				{
+					FGameProject SavedProject;
+					if (FGameProject::Read(Project->FilePath, SavedProject, LevelMessage))
+					{
+						std::error_code FileError;
+						if (World && !World->GetLevelPath().empty() &&
+							std::filesystem::equivalent(World->GetLevelPath(), SavedProject.StartupLevel, FileError) &&
+							World->HasUnsavedLevelChanges())
+						{
+							LevelMessage = "Save changes to the startup Level before packaging it.";
+						}
+						else
+						{
+							StartGamePackage(SavedProject.StartupLevel, LevelMessage);
+						}
+					}
+				}
+			}
+			ImGui::EndMenu();
+		}
+
 		if (ImGui::BeginMenu("Windows", bCanEdit))
 		{
 			ImGui::MenuItem("Place Actors", nullptr, &WindowVisibility.bPlaceActors);
@@ -385,7 +507,7 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 		{
 			if (ImGui::MenuItem("New Level"))
 			{
-				LaunchSceneWindow(L"--new-level", LevelMessage);
+				LaunchSceneWindow(Project ? ProjectArguments(Project->FilePath) + L" --new-level" : L"--new-level", LevelMessage);
 			}
 			if (ImGui::MenuItem("Open Level..."))
 			{
@@ -404,7 +526,7 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 					LevelMessage = "Saved " + World->GetLevelPath().filename().u8string() + ".";
 				}
 			}
-			if (ImGui::MenuItem(PackageProcess ? "Packaging Game..." : "Package Game...", nullptr, false, !PackageProcess))
+			if (!Project && ImGui::MenuItem(PackageProcess ? "Packaging Game..." : "Package Game...", nullptr, false, !PackageProcess))
 			{
 				const auto CurrentPath = World ? World->GetLevelPath() : std::filesystem::path{};
 				const auto Path = ChooseLevelPath(CurrentPath, false, LevelMessage, L"Choose Startup Level");
@@ -422,7 +544,6 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 					}
 				}
 			}
-			ImGui::Separator();
 			const struct { const char* Label; const wchar_t* Filename; } BuiltInLevels[] = {
 				{ "Gallery", L"Gallery.gylevel" },
 				{ "Material Test", L"MaterialTest.gylevel" },
@@ -431,11 +552,15 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 				{ "Alternate Indoor Test", L"AlternateIndoorTest.gylevel" },
 				{ "Advanced Lighting Test", L"AdvancedLightingTest.gylevel" }
 			};
-			for (const auto& Entry : BuiltInLevels)
+			if (!Project)
 			{
-				if (ImGui::MenuItem(Entry.Label))
+				ImGui::Separator();
+				for (const auto& Entry : BuiltInLevels)
 				{
-					LevelEditor::OpenLevel(CLevel::GetContentDirectory() / Entry.Filename, LevelMessage);
+					if (ImGui::MenuItem(Entry.Label))
+					{
+						LevelEditor::OpenLevel(CLevel::GetContentDirectory() / Entry.Filename, LevelMessage);
+					}
 				}
 			}
 			ImGui::EndMenu();

@@ -9,7 +9,7 @@ CPointLightComponent::CPointLightComponent()
 {
 #if EDITOR_ENGINE
 	//读取模型资源
-	string MeshPath = FEnginePathHelper::GetEngineContentPath() + "/PointMesh.obj";
+	string MeshPath = FEnginePathHelper::GetEngineBuiltinContentPath() + "/PointMesh.obj";
 
 	BUILD_OBJECT_PARAMETERS_BY_COMPONENT(, this);
 

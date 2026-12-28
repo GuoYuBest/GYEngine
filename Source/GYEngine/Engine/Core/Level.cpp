@@ -1117,6 +1117,45 @@ std::filesystem::path CLevel::GetContentDirectory()
 }
 
 #if EDITOR_ENGINE
+CLevel CLevel::MakeProjectStarter()
+{
+	CLevel Level;
+	Level.Settings.CameraPosition = {0.f, 8.f, -18.f};
+	constexpr float ForwardY = -0.4061385f;
+	constexpr float ForwardZ = 0.9138115f;
+	Level.Settings.CameraForward = {0.f, ForwardY, ForwardZ};
+	Level.Settings.CameraUp = {0.f, ForwardZ, -ForwardY};
+
+	FLevelActorRecord Ground;
+	Ground.Type = ELevelActorType::Plane;
+	Ground.Name = "Level Ground";
+	Ground.Layer = RENDERLAYER_OPAQUE;
+	Ground.Mesh = {{30., 30., 2., 2., 0., 0.}, {}, true, true};
+	FLevelMaterial Surface;
+	Surface.Type = EMaterialType::Lambert;
+	Surface.Display = TriangleDisplay;
+	Surface.BaseColor = fvector_4d(0.45f, 0.45f, 0.45f, 1.f);
+	Surface.Specular = fvector_3d(0.f);
+	Surface.Fresnel = fvector_3d(0.f);
+	Surface.Roughness = 0.7f;
+	XMStoreFloat4x4(&Surface.Transform, XMMatrixIdentity());
+	Ground.Materials.push_back(std::move(Surface));
+	Level.Actors.push_back(std::move(Ground));
+
+	FLevelActorRecord Light;
+	Light.Type = ELevelActorType::DirectionalLight;
+	Light.Name = "Directional Light";
+	Light.Root.Position = {0.f, 12.f, -8.f};
+	const auto Basis = XMMatrixRotationRollPitchYaw(XM_PIDIV4, XMConvertToRadians(-35.f), 0.f);
+	XMStoreFloat3(&Light.Root.Right, Basis.r[0]);
+	XMStoreFloat3(&Light.Root.Up, Basis.r[1]);
+	XMStoreFloat3(&Light.Root.Forward, Basis.r[2]);
+	Light.Component = Light.Root;
+	Light.Intensity = fvector_3d(1.5f);
+	Level.Actors.push_back(std::move(Light));
+	return Level;
+}
+
 bool CLevel::RemoveActor(const CWorld& World, const GActorObject& Actor, std::string& Error)
 {
 	size_t ActorIndex;
@@ -1163,7 +1202,7 @@ bool CLevel::CollectGameDependencies(const fs::path& LevelPath, std::vector<fs::
 {
 	Error.clear();
 	std::error_code FileError;
-	const auto Root = fs::canonical(fs::path(FEnginePathHelper::GetEngineShadersPath()).parent_path(), FileError);
+	const auto Root = fs::canonical(FEnginePathHelper::GetProjectRootPath(), FileError);
 	if (FileError)
 	{
 		Error = "Could not resolve the development project root.";

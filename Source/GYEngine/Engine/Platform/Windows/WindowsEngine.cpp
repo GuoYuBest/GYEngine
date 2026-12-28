@@ -23,6 +23,7 @@
 #include <shellapi.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -33,6 +34,7 @@
 
 #if EDITOR_ENGINE
 #include "../../Core/DefaultScene.h"
+#include "../../Core/GameProject.h"
 #include "../../Core/AdvancedLightingScene.h"
 #include "../../Core/IndoorBakeRecipe.h"
 #include "../../Mesh/Core/Mesh.h"
@@ -226,6 +228,28 @@ int CWindowsEngine::PreInitialize(FWinMainCommandParameters InParameters)
 	//自适应屏幕大小绑定
 	OnResetSizeDelegate.AddFunction(this, &CWindowsEngine::OnResize);
 
+#if EDITOR_ENGINE
+	int Count = 0;
+	const std::unique_ptr<LPWSTR, decltype(&LocalFree)> CommandLine(CommandLineToArgvW(GetCommandLineW(), &Count), &LocalFree);
+	const LPWSTR* Args = CommandLine.get();
+	std::string ProjectError;
+	if (!Args)
+	{
+		ProjectError = "Could not read engine command line.";
+	}
+	else if (Count > 1 && std::wstring_view(Args[1]) == L"--project")
+	{
+		if (Count < 3)
+		{
+			ProjectError = "Usage: --project <file.gyproject> [scene options].";
+		}
+		else if (FGameProject::Open(Args[2], ProjectError))
+		{
+			Args += 2;
+			Count -= 2;
+		}
+	}
+#endif
 	InitializeEnginePaths();
 
 	//日志系统初始化
@@ -237,7 +261,17 @@ int CWindowsEngine::PreInitialize(FWinMainCommandParameters InParameters)
 	Engine_Log("Log Init.");
 
 #if EDITOR_ENGINE
-	if (!ConfigureStartupScene())
+	if (!ProjectError.empty())
+	{
+		Engine_Log_Error("%s", ProjectError.c_str());
+		std::fprintf(stderr, "%s\n", ProjectError.c_str());
+		return 1;
+	}
+	if (const auto* Project = FGameProject::GetActive())
+	{
+		Engine_Log("Active game project: %s", Project->FilePath.u8string().c_str());
+	}
+	if (!ConfigureStartupScene(Count, Args))
 	{
 		return 1;
 	}
@@ -311,15 +345,8 @@ bool CWindowsEngine::ConfigureLevelCapture(const std::filesystem::path& OutputDi
 }
 
 #if EDITOR_ENGINE
-bool CWindowsEngine::ConfigureStartupScene()
+bool CWindowsEngine::ConfigureStartupScene(int Count, const LPWSTR* Args)
 {
-	int Count = 0;
-	LPWSTR* Args = CommandLineToArgvW(GetCommandLineW(), &Count);
-	if (!Args)
-	{
-		Engine_Log_Error("Could not read engine command line.");
-		return false;
-	}
 	const std::wstring_view Mode = Count > 1 ? Args[1] : L"";
 	const bool bOpenLevel = Mode == L"--open-level";
 	bPlayBaseline = Mode == L"--play-baseline";
@@ -334,7 +361,6 @@ bool CWindowsEngine::ConfigureStartupScene()
 		{
 			LevelExportPath = std::filesystem::absolute(Args[3], Error);
 		}
-		LocalFree(Args);
 		if (Error || LevelExportPath.extension() != CLevel::FileExtension ||
 			std::filesystem::exists(LevelExportPath, Error) || Error)
 		{
@@ -369,7 +395,6 @@ bool CWindowsEngine::ConfigureStartupScene()
 				}
 			}
 		}
-		LocalFree(Args);
 		if (!bValidArguments || PathError || (!bNewLevel &&
 			_wcsicmp(StartupLevelPath.extension().c_str(), CLevel::FileExtension) != 0))
 		{
@@ -382,7 +407,11 @@ bool CWindowsEngine::ConfigureStartupScene()
 	const bool bTestSceneRequested = Mode == L"--test-scene";
 	if (!bCaptureRequested && !bTestSceneRequested)
 	{
-		LocalFree(Args);
+		if (const auto* Project = FGameProject::GetActive())
+		{
+			StartupLevelPath = Project->StartupLevel;
+			return true;
+		}
 		const auto GalleryLevel = CLevel::GetContentDirectory() / L"Gallery.gylevel";
 		std::error_code Error;
 		if (std::filesystem::exists(GalleryLevel, Error))
@@ -399,7 +428,6 @@ bool CWindowsEngine::ConfigureStartupScene()
 
 	const int RequiredCount = bCaptureRequested ? 4 : 3;
 	const auto ExplainUsage = [&]() {
-		LocalFree(Args);
 		Engine_Log_Error("Usage: %s", bCaptureRequested
 			? "GYEngine.exe --lighting-baseline <scene> <new-output-directory> [lighting-options] [indoor-bake.dds]"
 			: "GYEngine.exe --test-scene <scene> [lighting-options] [indoor-bake.dds]");
@@ -437,13 +465,11 @@ bool CWindowsEngine::ConfigureStartupScene()
 	}
 	if (bTestSceneRequested)
 	{
-		LocalFree(Args);
 		bTestScene = true;
 		return true;
 	}
 
 	const std::filesystem::path OutputDirectory(Args[3]);
-	LocalFree(Args);
 
 	return ConfigureLevelCapture(OutputDirectory);
 }
@@ -505,7 +531,8 @@ int CWindowsEngine::PostInitialize()
 	}
 
 #if EDITOR_ENGINE
-	if (EditorEngine && !bLightingBaseline && LevelExportPath.empty())
+	const bool bNewProjectLevel = bNewLevel && FGameProject::GetActive();
+	if (EditorEngine && !bLightingBaseline && LevelExportPath.empty() && !bNewProjectLevel)
 	{
 		EditorEngine->InitializeOperationHandles(*World);
 	}
@@ -553,7 +580,20 @@ int CWindowsEngine::PostInitialize()
 	}
 	else if (bNewLevel)
 	{
-		PopulateNewLevelScene(*World);
+		if (bNewProjectLevel)
+		{
+			std::string Error;
+			if (!World->LoadProjectStarter(Error))
+			{
+				Engine_Log_Error("Could not create a project Level: %s", Error.c_str());
+				return 1;
+			}
+			EditorEngine->InitializeOperationHandles(*World);
+		}
+		else
+		{
+			PopulateNewLevelScene(*World);
+		}
 	}
 	else if (StartupLevelPath.empty())
 	{
@@ -1128,7 +1168,9 @@ bool CWindowsEngine::SwitchLevel(const std::filesystem::path& Path, std::string&
 	delete PreviousWorld;
 	World->InitializeLevelObjects();
 	World->RememberLevelState();
-	const auto Title = L"GYEngine - " + Path.stem().wstring();
+	const auto* Project = FGameProject::GetActive();
+	const auto Prefix = Project ? L"GYEngine - " + Project->FilePath.stem().wstring() + L" - " : L"GYEngine - ";
+	const auto Title = Prefix + Path.stem().wstring();
 	SetWindowTextW(MainWindowHandle, Title.c_str());
 	if (bLightingBaseline)
 	{
@@ -1482,10 +1524,15 @@ bool CWindowsEngine::CreateMainWindow(FWinMainCommandParameters InParameters)
 	}
 
 #if EDITOR_ENGINE
-	const std::wstring WindowTitle = !StartupLevelPath.empty()
+	std::wstring WindowTitle = !StartupLevelPath.empty()
 		? L"GYEngine - " + StartupLevelPath.stem().wstring()
 		: bNewLevel ? L"GYEngine - Untitled Level"
 		: bTestScene ? GetTestSceneWindowTitle(LightingScene) : EngineWindowName;
+	if (const auto* Project = FGameProject::GetActive())
+	{
+		WindowTitle = L"GYEngine - " + Project->FilePath.stem().wstring() + L" - " +
+			(StartupLevelPath.empty() ? std::wstring(L"Untitled Level") : StartupLevelPath.stem().wstring());
+	}
 	const bool bShowWindow = !bLightingBaseline && LevelExportPath.empty();
 #else
 	const std::wstring WindowTitle = L"GYGame - " + StartupLevelPath.stem().wstring();

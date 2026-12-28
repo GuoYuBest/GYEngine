@@ -11,7 +11,7 @@ CSpotLightComponent::CSpotLightComponent()
 {
 #if EDITOR_ENGINE
 	//读取模型资源
-	string MeshPath = FEnginePathHelper::GetEngineContentPath()+"/SpotMesh.obj";
+	string MeshPath = FEnginePathHelper::GetEngineBuiltinContentPath()+"/SpotMesh.obj";
 
 	BUILD_OBJECT_PARAMETERS_BY_COMPONENT(, this);
 

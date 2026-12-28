@@ -64,7 +64,7 @@ namespace
 		}
 	}
 
-	void StartBake(CWorld& World, const std::filesystem::path& Root)
+	void StartBake(CWorld& World, const std::filesystem::path& Saved)
 	{
 		if (!IsValidName(Window.Name))
 		{
@@ -76,7 +76,7 @@ namespace
 		GetSystemTimeAsFileTime(&FileTime);
 		const auto Stamp = (uint64_t(FileTime.dwHighDateTime) << 32) | FileTime.dwLowDateTime;
 		// Write a new version so an interrupted bake leaves the last valid recipe and DDS together.
-		const auto BasePath = Root / "Saved" / (std::string("IndoorBake_") + Window.Name + "_" +
+		const auto BasePath = Saved / (std::string("IndoorBake_") + Window.Name + "_" +
 			std::to_string(Stamp) + "_" + std::to_string(GetCurrentProcessId()));
 		auto Recipe = BasePath;
 		Recipe.replace_extension(".inl");
@@ -87,7 +87,8 @@ namespace
 
 		Window.BakingPath = BasePath;
 		Window.BakingPath.replace_extension(".dds");
-		const auto Tool = Root / "Tools" / "BakeIndoorCorner.py";
+		const std::filesystem::path EngineRoot(FEnginePathHelper::GetEngineRootPath());
+		const auto Tool = EngineRoot / "Tools" / "BakeIndoorCorner.py";
 		std::error_code FileError;
 		if (!std::filesystem::is_regular_file(Tool, FileError))
 		{
@@ -101,7 +102,7 @@ namespace
 		Startup.cb = sizeof(Startup);
 		PROCESS_INFORMATION Child{};
 		if (!CreateProcessW(nullptr, Command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
-			nullptr, Root.c_str(), &Startup, &Child))
+			nullptr, EngineRoot.c_str(), &Startup, &Child))
 		{
 			Window.Status = "Could not start Python (Windows error " + std::to_string(GetLastError()) + ").";
 			return;
@@ -111,7 +112,7 @@ namespace
 		Window.Status = "Baking static diffuse bounce...";
 	}
 
-	void ApplyBundle(CWorld& World, const std::filesystem::path& Root)
+	void ApplyBundle(CWorld& World, const std::filesystem::path& Saved)
 	{
 		const std::filesystem::path Filename(Window.SavedBundle);
 		if (Filename.empty() || Filename != Filename.filename() || Filename.extension() != L".dds")
@@ -119,7 +120,7 @@ namespace
 			Window.Status = "Enter the filename of a baked DDS in Saved.";
 			return;
 		}
-		const auto Path = Root / "Saved" / Filename;
+		const auto Path = Saved / Filename;
 		FIndoorBakeBounds Bounds;
 		if (!FIndoorBakeRecipe::ValidateBundle(World, Path, Bounds, Window.Status))
 		{
@@ -148,7 +149,7 @@ void FIndoorBakeAuthoring::Draw(CWorld& World)
 		return;
 	}
 
-	const std::filesystem::path Root(FEnginePathHelper::GetEngineRootPath());
+	const std::filesystem::path Saved(FEnginePathHelper::GetEngineSavedPath());
 	if (ImGui::Begin("Indoor Lighting Bake", &Window.bOpen, ImGuiWindowFlags_AlwaysAutoResize))
 	{
 		ImGui::TextWrapped("Bake one static bounce from unrotated PBR boxes, floors and one directional light.");
@@ -157,12 +158,12 @@ void FIndoorBakeAuthoring::Draw(CWorld& World)
 		ImGui::InputText("Bake name", Window.Name, sizeof(Window.Name));
 		if (ImGui::Button("Bake and Save") && !Window.Process)
 		{
-			StartBake(World, Root);
+			StartBake(World, Saved);
 		}
 		ImGui::InputText("Saved DDS", Window.SavedBundle, sizeof(Window.SavedBundle));
 		if (ImGui::Button("Apply Saved Bake"))
 		{
-			ApplyBundle(World, Root);
+			ApplyBundle(World, Saved);
 		}
 		if (!Window.Status.empty())
 		{
