@@ -1,6 +1,7 @@
 #pragma once
 #include "../../Core/RenderingEngine.h"
 #include "../../../../Core/Viewport/ViewportInfo.h"
+#include "GameplayHudRenderer.h"
 #if EDITOR_ENGINE
 #include "../../../Core/DirectX/RenderingPipeline/UI/IMGUIPipeline.h"
 #endif
@@ -56,7 +57,7 @@ public:
 
 	void EnableLightingBaseline(const std::filesystem::path& OutputDirectory);
 	int GetLightingBaselineResult() const;
-	bool BeginSceneReplacement();
+	bool BeginSceneReplacement(bool bReplacePlayingScene = false);
 	bool CommitSceneReplacement();
 	void CancelSceneReplacement();
 #if EDITOR_ENGINE
@@ -171,6 +172,8 @@ protected:
 	ComPtr<ID3D12Resource> SceneColorBuffer;
 	ComPtr<ID3D12DescriptorHeap> SceneColorRTVHeap;
 	ComPtr<ID3D12DescriptorHeap> SceneColorSRVHeap;
+	FGameplayHudRenderer GameplayHudRenderer;
+	HRESULT PreviousGameplayHudResult = S_OK;
 	ComPtr<ID3D12RootSignature> ToneMapRootSignature;
 	ComPtr<ID3D12PipelineState> ToneMapPipeline;
 	ComPtr<ID3D12PipelineState> ScreenLightingPipeline;

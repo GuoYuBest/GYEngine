@@ -1,13 +1,14 @@
 #include "WindowsMessageProcessing.h"
-#include "../../Component/Input/Input.h"
-#if EDITOR_ENGINE
 #include "WindowsEngine.h"
+#include "../../Component/Input/Input.h"
+#include "../../Core/World.h"
+#include "../../GameplayFramework/InputActions.h"
+#include "../../Interface/DirectXDeviceInterfece.h"
+#if EDITOR_ENGINE
 #include "../../../Common/OperationHandleSelectManage.h"
 #include "../../../EditorEngine/EditorEngine.h"
-#include "../../Interface/DirectXDeviceInterfece.h"
 #include "../../../imgui/imgui_internal.h"
 #endif
-#include <array>
 #include <WindowsX.h>
 
 #if EDITOR_ENGINE
@@ -26,7 +27,7 @@ namespace
 	HWND FocusedViewportWindow = nullptr;
 	EViewportPointerOwner PointerOwner = EViewportPointerOwner::None;
 	POINT LastPointerPosition = {};
-	std::array<bool, 256> KeysDown = {};
+	FInputKeyFrame KeyFrame;
 #if EDITOR_ENGINE
 	int LastEditorClickFrame = -1;
 #endif
@@ -134,7 +135,7 @@ namespace
 #if EDITOR_ENGINE
 		const UINT ReleasedButton = PointerOwner == EViewportPointerOwner::Selection ? WM_LBUTTONUP : WM_RBUTTONUP;
 #endif
-		KeysDown.fill(false);
+		KeyFrame = {};
 		EndPointerSession(LastPointerPosition);
 #if EDITOR_ENGINE
 		// guoyu:失去捕获后可能收不到物理松键，通知 ImGui 同步释放它记录的按钮。
@@ -194,10 +195,30 @@ namespace
 		}
 	}
 
+	bool OwnsGameplayF10(HWND Window, WPARAM Key, LPARAM KeyFlags)
+	{
+		if (Key != VK_F10 || (HIWORD(KeyFlags) & KF_ALTDOWN) ||
+			Window != FocusedViewportWindow || EditorOwnsKeyboard())
+		{
+			return false;
+		}
+		const auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+		if (!Engine
+#if EDITOR_ENGINE
+			|| !Engine->IsPlaying()
+#endif
+		)
+		{
+			return false;
+		}
+		const auto* World = Engine->GetWorld();
+		return World && World->GetInputActions().IsBoundTo(VK_F10);
+	}
+
 	void OnViewportKeyDown(HWND Window, WPARAM Key, LPARAM KeyFlags, bool bSystemKey)
 	{
 		// guoyu:仅首次按下建立按键状态，避免已用于导航或面板的按键在自动重复时触发快捷键。
-		if (Window != FocusedViewportWindow || Key >= KeysDown.size() || KeysDown[Key] ||
+		if (Window != FocusedViewportWindow || Key >= KeyFrame.Down.size() || KeyFrame.Down[Key] ||
 			(HIWORD(KeyFlags) & KF_REPEAT) || EditorOwnsKeyboard())
 		{
 			return;
@@ -209,7 +230,8 @@ namespace
 			return;
 		}
 
-		KeysDown[Key] = true;
+		KeyFrame.Down[Key] = true;
+		KeyFrame.Pressed[Key] = true;
 #if EDITOR_ENGINE
 		if (bSystemKey || !ViewportInput::CanUseKeyboardShortcuts())
 		{
@@ -237,7 +259,21 @@ namespace
 
 bool ViewportInput::IsKeyDown(UINT InKey)
 {
-	return FocusedViewportWindow && InKey < KeysDown.size() && KeysDown[InKey] && !EditorOwnsKeyboard();
+	return FocusedViewportWindow && InKey < KeyFrame.Down.size() && KeyFrame.Down[InKey] && !EditorOwnsKeyboard();
+}
+
+FInputKeyFrame ViewportInput::ConsumeKeyFrame()
+{
+	if (!FocusedViewportWindow || EditorOwnsKeyboard())
+	{
+		KeyFrame = {};
+		return {};
+	}
+	// Key edges are latched independently so even a complete tap between two frames is delivered.
+	const FInputKeyFrame Result = KeyFrame;
+	KeyFrame.Pressed.fill(false);
+	KeyFrame.Released.fill(false);
+	return Result;
 }
 
 bool ViewportInput::CanUseKeyboardShortcuts()
@@ -254,7 +290,7 @@ bool ViewportInput::CanUseKeyboardShortcuts()
 
 void ResetViewportInputForLevelSwitch(HWND Window)
 {
-	KeysDown.fill(false);
+	KeyFrame = {};
 	CancelPointerSession(Window);
 }
 
@@ -324,13 +360,25 @@ LRESULT CALLBACK EngineWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
 	}
 	case WM_KEYDOWN:
 	case WM_SYSKEYDOWN:
-		OnViewportKeyDown(hwnd, wParam, lParam, msg == WM_SYSKEYDOWN);
+	{
+		const bool bGameplayF10 = OwnsGameplayF10(hwnd, wParam, lParam);
+		OnViewportKeyDown(hwnd, wParam, lParam, msg == WM_SYSKEYDOWN && !bGameplayF10);
+		if (bGameplayF10)
+		{
+			return 0;
+		}
 		break;
+	}
 	case WM_KEYUP:
 	case WM_SYSKEYUP:
-		if (wParam < KeysDown.size())
+		if (wParam < KeyFrame.Down.size() && KeyFrame.Down[wParam])
 		{
-			KeysDown[wParam] = false;
+			KeyFrame.Down[wParam] = false;
+			KeyFrame.Released[wParam] = true;
+		}
+		if (OwnsGameplayF10(hwnd, wParam, lParam))
+		{
+			return 0;
 		}
 		break;
 	case WM_SETFOCUS:
@@ -346,7 +394,7 @@ LRESULT CALLBACK EngineWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
 		FocusedViewportWindow = nullptr;
 		[[fallthrough]];
 	case WM_CANCELMODE:
-		KeysDown.fill(false);
+		KeyFrame = {};
 		CancelPointerSession(hwnd);
 		break;
 	case WM_CAPTURECHANGED:

@@ -757,5 +757,12 @@ void CEditorEngine::DrawWorkspace()
 	}
 
 	ImGui::End();
+#if EDITOR_ENGINE
+	SceneViewportRect = {
+		std::lround(ScenePosition.x - Viewport->Pos.x), std::lround(ScenePosition.y - Viewport->Pos.y),
+		std::lround(ScenePosition.x + SceneSize.x - Viewport->Pos.x),
+		std::lround(ScenePosition.y + SceneSize.y - Viewport->Pos.y)
+	};
+#endif
 	ToolbarEditor->DrawViewportPlayControls(ScenePosition, SceneSize);
 }

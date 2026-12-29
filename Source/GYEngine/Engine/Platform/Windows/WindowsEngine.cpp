@@ -44,6 +44,24 @@ namespace
 {
 	constexpr int LightingBaselineWidth = 1280;
 	constexpr int LightingBaselineHeight = 720;
+
+	void UpdateGameplayInput(CWorld& World, const FInputKeyFrame& Keys, float DeltaSeconds)
+	{
+		auto& Actions = World.GetInputActions();
+		Actions.Update(Keys);
+		const auto Axis = [&](std::string_view Positive, std::string_view Negative)
+		{
+			return static_cast<float>(Actions.Get(Positive).bDown) - Actions.Get(Negative).bDown;
+		};
+		auto& Player = World.GetPlayerController();
+		Player.SetMoveInput(Axis("MoveForward", "MoveBackward"), Axis("MoveRight", "MoveLeft"), DeltaSeconds);
+		const auto Jump = Actions.Get("Jump");
+		if (Jump.bPressed)
+		{
+			Player.RequestRunnerJump();
+		}
+		Player.UpdateRunner(Jump.bDown, DeltaSeconds);
+	}
 #if !EDITOR_ENGINE
 	constexpr size_t MaximumStartupPathBytes = 4096;
 
@@ -219,6 +237,7 @@ CWindowsEngine::~CWindowsEngine()
 {
 	delete RenderingEngine;
 #if EDITOR_ENGINE
+	RemovePlayScriptSnapshot();
 	delete EditorEngine;
 #endif
 }
@@ -522,14 +541,24 @@ int CWindowsEngine::PostInitialize()
 			return 1;
 		}
 #if !EDITOR_ENGINE
+		const auto PackageRoot = std::filesystem::path(FEnginePathHelper::GetEngineShadersPath()).parent_path();
+		if (!World->GetInputActions().Load(PackageRoot / FInputActionMap::FileName, Error))
+		{
+			Engine_Log_Error("Could not load game input actions: %s", Error.c_str());
+			return 1;
+		}
 		World->StartGameplay();
-		const auto Script = std::filesystem::path(FEnginePathHelper::GetEngineShadersPath()).parent_path() / L"Scripts/Game.js";
+		const auto Script = PackageRoot / L"Scripts/Game.js";
 		std::error_code ScriptError;
 		const bool bHasScript = std::filesystem::exists(Script, ScriptError);
 		if (ScriptError || (bHasScript && !World->StartProjectScript(Script, Error)))
 		{
 			Engine_Log_Error("Could not start game scripts: %s", ScriptError ? ScriptError.message().c_str() : Error.c_str());
 			return 1;
+		}
+		if (bHasScript)
+		{
+			GameplayScriptPath = Script;
 		}
 #endif
 		if (bLightingBaseline)
@@ -905,6 +934,18 @@ bool CWindowsEngine::BeginPlay(std::string& Error)
 	std::unique_ptr<FEngineRenderConfig> PreviousConfig;
 	std::unique_ptr<CWorld> Candidate;
 	bool bInputSuspended = false;
+	struct FPlayScriptFile
+	{
+		std::filesystem::path Path;
+		~FPlayScriptFile()
+		{
+			if (!Path.empty())
+			{
+				std::error_code Ignored;
+				std::filesystem::remove(Path, Ignored);
+			}
+		}
+	} CompiledScript;
 	const auto RestoreEditor = [&]()
 	{
 		World = PreviousWorld;
@@ -925,18 +966,6 @@ bool CWindowsEngine::BeginPlay(std::string& Error)
 	try
 	{
 		EngineDebug::FScopedRenderErrorRecovery RecoverRenderErrors;
-		struct FPlayScriptFile
-		{
-			std::filesystem::path Path;
-			~FPlayScriptFile()
-			{
-				if (!Path.empty())
-				{
-					std::error_code Ignored;
-					std::filesystem::remove(Path, Ignored);
-				}
-			}
-		} CompiledScript;
 		if (!FGameProject::CompileTypeScript(CompiledScript.Path, Error, true))
 		{
 			return false;
@@ -965,6 +994,12 @@ bool CWindowsEngine::BeginPlay(std::string& Error)
 			RestoreEditor();
 			return false;
 		}
+		if (const auto* Project = FGameProject::GetActive(); Project &&
+			!World->GetInputActions().Load(Project->FilePath.parent_path() / FInputActionMap::FileName, Error))
+		{
+			RestoreEditor();
+			return false;
+		}
 		World->StartGameplay();
 		if (!CompiledScript.Path.empty() && !World->StartProjectScript(CompiledScript.Path, Error))
 		{
@@ -986,6 +1021,7 @@ bool CWindowsEngine::BeginPlay(std::string& Error)
 		return false;
 	}
 	Candidate.release();
+	GameplayScriptPath.swap(CompiledScript.Path);
 	EditingRenderConfig = std::move(PreviousConfig);
 	bPlayObjectsShutDown = false;
 	try
@@ -1041,9 +1077,20 @@ bool CWindowsEngine::EndPlay(std::string& Error)
 	EditingWorld = nullptr;
 	EditingRenderConfig.reset();
 	delete PlayWorld;
+	RemovePlayScriptSnapshot();
 	World->SetLevelInputEnabled(true);
 	Engine_Log("Play stopped in the current editor window (%p), %zu live objects.", MainWindowHandle, GObjects.size());
 	return true;
+}
+
+void CWindowsEngine::RemovePlayScriptSnapshot()
+{
+	if (!GameplayScriptPath.empty())
+	{
+		std::error_code Ignored;
+		std::filesystem::remove(GameplayScriptPath, Ignored);
+		GameplayScriptPath.clear();
+	}
 }
 
 bool CWindowsEngine::ProcessPlayTransition(std::string& Error)
@@ -1120,7 +1167,7 @@ bool CWindowsEngine::VerifyPlayBaseline(std::string& Error)
 		PlayPosition.x += 10.f;
 		(*PlayActor)->SetPosition(PlayPosition);
 		constexpr float FrameDelta = 1.f / 60.f;
-		World->GetPlayerController().UpdateRunner(false, FrameDelta);
+		UpdateGameplayInput(*World, {}, FrameDelta);
 		TickSceneObjects(FrameDelta);
 		UpdateLevelBaselineViewport();
 		RenderingEngine->UpdateCalculations(FrameDelta, LightingBaselineViewport);
@@ -1132,6 +1179,21 @@ bool CWindowsEngine::VerifyPlayBaseline(std::string& Error)
 		{
 			Error = "Play did not isolate viewport input and scene edits from the editor world.";
 			return false;
+		}
+		if (World->ConsumeLevelRestartRequest())
+		{
+			if (!RestartGameplay(Error))
+			{
+				return false;
+			}
+			auto* RestartedActor = World->FindUniqueLevelActor(OriginalActor->GetName());
+			if (!IsPlaying() || World == OriginalWorld || MainWindowHandle != OriginalWindow || !RestartedActor ||
+				!SamePosition(RestartedActor->GetPosition(), EditedPosition) ||
+				!SamePosition(OriginalActor->GetPosition(), EditedPosition))
+			{
+				Error = "Restart did not restore the Play snapshot in the same window.";
+				return false;
+			}
 		}
 		if (!QueueStop(Error) || !ProcessPlayTransition(Error))
 		{
@@ -1230,6 +1292,92 @@ bool CWindowsEngine::SwitchLevel(const std::filesystem::path& Path, std::string&
 }
 #endif
 
+bool CWindowsEngine::RestartGameplay(std::string& Error)
+{
+	CWorld* PreviousWorld = World;
+	auto& Config = *FEngineRenderConfig::GetRenderConfig();
+	auto PreviousConfig = Config;
+	std::unique_ptr<CWorld> Candidate;
+	const auto RestorePreviousScene = [&]()
+	{
+		World = PreviousWorld;
+		RenderingEngine->World = PreviousWorld;
+		Config = std::move(PreviousConfig);
+		RenderingEngine->CancelSceneReplacement();
+	};
+
+	try
+	{
+		EngineDebug::FScopedRenderErrorRecovery RecoverRenderErrors;
+		if (!RenderingEngine->BeginSceneReplacement(true))
+		{
+			Error = "Could not prepare render resources for the Level restart.";
+			return false;
+		}
+		BUILD_OBJECT_PARAMETERS_BY_NO_COMPONENT(, this);
+		Candidate.reset(CreateObject<CWorld>(Param, new CWorld()));
+		World = Candidate.get();
+		RenderingEngine->World = World;
+		if (!World->LoadGameplayRestartFrom(*PreviousWorld, Error))
+		{
+			RestorePreviousScene();
+			return false;
+		}
+		World->StartGameplay();
+		if (!GameplayScriptPath.empty() && !World->StartProjectScript(GameplayScriptPath, Error))
+		{
+			RestorePreviousScene();
+			return false;
+		}
+		World->GetCamera()->OnResize(Config.ClientWidth, Config.ClientHeight);
+		World->InitializeLevelObjects();
+		if (!RenderingEngine->CommitSceneReplacement())
+		{
+			RestorePreviousScene();
+			Error = "Could not finish loading render resources for the Level restart.";
+			return false;
+		}
+	}
+	catch (const std::exception& Exception)
+	{
+		RestorePreviousScene();
+		Error = "Could not restart the Level: " + std::string(Exception.what());
+		return false;
+	}
+
+	Candidate.release();
+	PreviousWorld->ShutdownLevelObjects();
+	delete PreviousWorld;
+	ResetViewportInputForLevelSwitch(MainWindowHandle);
+	if (bLightingBaseline)
+	{
+		UpdateLevelBaselineViewport();
+	}
+	Engine_Log("Gameplay Level restarted in the current window (%p), %zu actors.", MainWindowHandle,
+		World->GetActors().size());
+	return true;
+}
+
+bool CWindowsEngine::ProcessGameplayRestart()
+{
+	if (!World || !World->ConsumeLevelRestartRequest())
+	{
+		return false;
+	}
+	std::string Error;
+	if (!RestartGameplay(Error))
+	{
+		Engine_Log_Error("Gameplay Level restart failed: %s", Error.c_str());
+#if EDITOR_ENGINE
+		if (EditorEngine && !bLightingBaseline)
+		{
+			EditorEngine->ReportLevelSwitchError(std::move(Error));
+		}
+#endif
+	}
+	return true;
+}
+
 void CWindowsEngine::UpdateLevelBaselineViewport()
 {
 	auto* Camera = World->GetCamera();
@@ -1306,11 +1454,17 @@ void CWindowsEngine::Tick(float DeltaTime)
 		}
 	}
 #endif
+	const bool bRestart = ProcessGameplayRestart();
+	if (bRestart || bDiscardRestartDelta)
+	{
+		DeltaTime = 0.f;
+	}
+	bDiscardRestartDelta = bRestart;
 	if (bLightingBaseline)
 	{
 		constexpr float FixedDelta = 1.f / 60.f;
 #if !EDITOR_ENGINE
-		World->GetPlayerController().UpdateRunner(false, FixedDelta);
+		UpdateGameplayInput(*World, {}, FixedDelta);
 		World->TickProjectScript(FixedDelta);
 #endif
 		RenderingEngine->UpdateCalculations(FixedDelta, LightingBaselineViewport);
@@ -1334,17 +1488,13 @@ void CWindowsEngine::Tick(float DeltaTime)
 		return;
 	}
 
-	if (World
+	if (World && DeltaTime > 0.f
 #if EDITOR_ENGINE
 		&& IsPlaying()
 #endif
 	)
 	{
-		const float ForwardInput = static_cast<float>(ViewportInput::IsKeyDown('W')) - ViewportInput::IsKeyDown('S');
-		const float RightInput = static_cast<float>(ViewportInput::IsKeyDown('D')) - ViewportInput::IsKeyDown('A');
-		auto& Player = World->GetPlayerController();
-		Player.SetMoveInput(ForwardInput, RightInput, DeltaTime);
-		Player.UpdateRunner(ViewportInput::IsKeyDown(VK_SPACE), DeltaTime);
+		UpdateGameplayInput(*World, ViewportInput::ConsumeKeyFrame(), DeltaTime);
 	}
 	TickSceneObjects(DeltaTime);
 

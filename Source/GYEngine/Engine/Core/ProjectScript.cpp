@@ -193,7 +193,14 @@ struct FProjectScript::FState
 			!BindFunction(EngineObject, L"resetRunner", &ResetRunner) ||
 			!BindFunction(EngineObject, L"setRunnerPaused", &SetRunnerPaused) ||
 			!BindFunction(EngineObject, L"hasEnteredTrigger", &HasEnteredTrigger) ||
+			!BindFunction(EngineObject, L"hasExitedTrigger", &HasExitedTrigger) ||
 			!BindFunction(EngineObject, L"isOverlappingTrigger", &IsOverlappingTrigger) ||
+			!BindFunction(EngineObject, L"getInputAction", &GetInputAction) ||
+			!BindFunction(EngineObject, L"setHudText", &SetHudText) ||
+			!BindFunction(EngineObject, L"setHudProgress", &SetHudProgress) ||
+			!BindFunction(EngineObject, L"removeHudElement", &RemoveHudElement) ||
+			!BindFunction(EngineObject, L"clearHud", &ClearHud) ||
+			!BindFunction(EngineObject, L"restartLevel", &RestartLevel) ||
 			!SetProperty(Global, L"GYEngine", EngineObject))
 		{
 			Error = "Could not bind the game script API.";
@@ -218,25 +225,75 @@ struct FProjectScript::FState
 		}
 		return CheckResult(RunTimed([&]
 		{
-			const auto Init = GetCallback(L"beginPlay", BeginPlay);
-			return Init == JsNoError ? GetCallback(L"tick", Tick) : Init;
+			auto Result = GetCallback(L"beginPlay", BeginPlay);
+			if (Result == JsNoError) { Result = GetCallback(L"tick", Tick); }
+			if (Result == JsNoError) { Result = GetCallback(L"onTriggerEnter", TriggerEnter); }
+			if (Result == JsNoError) { Result = GetCallback(L"onTriggerExit", TriggerExit); }
+			return Result;
 		}), "register callbacks", Error) && Call(BeginPlay, nullptr, "beginPlay", Error);
 	}
 
 	bool Advance(float DeltaSeconds, std::string& Error)
 	{
-		if (Tick == JS_INVALID_REFERENCE)
+		if (Tick == JS_INVALID_REFERENCE && TriggerEnter == JS_INVALID_REFERENCE && TriggerExit == JS_INVALID_REFERENCE)
 		{
 			return true;
 		}
 		FScriptContextScope Scope(Api, Context);
 		JsValueRef Delta = JS_INVALID_REFERENCE;
-		if (!Scope || Api.JsDoubleToNumber(DeltaSeconds, &Delta) != JsNoError)
+		if (!Scope)
+		{
+			Error = ScriptName + ": could not activate the gameplay script context.";
+			return false;
+		}
+		if (!DispatchTriggerEvents(Error))
+		{
+			return false;
+		}
+		if (Tick == JS_INVALID_REFERENCE)
+		{
+			return true;
+		}
+		if (Api.JsDoubleToNumber(DeltaSeconds, &Delta) != JsNoError)
 		{
 			Error = ScriptName + ": could not prepare the tick callback.";
 			return false;
 		}
 		return Call(Tick, Delta, "tick", Error);
+	}
+
+	bool DispatchTriggerEvents(std::string& Error)
+	{
+		const auto& PendingEvents = World.GetPlayerController().GetTriggerEvents();
+		if (PendingEvents.empty() || (TriggerEnter == JS_INVALID_REFERENCE && TriggerExit == JS_INVALID_REFERENCE))
+		{
+			return true;
+		}
+		// A callback can change possession, which clears the controller's events.
+		const auto Events = PendingEvents;
+		return CheckResult(RunTimed([&]
+		{
+			for (const auto& Event : Events)
+			{
+				const auto Function = Event.Type == ETriggerEvent::Enter ? TriggerEnter : TriggerExit;
+				if (Function == JS_INVALID_REFERENCE)
+				{
+					continue;
+				}
+				const auto Name = MakeString(Event.Name);
+				if (Name == JS_INVALID_REFERENCE)
+				{
+					return JsErrorInvalidArgument;
+				}
+				JsValueRef Arguments[]{Game, Name};
+				const auto Result = Api.JsCallFunction(Function, Arguments, 2, nullptr);
+				if (Result != JsNoError)
+				{
+					return Result;
+				}
+			}
+			return JsNoError;
+		}), "trigger event", Error);
 	}
 
 	static void CALLBACK OnDeadline(PTP_CALLBACK_INSTANCE, void* State, PTP_TIMER)
@@ -351,7 +408,7 @@ struct FProjectScript::FState
 		}
 		if (Type != JsFunction)
 		{
-			Raise(L"beginPlay and tick must be functions when supplied.");
+			Raise(L"Game callbacks must be functions when supplied.");
 			return JsErrorScriptException;
 		}
 		Result = Api.JsAddRef(Value, nullptr);
@@ -415,9 +472,10 @@ struct FProjectScript::FState
 		return Result;
 	}
 
-	bool ReadNumbers(const JsValueRef* Arguments, double (&Values)[3]) const
+	template<size_t Count>
+	bool ReadNumbers(const JsValueRef* Arguments, double (&Values)[Count]) const
 	{
-		for (int Index = 0; Index < 3; ++Index)
+		for (size_t Index = 0; Index < Count; ++Index)
 		{
 			if (Api.JsNumberToDouble(Arguments[Index], &Values[Index]) != JsNoError || !std::isfinite(Values[Index]))
 			{
@@ -753,6 +811,160 @@ struct FProjectScript::FState
 			L"isOverlappingTrigger expects a nonempty trigger name.", &FPlayerController::IsOverlappingTrigger);
 	}
 
+	static JsValueRef CALLBACK HasExitedTrigger(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		return static_cast<FState*>(State)->QueryTrigger(bConstruct, Arguments, ArgumentCount,
+			L"hasExitedTrigger expects a nonempty trigger name.", &FPlayerController::HasExitedTrigger);
+	}
+
+	static JsValueRef CALLBACK GetInputAction(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		constexpr auto SignatureError = L"getInputAction expects a nonempty action name.";
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 1, SignatureError, [&]
+		{
+			const auto Name = Self.GetString(Arguments[1]);
+			if (Name.empty())
+			{
+				Self.Raise(SignatureError);
+				return JS_INVALID_REFERENCE;
+			}
+			const auto Input = Self.World.GetInputActions().Get(Name);
+			JsValueRef Object = JS_INVALID_REFERENCE;
+			if (Self.Api.JsCreateObject(&Object) != JsNoError ||
+				!Self.SetProperty(Object, L"down", Self.MakeBoolean(Input.bDown)) ||
+				!Self.SetProperty(Object, L"pressed", Self.MakeBoolean(Input.bPressed)) ||
+				!Self.SetProperty(Object, L"released", Self.MakeBoolean(Input.bReleased)))
+			{
+				return JS_INVALID_REFERENCE;
+			}
+			return Object;
+		});
+	}
+
+	bool ReadHudAnchor(JsValueRef Argument, EHudAnchor& Anchor) const
+	{
+		const auto Name = GetString(Argument);
+		const std::pair<std::string_view, EHudAnchor> Anchors[] = {
+			{ "topLeft", EHudAnchor::TopLeft }, { "topRight", EHudAnchor::TopRight },
+			{ "bottomLeft", EHudAnchor::BottomLeft }, { "bottomRight", EHudAnchor::BottomRight },
+			{ "center", EHudAnchor::Center }
+		};
+		for (const auto& Entry : Anchors)
+		{
+			if (Entry.first == Name)
+			{
+				Anchor = Entry.second;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	template<size_t Count>
+	bool ReadHudNumbers(const JsValueRef* Arguments, float (&Values)[Count]) const
+	{
+		double Parsed[Count];
+		if (!ReadNumbers(Arguments, Parsed))
+		{
+			return false;
+		}
+		for (size_t Index = 0; Index < Count; ++Index)
+		{
+			if (std::abs(Parsed[Index]) > (std::numeric_limits<float>::max)())
+			{
+				return false;
+			}
+			Values[Index] = static_cast<float>(Parsed[Index]);
+		}
+		return true;
+	}
+
+	static JsValueRef CALLBACK SetHudText(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		constexpr auto SignatureError = L"setHudText expects id, text, anchor, x, y, and fontPixels.";
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 6, SignatureError, [&]
+		{
+			const auto Id = Self.GetString(Arguments[1]);
+			const wchar_t* Text = nullptr;
+			size_t TextLength = 0;
+			EHudAnchor Anchor{};
+			float Layout[3];
+			if (Id.empty() || Self.Api.JsStringToPointer(Arguments[2], &Text, &TextLength) != JsNoError ||
+				!Self.ReadHudAnchor(Arguments[3], Anchor) || !Self.ReadHudNumbers(Arguments + 4, Layout))
+			{
+				Self.Raise(SignatureError);
+				return JS_INVALID_REFERENCE;
+			}
+			return Self.MakeBoolean(Self.World.GetGameplayHud().SetText(Id, {Text, TextLength}, Anchor,
+				Layout[0], Layout[1], Layout[2]));
+		});
+	}
+
+	static JsValueRef CALLBACK SetHudProgress(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		constexpr auto SignatureError = L"setHudProgress expects id, value, anchor, x, y, width, and height.";
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 7, SignatureError, [&]
+		{
+			const auto Id = Self.GetString(Arguments[1]);
+			EHudAnchor Anchor{};
+			float Value[1];
+			float Layout[4];
+			if (Id.empty() || !Self.ReadHudNumbers(Arguments + 2, Value) ||
+				!Self.ReadHudAnchor(Arguments[3], Anchor) || !Self.ReadHudNumbers(Arguments + 4, Layout))
+			{
+				Self.Raise(SignatureError);
+				return JS_INVALID_REFERENCE;
+			}
+			return Self.MakeBoolean(Self.World.GetGameplayHud().SetProgress(Id, Value[0], Anchor,
+				Layout[0], Layout[1], Layout[2], Layout[3]));
+		});
+	}
+
+	static JsValueRef CALLBACK RemoveHudElement(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		constexpr auto SignatureError = L"removeHudElement expects a nonempty element id.";
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 1, SignatureError, [&]
+		{
+			const auto Id = Self.GetString(Arguments[1]);
+			if (Id.empty())
+			{
+				Self.Raise(SignatureError);
+				return JS_INVALID_REFERENCE;
+			}
+			return Self.MakeBoolean(Self.World.GetGameplayHud().Remove(Id));
+		});
+	}
+
+	static JsValueRef CALLBACK ClearHud(JsValueRef, bool bConstruct, JsValueRef*,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 0, L"clearHud expects no arguments.", [&]
+		{
+			Self.World.GetGameplayHud().Clear();
+			return Self.GetUndefined();
+		});
+	}
+
+	static JsValueRef CALLBACK RestartLevel(JsValueRef, bool bConstruct, JsValueRef*,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 0, L"restartLevel expects no arguments.", [&]
+		{
+			return Self.MakeBoolean(Self.World.RequestLevelRestart());
+		});
+	}
+
 	CWorld& World;
 	std::string ScriptName;
 	FScriptApi Api;
@@ -761,6 +973,8 @@ struct FProjectScript::FState
 	JsValueRef Game = JS_INVALID_REFERENCE;
 	JsValueRef BeginPlay = JS_INVALID_REFERENCE;
 	JsValueRef Tick = JS_INVALID_REFERENCE;
+	JsValueRef TriggerEnter = JS_INVALID_REFERENCE;
+	JsValueRef TriggerExit = JS_INVALID_REFERENCE;
 	PTP_TIMER Deadline = nullptr;
 	std::atomic_bool bTimedOut{false};
 	bool bAcceptRegistration = false;

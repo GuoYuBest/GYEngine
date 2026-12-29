@@ -834,6 +834,9 @@
         <ClCompile Include="Engine\GameplayFramework\PlayerController.cpp">
             <Filter>Engine\GameplayFramework</Filter>
         </ClCompile>
+        <ClCompile Include="Engine\GameplayFramework\InputActions.cpp">
+            <Filter>Engine\GameplayFramework</Filter>
+        </ClCompile>
         <ClCompile Include="Engine\Interface\DirectXDeviceInterfece.cpp">
             <Filter>Engine\Interface</Filter>
         </ClCompile>
@@ -1063,6 +1066,9 @@
             <Filter>Engine\Rendering\Enigne\Core</Filter>
         </ClCompile>
         <ClCompile Include="Engine\Rendering\Enigne\DirectX\Core\DirectXRenderingEngine.cpp">
+            <Filter>Engine\Rendering\Enigne\DirectX\Core</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Rendering\Enigne\DirectX\Core\GameplayHudRenderer.cpp">
             <Filter>Engine\Rendering\Enigne\DirectX\Core</Filter>
         </ClCompile>
         <ClCompile Include="Engine\GYEngine.cpp">
@@ -1605,6 +1611,12 @@
         <ClInclude Include="Engine\GameplayFramework\PlayerController.h">
             <Filter>Engine\GameplayFramework</Filter>
         </ClInclude>
+        <ClInclude Include="Engine\GameplayFramework\GameplayHud.h">
+            <Filter>Engine\GameplayFramework</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\GameplayFramework\InputActions.h">
+            <Filter>Engine\GameplayFramework</Filter>
+        </ClInclude>
         <ClInclude Include="Engine\Interface\DirectXDeviceInterfece.h">
             <Filter>Engine\Interface</Filter>
         </ClInclude>
@@ -1849,6 +1861,9 @@
             <Filter>Engine\Rendering\Enigne\Core</Filter>
         </ClInclude>
         <ClInclude Include="Engine\Rendering\Enigne\DirectX\Core\DirectXRenderingEngine.h">
+            <Filter>Engine\Rendering\Enigne\DirectX\Core</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Rendering\Enigne\DirectX\Core\GameplayHudRenderer.h">
             <Filter>Engine\Rendering\Enigne\DirectX\Core</Filter>
         </ClInclude>
         <ClInclude Include="Engine\Rendering\Enigne\DirectX\DirectX12RenderingEngine.h">

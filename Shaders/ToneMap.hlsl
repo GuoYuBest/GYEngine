@@ -3,10 +3,19 @@ SamplerState SceneSampler : register(s0);
 #if defined(EDITOR_SELECTION_OUTLINE)
 Texture2D<uint2> SceneStencil : register(t3);
 #endif
+#if defined(RUNTIME_GAMEPLAY_HUD)
+Texture2D<float4> GameplayHud : register(t4);
+#endif
 
 cbuffer ToneMapSettings : register(b0)
 {
     float ExposureEV;
+#if defined(RUNTIME_GAMEPLAY_HUD)
+    int HudLeft;
+    int HudTop;
+    int HudRight;
+    int HudBottom;
+#endif
 };
 
 float4 VertexShaderMain(uint VertexIndex : SV_VertexID) : SV_POSITION
@@ -44,6 +53,15 @@ float4 ComposeDisplayColor(float3 Mapped, int2 Pixel)
             SelectionAt(Pixel + int2(-1, 1)) | SelectionAt(Pixel + int2(1, 1));
         const float Coverage = max(float(Inner), float(Outer) * 0.45f);
         Color = lerp(Color, float3(1.f, 0.76f, 0.12f), Coverage);
+    }
+#endif
+#if defined(RUNTIME_GAMEPLAY_HUD)
+    const int2 Offset = Pixel - int2(HudLeft, HudTop);
+    [branch]
+    if (all(Offset >= 0) && all(Pixel < int2(HudRight, HudBottom)))
+    {
+        const float4 Hud = GameplayHud.Load(int3(Offset, 0));
+        Color = Hud.rgb + Color * (1.f - Hud.a);
     }
 #endif
     return float4(Color, 1.f);

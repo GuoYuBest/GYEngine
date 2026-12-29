@@ -104,6 +104,7 @@ void FPlayerController::RecordPlayerPosition(const GPawn& Pawn)
 
 void FPlayerController::ClearTriggers()
 {
+	TriggerEvents.clear();
 	for (auto* Actor : World.GetActors())
 	{
 		if (auto* Trigger = dynamic_cast<GTriggerVolume*>(Actor); Trigger && !Trigger->IsPeriodOfDestruction())
@@ -115,6 +116,7 @@ void FPlayerController::ClearTriggers()
 
 void FPlayerController::UpdateRunner(bool bJumpDown, float DeltaSeconds)
 {
+	TriggerEvents.clear();
 	const bool bJumpPressed = bJumpDown && !bJumpWasDown;
 	bJumpWasDown = bJumpDown;
 	auto* Pawn = GetControlledPawn();
@@ -145,7 +147,7 @@ void FPlayerController::UpdateRunner(bool bJumpDown, float DeltaSeconds)
 	{
 		if (auto* Trigger = dynamic_cast<GTriggerVolume*>(Actor); Trigger && !Trigger->IsPeriodOfDestruction())
 		{
-			Trigger->UpdatePlayerOverlap(Body, PlayerPath);
+			Trigger->UpdatePlayerOverlap(Body, PlayerPath, TriggerEvents);
 		}
 	}
 	PlayerPath.clear();
@@ -200,6 +202,12 @@ bool FPlayerController::HasEnteredTrigger(std::string_view Name) const
 {
 	const auto* Trigger = dynamic_cast<GTriggerVolume*>(World.FindUniqueLevelActor(Name));
 	return Trigger && GetControlledPawn() && Trigger->HasPlayerEntered();
+}
+
+bool FPlayerController::HasExitedTrigger(std::string_view Name) const
+{
+	const auto* Trigger = dynamic_cast<GTriggerVolume*>(World.FindUniqueLevelActor(Name));
+	return Trigger && GetControlledPawn() && Trigger->HasPlayerExited();
 }
 
 bool FPlayerController::IsOverlappingTrigger(std::string_view Name) const

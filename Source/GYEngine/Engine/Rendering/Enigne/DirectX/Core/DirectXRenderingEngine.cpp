@@ -11,6 +11,7 @@
 #include "../../../../Config/EngineRenderConfig.h"
 #if EDITOR_ENGINE
 #include "../../../../Component/Mesh/Core/MeshComponentType.h"
+#include "../../../../../EditorEngine/EditorEngine.h"
 #endif
 #include "../../../../Rendering/Core/Rendering.h"
 #include "../../../../Mesh/Core/MeshManage.h"
@@ -38,6 +39,7 @@ namespace
 	constexpr float LightingBaselineExposureEV = 0.f;
 	constexpr UINT FrameTimestampCount = static_cast<UINT>(EFrameGpuMarker::Count);
 	constexpr UINT64 FrameTimestampBytes = FrameTimestampCount * sizeof(UINT64);
+	constexpr UINT GameplayHudSrvIndex = 4;
 	constexpr double FrameRateWindowSeconds = 0.25;
 	constexpr auto VideoMemorySampleInterval = std::chrono::seconds(1);
 
@@ -254,10 +256,10 @@ int CDirectXRenderingEngine::PostInitialize()
 	return 0;
 }
 
-bool CDirectXRenderingEngine::BeginSceneReplacement()
+bool CDirectXRenderingEngine::BeginSceneReplacement([[maybe_unused]] bool bReplacePlayingScene)
 {
 #if EDITOR_ENGINE
-	if (PlayEditorScene)
+	if (PlayEditorScene && !bReplacePlayingScene)
 	{
 		return false;
 	}
@@ -1019,7 +1021,7 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 	RTVDesc.NumDescriptors = 1;
 	D3D12_DESCRIPTOR_HEAP_DESC SRVDesc = {};
 	SRVDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-	SRVDesc.NumDescriptors = bEditorRenderingEnabled ? 4 : 3;
+	SRVDesc.NumDescriptors = GameplayHudSrvIndex + 1;
 	SRVDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
 	if (!CheckRenderResult(D3dDevice->CreateDescriptorHeap(&RTVDesc, IID_PPV_ARGS(&SceneColorRTVHeap)),
 		"Device::CreateDescriptorHeap (scene color RTV)") ||
@@ -1029,11 +1031,26 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 		return false;
 	}
 
+	D3D12_SHADER_RESOURCE_VIEW_DESC NullView{};
+	NullView.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	NullView.Format = FGameplayHudRenderer::TextureFormat;
+	NullView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	NullView.Texture2D.MipLevels = 1;
+	const UINT DescriptorStride = D3dDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+	const CD3DX12_CPU_DESCRIPTOR_HANDLE HudView(SceneColorSRVHeap->GetCPUDescriptorHandleForHeapStart(),
+		GameplayHudSrvIndex, DescriptorStride);
+	D3dDevice->CreateShaderResourceView(nullptr, &NullView, HudView);
+#if !EDITOR_ENGINE
+	// Keep the unused editor stencil slot initialized on resource binding tier 1.
+	const CD3DX12_CPU_DESCRIPTOR_HANDLE StencilView(SceneColorSRVHeap->GetCPUDescriptorHandleForHeapStart(), 3, DescriptorStride);
+	D3dDevice->CreateShaderResourceView(nullptr, &NullView, StencilView);
+#endif
+
 	CD3DX12_DESCRIPTOR_RANGE SceneColorRange;
 	SceneColorRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, SRVDesc.NumDescriptors, 0);
 	CD3DX12_ROOT_PARAMETER Parameters[3];
 	Parameters[0].InitAsDescriptorTable(1, &SceneColorRange, D3D12_SHADER_VISIBILITY_PIXEL);
-	Parameters[1].InitAsConstants(1, 0, 0, D3D12_SHADER_VISIBILITY_PIXEL);
+	Parameters[1].InitAsConstants(5, 0, 0, D3D12_SHADER_VISIBILITY_PIXEL);
 	Parameters[2].InitAsConstants(sizeof(FScreenLightingConstants) / sizeof(UINT), 1, 0, D3D12_SHADER_VISIBILITY_PIXEL);
 	// guoyu:钳制画面边缘的抗锯齿采样，避免读到屏幕另一侧的颜色。
 	CD3DX12_STATIC_SAMPLER_DESC SceneSampler(0, D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT,
@@ -1083,8 +1100,11 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 		Desc.PS = { PixelShader.GetBufferPointer(), PixelShader.GetBufferSize() };
 		return CheckRenderResult(D3dDevice->CreateGraphicsPipelineState(&Desc, IID_PPV_ARGS(&Pipeline)), Operation);
 	};
-	const D3D_SHADER_MACRO ScreenReflectionMacros[] = { {"SCREEN_SPACE_REFLECTIONS", "1"}, {nullptr, nullptr} };
-	if (!BuildVariant("PixelShaderAntiAlias", nullptr, ToneMapPipeline, "Build tone map pipeline") ||
+	const D3D_SHADER_MACRO HudMacros[] = { {"RUNTIME_GAMEPLAY_HUD", "1"}, {nullptr, nullptr} };
+	const D3D_SHADER_MACRO ScreenReflectionMacros[] = {
+		{"RUNTIME_GAMEPLAY_HUD", "1"}, {"SCREEN_SPACE_REFLECTIONS", "1"}, {nullptr, nullptr}
+	};
+	if (!BuildVariant("PixelShaderAntiAlias", HudMacros, ToneMapPipeline, "Build tone map pipeline") ||
 		!BuildVariant("PixelShaderScreenReflections", ScreenReflectionMacros, ScreenLightingPipeline,
 			"Build screen-space lighting pipeline"))
 	{
@@ -1092,8 +1112,11 @@ bool CDirectXRenderingEngine::BuildToneMapPipeline()
 	}
 
 #if EDITOR_ENGINE
-	const D3D_SHADER_MACRO OutlineMacros[] = { {"EDITOR_SELECTION_OUTLINE", "1"}, {nullptr, nullptr} };
+	const D3D_SHADER_MACRO OutlineMacros[] = {
+		{"RUNTIME_GAMEPLAY_HUD", "1"}, {"EDITOR_SELECTION_OUTLINE", "1"}, {nullptr, nullptr}
+	};
 	const D3D_SHADER_MACRO ScreenReflectionOutlineMacros[] = {
+		{"RUNTIME_GAMEPLAY_HUD", "1"},
 		{"SCREEN_SPACE_REFLECTIONS", "1"},
 		{"EDITOR_SELECTION_OUTLINE", "1"},
 		{nullptr, nullptr}
@@ -1233,6 +1256,39 @@ void CDirectXRenderingEngine::ComposeSceneColor(float InExposureEV, bool bDrawSe
 		ScreenLightingNormalTexture = NormalTexture;
 	}
 
+	RECT HudBounds{};
+	if (World && !World->GetGameplayHud().GetElements().empty()
+#if EDITOR_ENGINE
+		&& PlayEditorScene
+#endif
+	)
+	{
+		RECT HudViewport{ 0, 0, BackBufferWidth, BackBufferHeight };
+#if EDITOR_ENGINE
+		const auto* Editor = IDirectXDeviceInterfece{}.GetEditorEngine();
+		RECT VisibleScene{};
+		if (Editor && LightingBaselineOutputDirectory.empty() &&
+			IntersectRect(&VisibleScene, &HudViewport, &Editor->GetSceneViewportRect()))
+		{
+			HudViewport = VisibleScene;
+		}
+#endif
+		const UINT DescriptorStride = D3dDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+		const CD3DX12_CPU_DESCRIPTOR_HANDLE HudView(SceneColorSRVHeap->GetCPUDescriptorHandleForHeapStart(),
+			GameplayHudSrvIndex, DescriptorStride);
+		const HRESULT Result = GameplayHudRenderer.Prepare(World->GetGameplayHud(), *D3dDevice.Get(),
+			*GraphicsCommandList.Get(), HudView, HudViewport);
+		if (SUCCEEDED(Result))
+		{
+			HudBounds = GameplayHudRenderer.GetScreenBounds();
+		}
+		else if (Result != PreviousGameplayHudResult)
+		{
+			Engine_Log_Error("Game HUD could not render (0x%08lX).", static_cast<unsigned long>(Result));
+		}
+		PreviousGameplayHudResult = Result;
+	}
+
 	const D3D12_VIEWPORT Viewport = { 0.f, 0.f, static_cast<float>(BackBufferWidth),
 		static_cast<float>(BackBufferHeight), 0.f, 1.f };
 	const D3D12_RECT Scissor = { 0, 0, BackBufferWidth, BackBufferHeight };
@@ -1247,6 +1303,7 @@ void CDirectXRenderingEngine::ComposeSceneColor(float InExposureEV, bool bDrawSe
 	GraphicsCommandList->SetGraphicsRootDescriptorTable(0, Heap->GetGPUDescriptorHandleForHeapStart());
 	const float ExposureEV = std::isfinite(InExposureEV) ? std::clamp(InExposureEV, -16.f, 16.f) : 0.f;
 	GraphicsCommandList->SetGraphicsRoot32BitConstants(1, 1, &ExposureEV, 0);
+	GraphicsCommandList->SetGraphicsRoot32BitConstants(1, 4, &HudBounds, 1);
 	if (bScreenLighting)
 	{
 		GraphicsCommandList->SetGraphicsRoot32BitConstants(2, sizeof(FScreenLightingConstants) / sizeof(UINT), &ScreenLighting, 0);

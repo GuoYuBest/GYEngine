@@ -50,6 +50,7 @@ public:
 	void ReportLevelSwitchError(std::string Error);
 	void ConfigureTestSceneWorkspace();
 	bool TrySelectViewportLight(int ScreenX, int ScreenY);
+	const RECT& GetSceneViewportRect() const { return SceneViewportRect; }
 #endif
 	virtual void InitializeEditor();
 	virtual void DrawEditor(float DeltaTime);
@@ -78,5 +79,6 @@ private:
 	const FViewportLightBadge* FindViewportLightBadge(const ImVec2& Point) const;
 	const CWorld* ViewportLightBadgeWorld = nullptr;
 	std::vector<FViewportLightBadge> ViewportLightBadges;
+	RECT SceneViewportRect{};
 #endif
 };

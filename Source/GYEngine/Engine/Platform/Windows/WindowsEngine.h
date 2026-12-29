@@ -80,6 +80,7 @@ protected:
 	bool SwitchLevel(const std::filesystem::path& Path, std::string& Error);
 	bool BeginPlay(std::string& Error);
 	bool EndPlay(std::string& Error);
+	void RemovePlayScriptSnapshot();
 	bool ProcessPlayTransition(std::string& Error);
 	bool VerifyPlayBaseline(std::string& Error);
 	ELightingBaselineScene LightingScene{};
@@ -103,12 +104,16 @@ protected:
 	bool ConfigureGameStartup();
 #endif
 	bool ConfigureLevelCapture(const std::filesystem::path& OutputDirectory);
+	bool RestartGameplay(std::string& Error);
+	bool ProcessGameplayRestart();
 	void UpdateLevelBaselineViewport();
 	void TickSceneObjects(float DeltaTime);
 	HWND MainWindowHandle = nullptr;//主windows句柄
 	FViewportInfo LightingBaselineViewport{};
 	bool bLightingBaseline = false;
+	bool bDiscardRestartDelta = false;
 	std::filesystem::path StartupLevelPath;
+	std::filesystem::path GameplayScriptPath;
 
 protected:
 	CDirectXRenderingEngine* RenderingEngine;

@@ -9,6 +9,7 @@
 #if EDITOR_ENGINE
 #include "Core/GameProject.h"
 #include "Core/Level.h"
+#include "GameplayFramework/InputActions.h"
 #include <shellapi.h>
 #include <cstdio>
 #include <limits>
@@ -71,6 +72,37 @@ namespace
 		catch (const std::exception& Error)
 		{
 			std::fprintf(stderr, "Could not collect game dependencies: %s\n", Error.what());
+			return 1;
+		}
+	}
+
+	int ValidateInputActions(int Count, wchar_t** Arguments)
+	{
+		if (Count != 4)
+		{
+			std::fprintf(stderr, "Usage: --validate-input-actions <file> <new-receipt>\n");
+			return 1;
+		}
+		try
+		{
+			const std::filesystem::path Path = Arguments[2];
+			if (!std::filesystem::is_regular_file(Path))
+			{
+				std::fprintf(stderr, "The input actions file does not exist or is not a regular file.\n");
+				return 1;
+			}
+			FInputActionMap Actions;
+			std::string Error;
+			if (!Actions.Load(Path, Error))
+			{
+				std::fprintf(stderr, "%s\n", Error.c_str());
+				return 1;
+			}
+			return WriteCommandReceipt(Arguments[3], "ok\n") ? 0 : 1;
+		}
+		catch (const std::exception& Error)
+		{
+			std::fprintf(stderr, "Could not validate the input actions: %s\n", Error.what());
 			return 1;
 		}
 	}
@@ -231,12 +263,14 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE prevInstance, PSTR cmdLine, in
 	{
 		const std::wstring_view Mode = ArgumentCount > 1 ? Arguments[1] : L"";
 		const bool bDependencyCommand = Mode == L"--list-game-dependencies";
+		const bool bInputCommand = Mode == L"--validate-input-actions";
 		const bool bProjectCommand = Mode == L"--create-project" || Mode == L"--get-project-startup" ||
 			Mode == L"--enable-typescript" || Mode == L"--set-project-startup" || Mode == L"--generate-project-solution";
 		const int Result = bDependencyCommand ? WriteGameDependencyManifest(ArgumentCount, Arguments) :
+			bInputCommand ? ValidateInputActions(ArgumentCount, Arguments) :
 			bProjectCommand ? RunProjectCommand(Mode, ArgumentCount, Arguments) : 0;
 		LocalFree(Arguments);
-		if (bDependencyCommand || bProjectCommand)
+		if (bDependencyCommand || bInputCommand || bProjectCommand)
 		{
 			return Result;
 		}

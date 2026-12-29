@@ -1,6 +1,7 @@
 #pragma once
 
 #include <DirectXMath.h>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -12,6 +13,14 @@ struct FPlayerMoveInput
 {
 	float Forward = 0.f;
 	float Right = 0.f;
+};
+
+enum class ETriggerEvent { Enter, Exit };
+
+struct FTriggerEvent
+{
+	std::string Name;
+	ETriggerEvent Type;
 };
 
 class FPlayerController
@@ -34,7 +43,9 @@ public:
 	bool ResetRunner();
 	bool SetRunnerPaused(bool bPaused);
 	bool HasEnteredTrigger(std::string_view Name) const;
+	bool HasExitedTrigger(std::string_view Name) const;
 	bool IsOverlappingTrigger(std::string_view Name) const;
+	const std::vector<FTriggerEvent>& GetTriggerEvents() const { return TriggerEvents; }
 
 	bool SetCamera(std::string_view CameraName);
 	bool IsActiveCamera(const GCameraActor& Camera) const;
@@ -57,4 +68,5 @@ private:
 	DirectX::XMFLOAT3 RunnerStartPosition{};
 	DirectX::XMFLOAT4 RunnerStartRotation{};
 	std::vector<DirectX::XMFLOAT3> PlayerPath;
+	std::vector<FTriggerEvent> TriggerEvents;
 };

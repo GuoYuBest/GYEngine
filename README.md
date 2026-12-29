@@ -139,12 +139,55 @@ GYEngine.registerGame({
 });
 ```
 
+### 配置游戏输入
+
+在 `.gyproject` 同级创建可选的 `InputActions.txt`，用 UTF-8 文本逐行配置 `动作=按键`。下面的配置把跳跃改成 J 并添加地图动作。
+
+```text
+# 把跳跃改成 J，并增加一个游戏自定义动作。
+Jump=J
+Restart=R
+Interact=E
+ShowMap=M
+```
+
+默认绑定为 `Jump=Space`、`Restart=R`、`Interact=E` 和 `MoveForward=W`、`MoveBackward=S`、`MoveLeft=A`、`MoveRight=D`。文件中的条目覆盖对应默认绑定，`None` 解除绑定。动作名区分大小写。按键名可用字母、数字、F1–F12、Space、Enter、Tab、Escape、Backspace、Delete、Home、End、PageUp、PageDown、方向键、Shift 和 Ctrl。修改后重新进入 Play，Windows 打包会携带项目配置。跑酷和普通 Pawn 读取同一套输入动作。
+
+在 `tick` 中通过 `GYEngine.getInputAction("Interact")` 读取 `down`、`pressed` 和 `released`。按住只持续报告 `down`，两个游戏更新之间完成的短按可以同时报告 `pressed` 和 `released`。
+
+### 游戏 HUD、触发事件与重开
+
+- `setHudText(id, text, anchor, x, y, fontPixels)` 显示文字，`setHudProgress(id, value, anchor, x, y, width, height)` 显示从 0 到 1 的进度。再次使用相同 ID 会更新元素。用 `removeHudElement(id)` 删除一个元素，或用 `clearHud()` 清空。锚点可选 `topLeft`、`topRight`、`bottomLeft`、`bottomRight`、`center`，偏移单位为像素，向右和向下为正。
+- 在 `GYEngine.registerGame` 中定义事件回调 `onTriggerEnter(name)` 和 `onTriggerExit(name)`，接收本地 Pawn 的触发区进入和离开。回调在该帧的 `tick` 之前执行，也可以用 `hasEnteredTrigger(name)`、`hasExitedTrigger(name)` 和 `isOverlappingTrigger(name)` 查询。
+- `restartLevel()` 请求在安全的帧边界重开当前游戏关卡。重开会重新创建游戏世界与脚本，清空游戏 HUD 并再次执行 `beginPlay`。编辑器从本次 Play 启动时的关卡快照重开，包括当时尚未保存的修改。独立包从本次启动时加载的关卡重开。
+
+```typescript
+GYEngine.registerGame({
+    beginPlay() {
+        GYEngine.setHudText("status", "Reach the finish", "topLeft", 24, 20, 24);
+        GYEngine.setHudProgress("progress", 0, "topLeft", 24, 60, 180, 10);
+    },
+    onTriggerEnter(name) {
+        if (name === "Trigger Volume") {
+            GYEngine.setRunnerPaused(true);
+            GYEngine.setHudText("status", "Finished", "topLeft", 24, 20, 24);
+            GYEngine.setHudProgress("progress", 1, "topLeft", 24, 60, 180, 10);
+        }
+    },
+    tick() {
+        if (GYEngine.getInputAction("Restart").pressed) {
+            GYEngine.restartLevel();
+        }
+    }
+});
+```
+
 ### 搭建跑酷赛道
 
 1. 在 **Windows → Place Actors** 中放置数个 Cube。选中平台，在 **DetailsEditor → Box Collision** 中把 **Mode** 设为 **Block**，调整 **Half Extents** 和 **Center Offset**。相邻平台之间留出缺口。
 2. 放置 Pawn，将它摆在第一个平台上，朝向赛道，启用 **Control on Start** 和 **Runner Movement → Enable Runner**。在 Details 调整 **Run Speed**、**Jump Speed** 和 **Gravity**，让玩家的碰撞盒底面位于起跑平台上表面。
 3. 在赛道末端放置 **Trigger Volume** 并设置范围。记下它在 **OutLine** 中的实际名称，供脚本查找。用普通网格摆放游戏内可见的终点标记。放置 Camera 并启用 **Use on Start**，使赛道处于画面内。
-4. 保存关卡，进入 **Play**。跑酷 Pawn 自动前进，按空格跳跃。关卡也可作为项目启动关卡打包。
+4. 保存关卡，进入 **Play**。跑酷 Pawn 自动前进，按 **Jump** 动作键跳跃，默认是空格。关卡也可作为项目启动关卡打包。
 
 编辑视口以线框显示触发区和选中的碰撞体。可以从 **OutLine** 选中触发区。盒子的尺寸和偏移随 Actor 缩放，碰撞盒保持世界坐标轴对齐。
 

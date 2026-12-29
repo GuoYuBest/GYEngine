@@ -23,6 +23,7 @@
 #endif
 
 #include <algorithm>
+#include <utility>
 
 namespace
 {
@@ -147,6 +148,33 @@ bool CWorld::SetStartupActor(GActorObject* Actor, bool bEnabled)
 void CWorld::StartGameplay()
 {
 	PlayerController.Initialize();
+	bGameplayStarted = true;
+}
+
+bool CWorld::RequestLevelRestart()
+{
+	if (!bGameplayStarted)
+	{
+		return false;
+	}
+	bRestartRequested = true;
+	return true;
+}
+
+bool CWorld::ConsumeLevelRestartRequest()
+{
+	return std::exchange(bRestartRequested, false);
+}
+
+bool CWorld::LoadGameplayRestartFrom(const CWorld& Previous, std::string& Error)
+{
+	InputActions = Previous.InputActions;
+	InputActions.Reset();
+#if EDITOR_ENGINE
+	return LoadPlayLevel(Previous.ActiveLevel.Clone(), Error);
+#else
+	return PopulateLevel(Previous.ActiveLevel.Clone(), Previous.LevelPath, Error);
+#endif
 }
 
 GActorObject* CWorld::FindUniqueLevelActor(std::string_view Name) const
@@ -425,9 +453,12 @@ void CWorld::SetLevelInputEnabled(bool bEnabled)
 		}
 	}
 }
+#endif
 
 void CWorld::ShutdownLevelObjects()
 {
+	bGameplayStarted = false;
+	bRestartRequested = false;
 	const auto Objects = CollectLevelObjects();
 	for (auto It = Objects.rbegin(); It != Objects.rend(); ++It)
 	{
@@ -437,11 +468,10 @@ void CWorld::ShutdownLevelObjects()
 		}
 		catch (const std::exception& Exception)
 		{
-			Engine_Log_Error("Play object shutdown failed: %s", Exception.what());
+			Engine_Log_Error("Level object shutdown failed: %s", Exception.what());
 		}
 	}
 }
-#endif
 
 bool CWorld::HasUnsavedLevelChanges() const
 {

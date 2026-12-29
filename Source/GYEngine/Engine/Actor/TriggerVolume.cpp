@@ -1,4 +1,5 @@
 #include "TriggerVolume.h"
+#include "../GameplayFramework/PlayerController.h"
 
 #include <cmath>
 
@@ -18,45 +19,56 @@ GTriggerVolume::GTriggerVolume()
 }
 
 void GTriggerVolume::UpdatePlayerOverlap(const DirectX::BoundingBox& PlayerEnd,
-	const std::vector<DirectX::XMFLOAT3>& Path)
+	const std::vector<DirectX::XMFLOAT3>& Path, std::vector<FTriggerEvent>& Events)
 {
+	bPlayerEntered = false;
+	bPlayerExited = false;
+	const auto UpdateOverlap = [&](bool bOverlapping)
+	{
+		if (bOverlapping != bPlayerOverlapping)
+		{
+			Events.push_back({ GetName(), bOverlapping ? ETriggerEvent::Enter : ETriggerEvent::Exit });
+			bPlayerEntered |= bOverlapping;
+			bPlayerExited |= !bOverlapping;
+			bPlayerOverlapping = bOverlapping;
+		}
+	};
 	const auto& Collision = GetBoxCollision();
 	const auto TriggerBounds = Collision.GetBounds(*this);
 	if (Collision.Mode != EBoxCollisionMode::Overlap || !CBoxCollisionComponent::HasVolume(TriggerBounds) ||
 		!CBoxCollisionComponent::HasVolume(PlayerEnd))
 	{
-		ResetPlayerOverlap();
+		UpdateOverlap(false);
 		return;
 	}
 
-	bPlayerEntered = false;
 	DirectX::BoundingBox Body = PlayerEnd;
 	if (!Path.empty())
 	{
 		Body.Center = Path.front();
 	}
-	bool bWasOverlapping = Overlaps(Body, TriggerBounds);
-	bPlayerEntered = bWasOverlapping && !bPlayerOverlapping;
+	UpdateOverlap(Overlaps(Body, TriggerBounds));
 	for (size_t Index = 1; Index < Path.size(); ++Index)
 	{
 		const auto& Center = Path[Index];
-		if (!bWasOverlapping)
+		if (!bPlayerOverlapping)
 		{
 			FBoxSweepHit Hit;
 			const DirectX::XMFLOAT3 Delta{ Center.x - Body.Center.x, Center.y - Body.Center.y, Center.z - Body.Center.z };
-			bPlayerEntered |= CBoxCollisionComponent::Sweep(Body, Delta, TriggerBounds, Hit) && Hit.Time < 1.f;
+			if (CBoxCollisionComponent::Sweep(Body, Delta, TriggerBounds, Hit) && Hit.Time < 1.f)
+			{
+				UpdateOverlap(true);
+			}
 		}
 		Body.Center = Center;
-		const bool bOverlapping = Overlaps(Body, TriggerBounds);
-		bPlayerEntered |= bOverlapping && !bWasOverlapping;
-		bWasOverlapping = bOverlapping;
+		UpdateOverlap(Overlaps(Body, TriggerBounds));
 	}
-	bPlayerOverlapping = Overlaps(PlayerEnd, TriggerBounds);
-	bPlayerEntered |= bPlayerOverlapping && !bWasOverlapping;
+	UpdateOverlap(Overlaps(PlayerEnd, TriggerBounds));
 }
 
 void GTriggerVolume::ResetPlayerOverlap()
 {
 	bPlayerOverlapping = false;
 	bPlayerEntered = false;
+	bPlayerExited = false;
 }

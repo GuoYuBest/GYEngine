@@ -1230,6 +1230,14 @@ CLevel::~CLevel() = default;
 CLevel::CLevel(CLevel&&) noexcept = default;
 CLevel& CLevel::operator=(CLevel&&) noexcept = default;
 
+CLevel CLevel::Clone() const
+{
+	CLevel Copy;
+	Copy.Settings = Settings;
+	Copy.Actors = Actors;
+	return Copy;
+}
+
 std::filesystem::path CLevel::GetContentDirectory()
 {
 	return std::filesystem::path(FEnginePathHelper::GetEngineContentPath()) / L"Levels";

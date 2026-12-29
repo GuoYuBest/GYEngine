@@ -50,6 +50,7 @@ public:
 	CLevel(CLevel&&) noexcept;
 	CLevel& operator=(CLevel&&) noexcept;
 
+	CLevel Clone() const;
 	bool Capture(const CWorld& World, std::string& Error);
 	bool Save(const std::filesystem::path& Path, std::string& Error, bool bReplaceExisting = true) const;
 	bool Load(const std::filesystem::path& Path, std::string& Error);

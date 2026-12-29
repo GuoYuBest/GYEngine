@@ -15,8 +15,11 @@ extern FCaptureOnMousesDelegate MouseMoveDelegate;
 extern FCaptureOnMousesDelegate OnResetSizeDelegate;
 extern FViewportShortcutDelegate ViewportShortcutDelegate;
 
+struct FInputKeyFrame;
+
 namespace ViewportInput
 {
 	bool IsKeyDown(UINT InKey);
+	FInputKeyFrame ConsumeKeyFrame();
 	bool CanUseKeyboardShortcuts();
 }

@@ -3,6 +3,8 @@
 #include "CoreObject/CoreMinimalObject.h"
 #include "CodeReflection/CodeReflectionMacroTag.h"
 #include "../EngineType.h"
+#include "../GameplayFramework/GameplayHud.h"
+#include "../GameplayFramework/InputActions.h"
 #include "../GameplayFramework/PlayerController.h"
 #include "Level.h"
 #include "ProjectScript.h"
@@ -29,8 +31,16 @@ public:
 	bool HasUnsavedLevelChanges() const;
 	void RememberLevelState();
 	void InitializeLevelObjects();
+	void ShutdownLevelObjects();
 	bool SetStartupActor(GActorObject* Actor, bool bEnabled);
 	void StartGameplay();
+	bool RequestLevelRestart();
+	bool ConsumeLevelRestartRequest();
+	bool LoadGameplayRestartFrom(const CWorld& Previous, std::string& Error);
+	FInputActionMap& GetInputActions() { return InputActions; }
+	const FInputActionMap& GetInputActions() const { return InputActions; }
+	FGameplayHud& GetGameplayHud() { return GameplayHud; }
+	const FGameplayHud& GetGameplayHud() const { return GameplayHud; }
 	FPlayerController& GetPlayerController() { return PlayerController; }
 	GActorObject* FindUniqueLevelActor(std::string_view Name) const;
 	bool StartProjectScript(const std::filesystem::path& ScriptPath, std::string& Error);
@@ -42,7 +52,6 @@ public:
 	bool LoadEditingSnapshot(CLevel&& Snapshot, const CWorld& Previous, std::string& Error);
 	GActorObject* PlaceActor(EPlaceableActorType Type, const DirectX::XMFLOAT3& Position, std::string& Error);
 	void SetLevelInputEnabled(bool bEnabled);
-	void ShutdownLevelObjects();
 #endif
 
 	template<class T>
@@ -82,8 +91,12 @@ private:
 	std::vector<CInputComponent*> SuspendedInputs;
 #endif
 	CLevel ActiveLevel;
+	FInputActionMap InputActions;
+	FGameplayHud GameplayHud;
 	FPlayerController PlayerController{ *this };
 	std::unique_ptr<FProjectScript> ProjectScript;
 	std::filesystem::path LevelPath;
 	std::string SavedSceneState;
+	bool bGameplayStarted = false;
+	bool bRestartRequested = false;
 };

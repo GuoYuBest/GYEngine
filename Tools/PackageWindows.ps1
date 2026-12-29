@@ -95,10 +95,20 @@ function Invoke-ProjectCooker([string]$Description, [scriptblock]$Arguments) {
     }
 }
 
+function Add-PackageBytes($Archive, [string]$Name, [byte[]]$Bytes) {
+    $Entry = $Archive.CreateEntry($Name).Open()
+    try {
+        $Entry.Write($Bytes, 0, $Bytes.Length)
+    } finally {
+        $Entry.Dispose()
+    }
+}
+
 if ($bGamePackage -and $ResultFile -and (Test-Path -LiteralPath $ResultFile)) {
     throw 'The packaging result file already exists.'
 }
 $GameScriptBytes = $null
+$GameInputBytes = $null
 if ($ProjectFile -and (Test-Path -LiteralPath (Join-Path $AssetProjectRoot 'tsconfig.json'))) {
     $ScriptSnapshot = Join-Path ([IO.Path]::GetTempPath()) ('GYGameScript-' + [Guid]::NewGuid().ToString('N') + '.js')
     try {
@@ -140,6 +150,24 @@ if ($bGamePackage) {
     $CookProperties = Get-BuildProperties $CookOptions
     Invoke-PackageBuild $CookOptions
     $Cooker = Join-Path $CookProperties.GYBinariesDir 'GYEngine.exe'
+    $InputActionsFile = Join-Path $AssetProjectRoot 'InputActions.txt'
+    if (Test-Path -LiteralPath $InputActionsFile) {
+        $null = Get-ProjectAssetPath 'InputActions.txt'
+        if ((Get-Item -LiteralPath $InputActionsFile).Length -gt 16KB) {
+            throw 'InputActions.txt exceeds 16 KiB.'
+        }
+        $GameInputBytes = [IO.File]::ReadAllBytes($InputActionsFile)
+        $InputSnapshot = Join-Path ([IO.Path]::GetTempPath()) ('GYInputActions-' + [Guid]::NewGuid().ToString('N') + '.txt')
+        try {
+            [IO.File]::WriteAllBytes($InputSnapshot, $GameInputBytes)
+            $null = Invoke-ProjectCooker 'Validating project input actions' {
+                param($Receipt)
+                '--validate-input-actions "{0}" "{1}"' -f $InputSnapshot, $Receipt
+            }
+        } finally {
+            if (Test-Path -LiteralPath $InputSnapshot -PathType Leaf) { Remove-Item -LiteralPath $InputSnapshot }
+        }
+    }
     if ($ProjectFile) {
         $Startup = @(Invoke-ProjectCooker 'Resolving the project startup level' {
             param($Receipt)
@@ -242,12 +270,10 @@ try {
         }
         if ($GameAssetPath) {
             if ($null -ne $GameScriptBytes) {
-                $ScriptEntry = $Archive.CreateEntry('Scripts/Game.js').Open()
-                try {
-                    $ScriptEntry.Write($GameScriptBytes, 0, $GameScriptBytes.Length)
-                } finally {
-                    $ScriptEntry.Dispose()
-                }
+                Add-PackageBytes $Archive 'Scripts/Game.js' $GameScriptBytes
+            }
+            if ($null -ne $GameInputBytes) {
+                Add-PackageBytes $Archive 'InputActions.txt' $GameInputBytes
             }
             $Startup = $Archive.CreateEntry('GameStartup.txt').Open()
             try {

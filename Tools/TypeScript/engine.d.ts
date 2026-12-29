@@ -1,6 +1,10 @@
 interface GYGameScript {
     beginPlay?(): void;
     tick?(deltaSeconds: number): void;
+    /** Called before tick when the local Pawn enters a trigger volume. */
+    onTriggerEnter?(name: string): void;
+    /** Called before tick when the local Pawn leaves a trigger volume. */
+    onTriggerExit?(name: string): void;
 }
 
 interface GYPlayerMoveInput {
@@ -13,6 +17,14 @@ interface GYPosition {
     y: number;
     z: number;
 }
+
+interface GYInputActionState {
+    down: boolean;
+    pressed: boolean;
+    released: boolean;
+}
+
+type GYHudAnchor = "topLeft" | "topRight" | "bottomLeft" | "bottomRight" | "center";
 
 declare const GYEngine: {
     registerGame(game: GYGameScript): void;
@@ -42,6 +54,18 @@ declare const GYEngine: {
     setRunnerPaused(paused: boolean): boolean;
     /** True during the gameplay update in which the Pawn entered the named trigger. */
     hasEnteredTrigger(name: string): boolean;
+    /** True during the gameplay update in which the Pawn left the named trigger. */
+    hasExitedTrigger(name: string): boolean;
     /** True while the controlled Pawn overlaps the named trigger. */
     isOverlappingTrigger(name: string): boolean;
+    /** Read a named project's keyboard action. Missing actions return a neutral state. */
+    getInputAction(name: string): GYInputActionState;
+    /** Create or replace text aligned to an anchor. Layout values are in screen pixels. */
+    setHudText(id: string, text: string, anchor: GYHudAnchor, x: number, y: number, fontPixels: number): boolean;
+    /** Create or replace a progress bar. The fill fraction is between 0 and 1. */
+    setHudProgress(id: string, value: number, anchor: GYHudAnchor, x: number, y: number, width: number, height: number): boolean;
+    removeHudElement(id: string): boolean;
+    clearHud(): void;
+    /** Queue a fresh copy of the current gameplay level and invoke beginPlay again. */
+    restartLevel(): boolean;
 };
