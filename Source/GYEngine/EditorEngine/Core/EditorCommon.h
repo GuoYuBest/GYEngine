@@ -4,6 +4,7 @@
 #include <filesystem>
 
 struct FMaterialAssetData;
+class CWorld;
 class GMesh;
 
 bool ValidateImportedAsset(ImportedAsset::EType Type, const std::vector<uint8_t>& Payload, std::string& Error);
@@ -14,6 +15,8 @@ bool ApplyMaterialAssetToMesh(GMesh& Mesh, size_t SlotIndex, const FMaterialAsse
 	const std::filesystem::path& AssetPath, std::string& Error);
 bool ApplyMaterialAssetToSelection(const FMaterialAssetData& Data,
 	const std::filesystem::path& AssetPath, std::string& Error);
+size_t RefreshMaterialAssetInWorld(CWorld& World, const FMaterialAssetData& Data,
+	const std::filesystem::path& AssetPath);
 
 enum EBlueprintSelectedType
 {

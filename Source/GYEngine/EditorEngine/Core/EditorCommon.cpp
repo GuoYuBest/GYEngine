@@ -2,6 +2,7 @@
 #include "../BlueprintEditor/ObjectBlueprintEditor/ObjectBlueprintEditor.h"
 #include "../../Engine/Component/Mesh/CustomMeshComponent.h"
 #include "../../Engine/Component/Mesh/Core/MeshAssist.h"
+#include "../../Engine/Core/World.h"
 #include "../../Engine/Mesh/Core/Mesh.h"
 #include "../../Engine/Mesh/Core/Material/Material.h"
 #include "../../Engine/Mesh/Core/MeshType.h"
@@ -11,6 +12,47 @@
 
 #include <algorithm>
 #include <list>
+
+namespace
+{
+	std::filesystem::path GetMaterialContentPath(const std::filesystem::path& AssetPath)
+	{
+		std::error_code Error;
+		auto RelativePath = std::filesystem::relative(AssetPath, FEnginePathHelper::GetEngineContentPath(), Error);
+		if (Error || RelativePath.empty() || RelativePath.has_root_path() || *RelativePath.begin() == L"..")
+		{
+			return {};
+		}
+		return RelativePath;
+	}
+
+	void SetMaterialAssetParameters(CMaterial& Material, const FMaterialAssetData& Data)
+	{
+		Material.SetMaterialType(EMaterialType::PBR);
+		Material.SetBaseColor(fvector_4d(Data.BaseColor[0], Data.BaseColor[1], Data.BaseColor[2], 1.f));
+		Material.SetBaseColor(Data.BaseColorTexture);
+		Material.SetNormal(Data.NormalTexture);
+		Material.SetRoughness(Data.Roughness);
+		Material.SetMetallicity(Data.Metallic);
+	}
+
+	bool MatchesMaterialAsset(const std::string& Source, const std::wstring& RelativePath)
+	{
+		if (Source.empty())
+		{
+			return false;
+		}
+		try
+		{
+			const auto SourcePath = std::filesystem::u8path(Source).generic_wstring();
+			return CompareStringOrdinal(SourcePath.c_str(), -1, RelativePath.c_str(), -1, TRUE) == CSTR_EQUAL;
+		}
+		catch (const std::filesystem::filesystem_error&)
+		{
+			return false;
+		}
+	}
+}
 
 bool ValidateMaterialTextureKey(const char* Label, const std::string& Key, std::string& Error)
 {
@@ -63,9 +105,8 @@ bool ApplyMaterialAssetToMesh(GMesh& Mesh, size_t SlotIndex, const FMaterialAsse
 		Error = "The selected mesh has no material at this slot.";
 		return false;
 	}
-	std::error_code PathError;
-	const auto RelativePath = std::filesystem::relative(AssetPath, FEnginePathHelper::GetEngineContentPath(), PathError);
-	if (PathError || RelativePath.empty() || *RelativePath.begin() == L"..")
+	const auto RelativePath = GetMaterialContentPath(AssetPath);
+	if (RelativePath.empty())
 	{
 		Error = "The applied material asset must be inside Content.";
 		return false;
@@ -81,12 +122,7 @@ bool ApplyMaterialAssetToMesh(GMesh& Mesh, size_t SlotIndex, const FMaterialAsse
 	}
 
 	CMaterial& Material = *(*Materials)[SlotIndex];
-	Material.SetMaterialType(EMaterialType::PBR);
-	Material.SetBaseColor(fvector_4d(Data.BaseColor[0], Data.BaseColor[1], Data.BaseColor[2], 1.f));
-	Material.SetBaseColor(Data.BaseColorTexture);
-	Material.SetNormal(Data.NormalTexture);
-	Material.SetRoughness(Data.Roughness);
-	Material.SetMetallicity(Data.Metallic);
+	SetMaterialAssetParameters(Material, Data);
 	Material.SetSourceAssetPath(RelativePath.generic_u8string());
 	Error.clear();
 	return true;
@@ -102,6 +138,36 @@ bool ApplyMaterialAssetToSelection(const FMaterialAssetData& Data,
 		return false;
 	}
 	return ApplyMaterialAssetToMesh(*Actor, 0, Data, AssetPath, Error);
+}
+
+size_t RefreshMaterialAssetInWorld(CWorld& World, const FMaterialAssetData& Data,
+	const std::filesystem::path& AssetPath)
+{
+	const auto RelativePath = GetMaterialContentPath(AssetPath);
+	if (RelativePath.empty())
+	{
+		return 0;
+	}
+
+	const auto BindingPath = RelativePath.generic_wstring();
+	size_t UpdatedSlots = 0;
+	for (auto* Actor : World.GetActors())
+	{
+		auto* Mesh = dynamic_cast<GMesh*>(Actor);
+		if (!Mesh || !CanApplyMaterialAssetToMesh(*Mesh))
+		{
+			continue;
+		}
+		for (auto* Material : *Mesh->GetMaterials())
+		{
+			if (Material && MatchesMaterialAsset(Material->GetSourceAssetPath(), BindingPath))
+			{
+				SetMaterialAssetParameters(*Material, Data);
+				++UpdatedSlots;
+			}
+		}
+	}
+	return UpdatedSlots;
 }
 
 bool ValidateImportedAsset(ImportedAsset::EType Type, const std::vector<uint8_t>& Payload, std::string& Error)

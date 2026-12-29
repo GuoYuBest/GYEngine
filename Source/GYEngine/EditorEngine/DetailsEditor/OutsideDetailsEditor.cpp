@@ -1,6 +1,7 @@
 #include "OutsideDetailsEditor.h"
 #include "../BrowseEditor/Core/AssetFileDirectory.h"
 #include "../Core/EditorCommon.h"
+#include "../MaterialEditor/MaterialEditor.h"
 #include "../EditorEngine.h"
 #include "../../Common/OperationHandleSelectManage.h"
 #include "../../Engine/Actor/CameraActor.h"
@@ -334,7 +335,7 @@ void FOutsideDetailsEditor::DrawMeshMaterials(GMesh& Mesh)
 					const auto AbsolutePath = Content / AssetPath;
 					FMaterialAssetData Data;
 					std::string Error;
-					if (!MaterialAsset::Load(AbsolutePath, Data, Error) ||
+					if (!MaterialEditor::LoadForAssignment(AbsolutePath, Data, Error) ||
 						!ApplyMaterialAssetToMesh(Mesh, SlotIndex, Data, AbsolutePath, Error))
 					{
 						MaterialError = "Slot " + std::to_string(SlotIndex) + ": " + Error;

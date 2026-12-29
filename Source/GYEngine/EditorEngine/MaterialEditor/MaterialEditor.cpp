@@ -4,6 +4,8 @@
 #include "../BrowseEditor/Preview/MeshAssetPreviewRenderer.h"
 #include "../BrowseEditor/Preview/TextureAssetPreview.h"
 #include "../Core/EditorCommon.h"
+#include "../../Common/OperationHandleSelectManage.h"
+#include "../../Engine/Actor/Core/ActorObject.h"
 #include "Core/MaterialAsset.h"
 #include "imgui_internal.h"
 
@@ -76,6 +78,14 @@ namespace
 	float Distance = DefaultDistance;
 	bool bEditorOpen = false;
 	bool bFocusEditor = false;
+
+	auto FindDocument(const fs::path& AssetPath)
+	{
+		return std::find_if(Documents.begin(), Documents.end(), [&AssetPath](const FMaterialDocument& Document)
+		{
+			return CompareStringOrdinal(AssetPath.c_str(), -1, Document.Path.c_str(), -1, TRUE) == CSTR_EQUAL;
+		});
+	}
 
 	void DrawError(const std::string& Error)
 	{
@@ -198,6 +208,15 @@ namespace
 		}
 
 		ImGui::Spacing();
+		const auto* ApplyTarget = FOperationHandleSelectManage::Get()->GetSelectedActor();
+		if (ApplyTarget)
+		{
+			ImGui::TextWrapped("Apply target: %s, Slot 0", ApplyTarget->GetName().c_str());
+		}
+		else
+		{
+			ImGui::TextDisabled("Apply target: No actor selected");
+		}
 		ImGui::BeginDisabled(!Document.IsDirty());
 		if (ImGui::Button("Save"))
 		{
@@ -206,7 +225,10 @@ namespace
 			if (!Document.bStatusError)
 			{
 				Document.SavedData = Data;
-				Document.Status = "Material saved.";
+				const auto World = IDirectXDeviceInterfece{}.GetWorld();
+				const size_t UpdatedSlots = World ? RefreshMaterialAssetInWorld(*World, Data, Document.Path) : 0;
+				Document.Status = UpdatedSlots == 0 ? "Material saved." :
+					"Material saved. Updated " + std::to_string(UpdatedSlots) + (UpdatedSlots == 1 ? " scene slot." : " scene slots.");
 			}
 		}
 		ImGui::EndDisabled();
@@ -222,7 +244,7 @@ namespace
 			Document.bStatusError = !ApplyMaterialAssetToSelection(Data, Document.Path, Document.Status);
 			if (!Document.bStatusError)
 			{
-				Document.Status = "Applied to the first material slot.";
+				Document.Status = "Applied to Slot 0 of " + ApplyTarget->GetName() + ".";
 			}
 		}
 		if (ImGui::IsItemHovered())
@@ -501,10 +523,7 @@ void MaterialEditor::Configure(ID3D12DescriptorHeap* Heap, UINT FirstDescriptor,
 void MaterialEditor::Open(const std::string& Path)
 {
 	const auto AssetPath = fs::path(Path).lexically_normal();
-	const auto It = std::find_if(Documents.begin(), Documents.end(), [&AssetPath](const FMaterialDocument& Document)
-	{
-		return CompareStringOrdinal(AssetPath.c_str(), -1, Document.Path.c_str(), -1, TRUE) == CSTR_EQUAL;
-	});
+	const auto It = FindDocument(AssetPath);
 	if (It == Documents.end())
 	{
 		auto& Document = Documents.emplace_back();
@@ -522,6 +541,18 @@ void MaterialEditor::Open(const std::string& Path)
 		RequestedDocument = &*It;
 	}
 	ShowEditor();
+}
+
+bool MaterialEditor::LoadForAssignment(const fs::path& Path, FMaterialAssetData& Data, std::string& Error)
+{
+	const auto AssetPath = Path.lexically_normal();
+	if (const auto It = FindDocument(AssetPath); It != Documents.end() && It->IsDirty())
+	{
+		Data = It->Data;
+		Error.clear();
+		return true;
+	}
+	return MaterialAsset::Load(AssetPath, Data, Error);
 }
 
 void MaterialEditor::ShowEditor()
