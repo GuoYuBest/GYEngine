@@ -3,6 +3,7 @@
 #if EDITOR_ENGINE
 #include "WindowsEngine.h"
 #include "../../../Common/OperationHandleSelectManage.h"
+#include "../../../EditorEngine/EditorEngine.h"
 #include "../../Interface/DirectXDeviceInterfece.h"
 #include "../../../imgui/imgui_internal.h"
 #endif
@@ -159,6 +160,14 @@ namespace
 		{
 			LastEditorClickFrame = ImGui::GetFrameCount();
 			return;
+		}
+		if (Owner == EViewportPointerOwner::Selection)
+		{
+			if (auto* Editor = IDirectXDeviceInterfece{}.GetEditorEngine();
+				Editor && Editor->TrySelectViewportLight(Position.x, Position.y))
+			{
+				return;
+			}
 		}
 #endif
 

@@ -389,6 +389,18 @@ namespace
 			}
 			if (Match.empty())
 			{
+				if (bCube && Key == "x1_CubeMap")
+				{
+					const auto Builtin = fs::path(FEnginePathHelper::GetEngineBuiltinContentPath()) / L"Texture/x1_CubeMap.dds";
+					const DWORD Attributes = GetFileAttributesW(Builtin.c_str());
+					if (Attributes != INVALID_FILE_ATTRIBUTES &&
+						!(Attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
+					{
+						// PackageWindows.ps1 resolves this exact built-in dependency from the engine repository.
+						Files.emplace(L"@EngineDefault:x1_CubeMap");
+						return true;
+					}
+				}
 				if (!bOptional)
 				{
 					Error = "Missing texture for Level key: " + Key;
@@ -1207,6 +1219,27 @@ CLevel CLevel::MakeProjectStarter()
 	Light.Component = Light.Root;
 	Light.Intensity = fvector_3d(1.5f);
 	Level.Actors.push_back(std::move(Light));
+
+	FLevelActorRecord Sky;
+	Sky.Type = ELevelActorType::Sky;
+	Sky.Name = "Sky Sphere";
+	Sky.Root.Scale = {4000.f, 4000.f, 4000.f};
+	Sky.Component = Sky.Root;
+	Sky.Layer = RENDERLAYER_BACKGROUND;
+	Sky.Mesh = {{2., 100., 100., 1.}, {}, true, true};
+	FLevelMaterial SkyMaterial;
+	SkyMaterial.Type = EMaterialType::BaseColor;
+	SkyMaterial.Display = TriangleDisplay;
+	SkyMaterial.BaseColor = fvector_4d(0.f, 0.f, 0.f, 1.f);
+	SkyMaterial.Specular = fvector_3d(1.f);
+	SkyMaterial.Fresnel = fvector_3d(0.f);
+	SkyMaterial.Roughness = 0.2f;
+	SkyMaterial.Transparency = 1.f;
+	SkyMaterial.Refraction = 1.1f;
+	SkyMaterial.BaseTexture = "x1_CubeMap";
+	XMStoreFloat4x4(&SkyMaterial.Transform, XMMatrixIdentity());
+	Sky.Materials.push_back(std::move(SkyMaterial));
+	Level.Actors.push_back(std::move(Sky));
 	return Level;
 }
 

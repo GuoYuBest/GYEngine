@@ -500,6 +500,11 @@ void FGeometryMap::LoadTexture()
 	{
 		Engine_Log_Warning("Could not scan textures under: %ls", ContentPath.c_str());
 	}
+	if (!RenderingCubeMapResources->FindRenderingTexture(DefaultEnvironmentCube))
+	{
+		const auto DefaultCubePath = fs::path(FEnginePathHelper::GetEngineBuiltinContentPath()) / L"Texture/x1_CubeMap.dds";
+		RenderingCubeMapResources->LoadTextureResources(DefaultCubePath.generic_wstring());
+	}
 	const auto LightingPath = ContentPath / EnvironmentLightingDirectory;
 	LoadEnvironmentLighting(LightingPath, DefaultEnvironmentCube);
 	std::error_code ProfileError;

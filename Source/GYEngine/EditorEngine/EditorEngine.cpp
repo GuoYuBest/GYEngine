@@ -12,7 +12,10 @@
 
 #if EDITOR_ENGINE
 #include "../Common/OperationHandleSelectManage.h"
+#include "../Engine/Actor/Light/Core/Light.h"
 #include "../Engine/Collision/CollisionSceneQuery.h"
+#include "../Engine/Component/Light/Core/LightComponent.h"
+#include "../Engine/Core/Camera.h"
 #include "../Engine/Core/World.h"
 #include "../Engine/Interface/DirectXDeviceInterfece.h"
 #include "../Engine/Library/RaycastSystemLibrary.h"
@@ -22,6 +25,7 @@
 #include "SelectEditor/OperationHandle/RotatorArrow.h"
 #include "SelectEditor/OperationHandle/ScalingArrow.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -92,6 +96,9 @@ namespace
 			{
 				DrawActorPlacementEntry(Entry.Label, Entry.Type);
 			}
+			ImGui::Separator();
+			ImGui::TextDisabled("Environment");
+			DrawActorPlacementEntry("Sky Sphere", EPlaceableActorType::SkySphere);
 		}
 		ImGui::End();
 	}
@@ -163,6 +170,39 @@ namespace
 			// Keep the existing dock node and its input boundary during Play.
 			ImGui::Begin(Name);
 			ImGui::End();
+		}
+	}
+
+	void DrawLightGlyph(ImDrawList& Draw, ELightType Type, ImVec2 Center, float Scale, ImU32 Color)
+	{
+		const auto Point = [&](float X, float Y) { return ImVec2(Center.x + X * Scale, Center.y + Y * Scale); };
+		const float Stroke = 1.6f * Scale;
+		switch (Type)
+		{
+		case ELightType::DirectionalLight:
+			Draw.AddCircle(Center, 3.5f * Scale, Color, 16, Stroke);
+			for (int Ray = 0; Ray < 8; ++Ray)
+			{
+				const float Angle = XM_PIDIV4 * Ray;
+				const float X = std::cos(Angle);
+				const float Y = std::sin(Angle);
+				Draw.AddLine(Point(5.5f * X, 5.5f * Y), Point(8.5f * X, 8.5f * Y), Color, Stroke);
+			}
+			break;
+		case ELightType::PointLight:
+			Draw.AddCircle(Point(0.f, -2.f), 4.8f * Scale, Color, 16, Stroke);
+			Draw.AddLine(Point(-2.5f, 5.f), Point(2.5f, 5.f), Color, Stroke);
+			Draw.AddLine(Point(-1.7f, 8.f), Point(1.7f, 8.f), Color, Stroke);
+			break;
+		case ELightType::SpotLight:
+			Draw.AddTriangle(Point(0.f, -7.f), Point(7.f, 7.f), Point(-7.f, 7.f), Color, Stroke);
+			Draw.AddLine(Point(-2.5f, 2.f), Point(2.5f, 2.f), Color, Stroke);
+			break;
+		case ELightType::RectLight:
+			Draw.AddRect(Point(-7.f, -5.f), Point(7.f, 5.f), Color, Scale, 0, Stroke);
+			Draw.AddLine(Point(-4.f, -1.7f), Point(4.f, -1.7f), Color, Stroke);
+			Draw.AddLine(Point(-4.f, 1.7f), Point(4.f, 1.7f), Color, Stroke);
+			break;
 		}
 	}
 
@@ -304,6 +344,10 @@ int CEditorEngine::PostInitialize()
 
 void CEditorEngine::OnResize(int InWidth, int InHeight)
 {
+#if EDITOR_ENGINE
+	ViewportLightBadgeWorld = nullptr;
+	ViewportLightBadges.clear();
+#endif
 }
 
 int CEditorEngine::PreShutdown()
@@ -375,6 +419,8 @@ void CEditorEngine::BindLevelOperationHandles(CWorld& World)
 
 void CEditorEngine::ResetLevelSelection()
 {
+	ViewportLightBadgeWorld = nullptr;
+	ViewportLightBadges.clear();
 	auto* Selection = FOperationHandleSelectManage::Get();
 	Selection->SetSelectedActor(nullptr);
 	Selection->SetSelectedOperationHandle(nullptr);
@@ -382,6 +428,117 @@ void CEditorEngine::ResetLevelSelection()
 	MoveArrow = nullptr;
 	ScalingArrow = nullptr;
 	RotatorArrow = nullptr;
+}
+
+const CEditorEngine::FViewportLightBadge* CEditorEngine::FindViewportLightBadge(const ImVec2& Point) const
+{
+	for (const auto& Badge : ViewportLightBadges)
+	{
+		const ImRect Bounds(ImVec2(Badge.Center.x - Badge.HalfSize, Badge.Center.y - Badge.HalfSize),
+			ImVec2(Badge.Center.x + Badge.HalfSize, Badge.Center.y + Badge.HalfSize));
+		if (Bounds.Contains(Point))
+		{
+			return &Badge;
+		}
+	}
+	return nullptr;
+}
+
+bool CEditorEngine::TrySelectViewportLight(int ScreenX, int ScreenY)
+{
+	const auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+	if (!Engine || !ViewportLightBadgeWorld || Engine->GetWorld() != ViewportLightBadgeWorld ||
+		Engine->IsPlaying() || Engine->HasPendingPlayTransition() || !ImGui::GetCurrentContext() ||
+		ImGui::GetDragDropPayload() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+	{
+		return false;
+	}
+	const auto Origin = ImGui::GetMainViewport()->Pos;
+	const auto* Badge = FindViewportLightBadge(ImVec2(Origin.x + ScreenX, Origin.y + ScreenY));
+	if (!Badge)
+	{
+		return false;
+	}
+	const auto& Actors = ViewportLightBadgeWorld->GetActors();
+	if (std::find(Actors.begin(), Actors.end(), Badge->Actor) == Actors.end() || Badge->Actor->IsPeriodOfDestruction())
+	{
+		return false;
+	}
+	FOperationHandleSelectManage::Get()->SetSelectedActor(Badge->Actor);
+	return true;
+}
+
+void CEditorEngine::DrawViewportLightBadges(const CWorld& World, const ImVec2& ClipMin, const ImVec2& ClipMax)
+{
+	const auto* Camera = World.GetCamera();
+	if (!Camera || Camera->GetWidth() <= 0 || Camera->GetHeight() <= 0)
+	{
+		return;
+	}
+	ViewportLightBadgeWorld = &World;
+	const auto ViewProjection = XMLoadFloat4x4(&Camera->ViewMatrix) * XMLoadFloat4x4(&Camera->ProjectMatrix);
+	const auto Origin = ImGui::GetMainViewport()->Pos;
+	const ImRect SceneBounds(ClipMin, ClipMax);
+	const float Scale = ImGui::GetFontSize() / 13.f;
+	const float HalfSize = 13.f * Scale;
+	const float Step = 30.f * Scale;
+	constexpr ImVec2 Offsets[] = {{0, 0}, {-1, 0}, {1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-2, 0}, {2, 0}, {0, 1}};
+	auto* Draw = ImGui::GetWindowDrawList();
+	Draw->PushClipRect(ClipMin, ClipMax, true);
+	const auto* Selected = FOperationHandleSelectManage::Get()->GetSelectedActor();
+	const auto MousePosition = ImGui::GetMousePos();
+	const bool bCanHover = !ImGui::IsAnyItemActive() && !ImGui::GetDragDropPayload() &&
+		!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+	for (auto* Actor : World.GetActors())
+	{
+		auto* Light = dynamic_cast<GLight*>(Actor);
+		const auto* Component = Light ? Light->GetLightComponent() : nullptr;
+		if (!Component || !Light->IsLevelActor() || Light->IsPeriodOfDestruction())
+		{
+			continue;
+		}
+		XMFLOAT4 ClipPosition;
+		XMStoreFloat4(&ClipPosition, XMVector3Transform(XMLoadFloat3(&Light->GetPosition()), ViewProjection));
+		if (!(ClipPosition.w > 0.f && ClipPosition.z >= 0.f && ClipPosition.z <= ClipPosition.w))
+		{
+			continue;
+		}
+		const ImVec2 Anchor(Origin.x + (0.5f + 0.5f * ClipPosition.x / ClipPosition.w) * Camera->GetWidth(),
+			Origin.y + (0.5f - 0.5f * ClipPosition.y / ClipPosition.w) * Camera->GetHeight());
+		if (!SceneBounds.Contains(Anchor))
+		{
+			continue;
+		}
+		for (const auto& Offset : Offsets)
+		{
+			const ImVec2 Center(Anchor.x + Offset.x * Step, Anchor.y - HalfSize - 10.f * Scale + Offset.y * Step);
+			const ImRect BadgeBounds(ImVec2(Center.x - HalfSize, Center.y - HalfSize), ImVec2(Center.x + HalfSize, Center.y + HalfSize));
+			if (!SceneBounds.Contains(BadgeBounds) || std::any_of(ViewportLightBadges.begin(), ViewportLightBadges.end(), [&](const auto& Other)
+				{
+					return std::abs(Other.Center.x - Center.x) < Step && std::abs(Other.Center.y - Center.y) < Step;
+				}))
+			{
+				continue;
+			}
+
+			ViewportLightBadges.push_back({ Light, Center, HalfSize });
+			const bool bSelected = Light == Selected;
+			const bool bHovered = bCanHover && BadgeBounds.Contains(MousePosition);
+			const ImU32 Accent = bSelected ? IM_COL32(255, 196, 93, 255) :
+				bHovered ? IM_COL32(235, 252, 255, 255) : IM_COL32(151, 216, 227, 255);
+			Draw->AddLine(Anchor, Center, IM_COL32(151, 171, 178, 170), Scale);
+			Draw->AddRectFilled(BadgeBounds.Min, BadgeBounds.Max,
+				bHovered ? IM_COL32(35, 64, 77, 255) : IM_COL32(22, 31, 41, 245), 5.f * Scale);
+			Draw->AddRect(BadgeBounds.Min, BadgeBounds.Max, Accent, 5.f * Scale, 0, (bSelected ? 2.f : 1.f) * Scale);
+			DrawLightGlyph(*Draw, Component->GetLightType(), Center, Scale, Accent);
+			if (bHovered)
+			{
+				ImGui::SetTooltip("%s", Light->GetName().c_str());
+			}
+			break;
+		}
+	}
+	Draw->PopClipRect();
 }
 
 void CEditorEngine::ReportLevelSwitchError(std::string Error)
@@ -442,6 +599,10 @@ void CEditorEngine::ShutdownEditor()
 
 void CEditorEngine::DrawWorkspace()
 {
+#if EDITOR_ENGINE
+	ViewportLightBadgeWorld = nullptr;
+	ViewportLightBadges.clear();
+#endif
 	const ImGuiViewport* Viewport = ImGui::GetMainViewport();
 	ImVec2 ScenePosition = Viewport->WorkPos;
 	ImVec2 SceneSize = Viewport->WorkSize;
@@ -510,6 +671,10 @@ void CEditorEngine::DrawWorkspace()
 			if (Engine && !Engine->IsPlaying() && !Engine->HasPendingPlayTransition())
 			{
 				HandleActorPlacementDrop(*SceneNode, *Engine);
+				if (const auto* World = Engine->GetWorld(); World && SceneNode->IsEmpty())
+				{
+					DrawViewportLightBadges(*World, ScenePosition, ImVec2(ScenePosition.x + SceneSize.x, ScenePosition.y + SceneSize.y));
+				}
 			}
 		}
 #endif

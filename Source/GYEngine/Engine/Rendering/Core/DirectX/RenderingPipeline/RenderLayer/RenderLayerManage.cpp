@@ -105,7 +105,8 @@ void FRenderLayerManage::HighlightDisplayObject(GActorObject* InObject)
 	FGeometry::FindRenderingDatas(
 	[&](std::shared_ptr<FRenderingData>& InRender)->EFindValueType
 	{
-		if (InRender->Mesh->GetOuter() == InObject && InRender->Mesh->IsVisible())
+		if (InRender->Mesh->GetOuter() == InObject && InRender->Mesh->IsVisible() &&
+			InRender->Mesh->GetRenderLayerType() != RENDERLAYER_BACKGROUND)
 		{
 			Add(EMeshRenderLayerType::RENDERLAYER_SELECT, InRender);
 		}

@@ -3,6 +3,7 @@
 #include "Core/EditorBase.h"
 
 class CWorld;
+class GActorObject;
 class FLogEditor;
 class FToolbarEditor;
 
@@ -48,6 +49,7 @@ public:
 	void ResetLevelSelection();
 	void ReportLevelSwitchError(std::string Error);
 	void ConfigureTestSceneWorkspace();
+	bool TrySelectViewportLight(int ScreenX, int ScreenY);
 #endif
 	virtual void InitializeEditor();
 	virtual void DrawEditor(float DeltaTime);
@@ -62,4 +64,19 @@ protected:
 	std::shared_ptr<FToolbarEditor> ToolbarEditor;
 	std::shared_ptr<FLogEditor> LogEditor;
 	std::vector<std::shared_ptr<FEditorBase>> Editors;
+
+#if EDITOR_ENGINE
+private:
+	struct FViewportLightBadge
+	{
+		GActorObject* Actor;
+		ImVec2 Center;
+		float HalfSize;
+	};
+
+	void DrawViewportLightBadges(const CWorld& World, const ImVec2& ClipMin, const ImVec2& ClipMax);
+	const FViewportLightBadge* FindViewportLightBadge(const ImVec2& Point) const;
+	const CWorld* ViewportLightBadgeWorld = nullptr;
+	std::vector<FViewportLightBadge> ViewportLightBadges;
+#endif
 };

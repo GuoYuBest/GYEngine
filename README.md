@@ -57,7 +57,7 @@ Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYComp
 
 ## 创建和打开游戏项目
 
-在编辑器菜单中选择 **Project → New Project…**，选择父目录并输入项目名称。编辑器会新建项目目录并打开一张带地面和方向光的 `Main` 关卡。可以用 **Project → Open Project…** 打开 `.gyproject`，也可以从项目目录用 **Open in GYEngine** 快捷方式启动关联的编辑器。
+在编辑器菜单中选择 **Project → New Project…**，选择父目录并输入项目名称。编辑器会新建项目目录并打开一张带地面、方向光和天空球的 `Main` 关卡。可以用 **Project → Open Project…** 打开 `.gyproject`，也可以从项目目录用 **Open in GYEngine** 快捷方式启动关联的编辑器。
 
 | 项目文件或目录 | 用途 |
 | --- | --- |
@@ -175,7 +175,9 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageEdi
 | Spot Light | 聚光灯，适合手电筒、舞台射灯等锥形光束。 |
 | Rect Light | 矩形面光源，适合窗光、灯板和柔光箱。 |
 
-灯光在 **Place Actors → Lights** 下。放入后，可调整位置、朝向和 **Light Intensity (RGB)**，灯光随关卡保存。
+灯光在 **Place Actors → Lights** 下。可直接点击视口中的灯光图标选中对应 Actor，再调整位置、朝向和 **Light Intensity (RGB)**。图标在 Play 时隐藏，灯光随关卡保存。
+
+已有场景可以从 **Place Actors → Environment → Sky Sphere** 拖入一个天空球。天空球使用引擎自带的默认天空，可随关卡保存并在 Play 和独立游戏中显示。
 
 关卡可以各指定一个开局 Pawn 和相机。尚未指定时，新放入的 Pawn 或 Camera 会作为开局对象，之后可在详情中切换。关卡会保存这些对象、变换和开局设置。没有指定游戏相机时，Play 和独立游戏使用关卡保存的视口相机，按住右键可以导航。
 

@@ -14,7 +14,7 @@ struct FLevelActorRecord;
 enum class EPlaceableActorType
 {
 	Actor, StaticMesh, Pawn, Camera, Cube, Sphere, Cylinder, Cone, Plane,
-	DirectionalLight, PointLight, SpotLight, RectLight
+	DirectionalLight, PointLight, SpotLight, RectLight, SkySphere
 };
 
 struct FLevelSettings

@@ -21,6 +21,8 @@ if ($Project) {
     $AssetProjectRoot = $ProjectFile.Directory.FullName
 }
 $bGamePackage = [bool]($GameLevel -or $Project)
+$DefaultCubeSource = $null
+$DefaultCubeEntry = 'Content/EngineDefaults/x1_CubeMap.dds'
 if (-not $OutputDirectory) {
     $OutputDirectory = Join-Path $AssetProjectRoot 'Saved/Packages'
 }
@@ -164,7 +166,9 @@ if ($bGamePackage) {
             $Request
         }
         foreach ($Name in $Names) {
-            if ($Name -like 'Content/*') {
+            if ($Name -ceq '@EngineDefault:x1_CubeMap') {
+                $DefaultCubeSource = Get-ProjectAssetPath 'Content/Texture/x1_CubeMap.dds' 'Content' $Repository
+            } elseif ($Name -like 'Content/*') {
                 $null = $Assets.Add((Get-ProjectAssetPath $Name 'Content'))
             } elseif ($Name -match '\.(dds|inl)$') {
                 $null = $Assets.Add((Get-ProjectAssetPath $Name))
@@ -173,6 +177,15 @@ if ($bGamePackage) {
             }
         }
         if (-not $Assets.Contains($Level)) { throw "Dependency export omitted $Level." }
+    }
+    if ($DefaultCubeSource) {
+        foreach ($Name in $Assets) {
+            if ($Name -eq $DefaultCubeEntry -or
+                $DefaultCubeEntry.StartsWith("$Name/", [StringComparison]::OrdinalIgnoreCase) -or
+                $Name.StartsWith("$DefaultCubeEntry/", [StringComparison]::OrdinalIgnoreCase)) {
+                throw "Project dependency conflicts with the engine default cubemap: $Name"
+            }
+        }
     }
 
     $ShaderQueue = [Collections.Generic.Queue[string]]::new()
@@ -223,6 +236,9 @@ try {
         foreach ($Name in $Assets | Sort-Object) {
             $SourceRoot = if ($ShaderAssets.Contains($Name)) { $Repository } else { $AssetProjectRoot }
             $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Archive, (Join-Path $SourceRoot $Name), $Name)
+        }
+        if ($DefaultCubeSource) {
+            $null = [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Archive, (Join-Path $Repository $DefaultCubeSource), $DefaultCubeEntry)
         }
         if ($GameAssetPath) {
             if ($null -ne $GameScriptBytes) {

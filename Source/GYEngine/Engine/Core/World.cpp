@@ -14,6 +14,7 @@
 #include "../Actor/Light/PointLight.h"
 #include "../Actor/Light/RectLight.h"
 #include "../Actor/Light/SpotLight.h"
+#include "../Actor/Sky/Sky.h"
 #include "../Component/InputComponent.h"
 #include "../Component/Light/Core/LightComponent.h"
 #include "../Component/Mesh/Core/MeshComponent.h"
@@ -359,6 +360,23 @@ GActorObject* CWorld::PlaceActor(EPlaceableActorType Type, const DirectX::XMFLOA
 		Actor = Light;
 		Label = "Rect Light";
 		ActorPosition.y += 3.f;
+		break;
+	}
+	case EPlaceableActorType::SkySphere:
+	{
+		const bool bHasSky = std::any_of(ActorObjects.begin(), ActorObjects.end(), [](GActorObject* Object)
+		{
+			const auto* Sky = dynamic_cast<GSky*>(Object);
+			return Sky && Sky->IsLevelActor() && !Sky->IsPeriodOfDestruction();
+		});
+		if (bHasSky)
+		{
+			Error = "This Level already has a Sky Sphere. Select it in OutLine, or delete it before placing another.";
+			return nullptr;
+		}
+		Actor = CreateActorObject<GSky>();
+		Label = "Sky Sphere";
+		ActorPosition = {0.f, 0.f, 0.f};
 		break;
 	}
 	}
