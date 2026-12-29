@@ -265,7 +265,7 @@ foreach ($preset in 'material', 'outdoor', 'indoor') {
 ### 关卡资产
 
 - [Content/Levels](Content/Levels/) 存放默认展厅 `Gallery.gylevel` 和五个光照测试关卡。普通启动加载展厅。**Scenes** 菜单与 **Browse Editor → Content → Levels** 打开同一批关卡资产。
-- **Scenes → New Level** 在独立窗口创建带地面和基本光照的关卡。**Open Level…** 在当前窗口切换关卡，保留面板布局；有未保存的场景改动时可保存、放弃或取消。目标文件无法加载时会留在当前关卡。**Save Level** 保存当前文件，**Save Level As…** 写入指定位置。
+- **Scenes → New Level** 在独立窗口创建带地面和基本光照的关卡。**Open Level…** 在当前窗口切换关卡，保留面板布局；有未保存的场景改动时可保存、放弃或取消。目标文件无法加载时会留在当前关卡。**Save Level** 或 `Ctrl+S` 保存当前关卡，**Save Level As…** 写入指定位置。
 - 每个 `CWorld` 加载一个关卡。关卡保存放置面板中的对象、内置网格、导入模型、灯光、天空和雾，以及各类型支持的变换、材质实例参数、资源引用和编辑器相机视角。遇到其他 Actor 类型会提示对象名称。操作手柄、选中状态和窗口布局属于编辑器会话。
 - 光照测试场景自带的静态反弹数据只用于匹配的布局和灯光。修改后可在 **Lighting → Indoor Bake** 中重新烘焙，应用结果后再保存关卡。重开关卡时会核对烘焙数据与场景是否匹配。
 - `GYEngine.exe --open-level <file.gylevel>` 可直接启动到关卡。`GYEngine.exe --level-baseline <file.gylevel> <new-output-directory> [levels-to-switch-through...]` 使用关卡保存的相机采集图像和 D3D12 时间戳。可选路径用于在同一个隐藏窗口中连续切换关卡，采集最后成功加载的场景。

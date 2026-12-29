@@ -13,6 +13,7 @@
 #include "../../Engine/Mesh/Core/Material/Material.h"
 #include "../../Engine/Config/EngineRenderConfig.h"
 #include "../../Engine/Debug/Log/SimpleLog.h"
+#include "imgui_internal.h"
 
 #include <algorithm>
 #include <cmath>
@@ -432,16 +433,20 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 	auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
 	const bool bPlaying = Engine && Engine->IsPlaying();
 	const bool bPlayPending = Engine && Engine->HasPendingPlayTransition();
+	const bool bCanEdit = !bPlaying && !bPlayPending;
 	auto* World = Engine ? Engine->GetWorld() : nullptr;
 	const auto* Project = FGameProject::GetActive();
 	std::string LevelMessage = std::exchange(LevelSwitchError, {});
+	const auto& IO = ImGui::GetIO();
+	bool bSaveLevel = bCanEdit && World && !IO.WantTextInput && !ImGui::GetTopMostPopupModal() &&
+		IO.KeyMods == ImGuiModFlags_Ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false);
+	bool bSaveLevelAs = false;
 	if (!bPlaying)
 	{
 		UpdateGamePackage(LevelMessage);
 	}
 	if (ImGui::BeginMainMenuBar())
 	{
-		const bool bCanEdit = !bPlaying && !bPlayPending;
 		if (ImGui::BeginMenu("Project", bCanEdit))
 		{
 			if (ImGui::MenuItem("New Project..."))
@@ -540,15 +545,8 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 					LevelEditor::OpenLevel(Path, LevelMessage);
 				}
 			}
-			const bool bSave = ImGui::MenuItem("Save Level", nullptr, false, World != nullptr);
-			const bool bSaveAs = ImGui::MenuItem("Save Level As...", nullptr, false, World != nullptr);
-			if (World && (bSave || bSaveAs))
-			{
-				if (SaveCurrentLevel(*World, bSaveAs, LevelMessage))
-				{
-					LevelMessage = "Saved " + World->GetLevelPath().filename().u8string() + ".";
-				}
-			}
+			bSaveLevel |= ImGui::MenuItem("Save Level", "Ctrl+S", false, World != nullptr);
+			bSaveLevelAs = ImGui::MenuItem("Save Level As...", nullptr, false, World != nullptr);
 			if (!Project && ImGui::MenuItem(PackageProcess ? "Packaging Game..." : "Package Game...", nullptr, false, !PackageProcess))
 			{
 				const auto CurrentPath = World ? World->GetLevelPath() : std::filesystem::path{};
@@ -658,6 +656,10 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 		}
 
 		ImGui::EndMainMenuBar();
+	}
+	if (World && (bSaveLevel || bSaveLevelAs) && SaveCurrentLevel(*World, bSaveLevelAs, LevelMessage))
+	{
+		LevelMessage = "Saved " + World->GetLevelPath().filename().u8string() + ".";
 	}
 	if (!bPlaying && !bPlayPending && PendingLevelPath && !bPromptForLevelSwitch)
 	{
