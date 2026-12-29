@@ -1,9 +1,12 @@
 #pragma once
 #include "../../../Core/EditorBase.h"
 
+class FFolderMenuEditor;
+
 class FAssetMenuEditor : public FEditorBase
 {
 public:
+	explicit FAssetMenuEditor(FFolderMenuEditor& InFolderMenuEditor) : FolderMenuEditor(InFolderMenuEditor) {}
 	void InitializeEditor() override {}
 	void DrawToolbar();
 	void DrawEditor(float DeltaTime) override;
@@ -15,6 +18,7 @@ private:
 	void DrawMaterialDialog();
 	void ImportAsset();
 
+	FFolderMenuEditor& FolderMenuEditor;
 	char AssetName[128] = {};
 	ImGuiTextFilter ClassFilter;
 	int ParentClassIndex = -1;

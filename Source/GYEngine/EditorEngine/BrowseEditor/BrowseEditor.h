@@ -1,5 +1,6 @@
 #pragma once
 #include "../Core/EditorBase.h"
+#include "Editor/Menu/FolderMenuEditor.h"
 
 class FBrowseEditor :public FEditorBase
 {
@@ -17,5 +18,6 @@ protected:
 	class FAssetMenuEditor* AssetMenuEditor;
 
 private:
+	FFolderMenuEditor FolderMenuEditor;
 	bool& bOpen;
 };

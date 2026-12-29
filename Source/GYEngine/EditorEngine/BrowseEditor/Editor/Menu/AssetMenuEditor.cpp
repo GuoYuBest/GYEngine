@@ -1,4 +1,5 @@
 #include "AssetMenuEditor.h"
+#include "FolderMenuEditor.h"
 #include "CodeReflection/ClassManage.h"
 #include "CoreObject/ClassObject.h"
 #include "../../Core/AssetEditorCommon.h"
@@ -150,6 +151,11 @@ void FAssetMenuEditor::DrawEditor(float DeltaTime)
 {
 	if (ImGui::BeginPopupContextWindow("AssetMenu", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
 	{
+		const auto SelectedFolder = CurrentSelectAssetPath.lock();
+		if (ImGui::MenuItem("New Folder", nullptr, false, SelectedFolder != nullptr))
+		{
+			FolderMenuEditor.RequestCreate(SelectedFolder->FileDirectory);
+		}
 		if (ImGui::MenuItem("New Blueprint", nullptr, false, !CurrentSelectAssetPath.expired()))
 		{
 			RequestCreateDialog();

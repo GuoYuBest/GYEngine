@@ -7,8 +7,8 @@ FBrowseEditor::FBrowseEditor(bool& InOpen)
 	: bOpen(InOpen)
 {
 	AssetEditor = new FAssetEditor();
-	FileEditor = new FFileEditor();
-	AssetMenuEditor = new FAssetMenuEditor();
+	FileEditor = new FFileEditor(FolderMenuEditor);
+	AssetMenuEditor = new FAssetMenuEditor(FolderMenuEditor);
 }
 
 void FBrowseEditor::InitializeEditor()
@@ -16,6 +16,7 @@ void FBrowseEditor::InitializeEditor()
 	AssetEditor->InitializeEditor();
 	FileEditor->InitializeEditor();
 	AssetMenuEditor->InitializeEditor();
+	FolderMenuEditor.InitializeEditor();
 }
 
 void FBrowseEditor::DrawEditor(float DeltaTime)
@@ -49,6 +50,12 @@ void FBrowseEditor::DrawEditor(float DeltaTime)
 		}
 		ImGui::EndChild();
 		ImGui::EndGroup();
+
+		FolderMenuEditor.DrawEditor(DeltaTime);
+		if (const auto CreatedDirectory = FolderMenuEditor.TakeCreatedDirectory(); !CreatedDirectory.empty())
+		{
+			FileEditor->SelectCreatedDirectory(CreatedDirectory);
+		}
 	}
 	ImGui::End();
 }
@@ -58,4 +65,5 @@ void FBrowseEditor::ShutdownEditor()
 	AssetEditor->ShutdownEditor();
 	FileEditor->ShutdownEditor();
 	AssetMenuEditor->ShutdownEditor();
+	FolderMenuEditor.ShutdownEditor();
 }

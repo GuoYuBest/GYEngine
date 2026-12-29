@@ -1,6 +1,8 @@
 #include "FolderMenuEditor.h"
 
 #include <filesystem>
+#include <string_view>
+#include <utility>
 
 namespace fs = std::filesystem;
 
@@ -29,106 +31,190 @@ namespace
 		return Folder;
 	}
 
-	bool IsValidFolderName(const std::string& Name)
+	bool IsValidFolderName(const std::wstring& Name)
 	{
-		return !Name.empty() && Name.back() != '.' && Name.back() != ' ' &&
-			Name.find_first_of("<>:\"/\\|?*") == std::string::npos;
+		if (Name.empty() || Name.back() == L'.' || Name.back() == L' ' ||
+			Name.find_first_of(L"<>:\"/\\|?*") != std::wstring::npos)
+		{
+			return false;
+		}
+		for (const wchar_t Character : Name)
+		{
+			if (Character < L' ')
+			{
+				return false;
+			}
+		}
+
+		auto Device = Name.substr(0, Name.find(L'.'));
+		Device.erase(Device.find_last_not_of(L' ') + 1);
+		const wchar_t* ReservedNames[] = {L"CON", L"PRN", L"AUX", L"NUL", L"CONIN$", L"CONOUT$"};
+		for (const wchar_t* Reserved : ReservedNames)
+		{
+			if (_wcsicmp(Device.c_str(), Reserved) == 0)
+			{
+				return false;
+			}
+		}
+		return Device.size() != 4 ||
+			(_wcsnicmp(Device.c_str(), L"COM", 3) != 0 && _wcsnicmp(Device.c_str(), L"LPT", 3) != 0) ||
+			std::wstring_view(L"123456789\u00B9\u00B2\u00B3").find(Device.back()) == std::wstring_view::npos;
 	}
 }
 
-void FFolderMenuEditor::DrawEditor(float DeltaTime)
+void FFolderMenuEditor::DrawContextMenu(const std::string& Directory)
 {
 	if (!ImGui::BeginPopupContextItem())
 	{
 		return;
 	}
 
-	if (ImGui::Button("New Folder"))
+	if (ImGui::MenuItem("New Folder"))
 	{
-		NewFolderName[0] = '\0';
+		RequestCreate(Directory);
+	}
+
+	if (ImGui::MenuItem("Delete Empty Folder", nullptr, false, !ResolveContentFolder(Directory, false).empty()))
+	{
+		TargetDirectory = Directory;
 		OperationError.clear();
+		PendingDialog = EDialog::Delete;
+	}
+	ImGui::EndPopup();
+}
+
+void FFolderMenuEditor::RequestCreate(const std::string& Directory)
+{
+	TargetDirectory = Directory;
+	NewFolderName[0] = '\0';
+	OperationError.clear();
+	PendingDialog = EDialog::Create;
+}
+
+std::string FFolderMenuEditor::TakeCreatedDirectory()
+{
+	return std::exchange(CreatedDirectory, std::string());
+}
+
+void FFolderMenuEditor::DrawEditor(float DeltaTime)
+{
+	switch (std::exchange(PendingDialog, EDialog::None))
+	{
+	case EDialog::Create:
 		ImGui::OpenPopup("New Folder");
+		break;
+	case EDialog::Delete:
+		ImGui::OpenPopup("Delete Empty Folder");
+		break;
+	case EDialog::None:
+		break;
+	}
+	DrawCreateDialog();
+	DrawDeleteDialog();
+}
+
+void FFolderMenuEditor::DrawCreateDialog()
+{
+	if (!ImGui::BeginPopupModal("New Folder", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+	{
+		return;
 	}
 
-	const bool bSubfolder = !ResolveContentFolder(Path, false).empty();
-	ImGui::BeginDisabled(!bSubfolder);
-	if (ImGui::Button("Delete Empty Folder"))
+	ImGui::TextWrapped("Folder: %s", fs::path(TargetDirectory).u8string().c_str());
+	if (ImGui::IsWindowAppearing())
+	{
+		ImGui::SetKeyboardFocusHere();
+	}
+	const bool bEnter = ImGui::InputText("Folder Name", NewFolderName, IM_ARRAYSIZE(NewFolderName),
+		ImGuiInputTextFlags_EnterReturnsTrue);
+	if (ImGui::IsItemEdited())
 	{
 		OperationError.clear();
-		ImGui::OpenPopup("Delete Empty Folder");
 	}
-	ImGui::EndDisabled();
 
-	if (ImGui::BeginPopupModal("New Folder", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+	if (ImGui::Button("Create") || bEnter)
 	{
-		if (ImGui::InputText("Folder Name", NewFolderName, IM_ARRAYSIZE(NewFolderName)))
+		try
 		{
-			OperationError.clear();
-		}
-
-		if (ImGui::Button("Create"))
-		{
-			const auto Folder = ResolveContentFolder(Path, true);
-			if (Folder.empty() || !IsValidFolderName(NewFolderName))
+			const auto Parent = ResolveContentFolder(TargetDirectory, true);
+			const auto Name = fs::u8path(NewFolderName);
+			if (Parent.empty())
 			{
-				OperationError = "Enter a valid folder name inside Content.";
+				OperationError = "The target folder is unavailable inside Content.";
+			}
+			else if (!IsValidFolderName(Name.native()))
+			{
+				OperationError = "Enter a valid Windows folder name.";
 			}
 			else
 			{
-				const auto NewPath = Folder / fs::u8path(NewFolderName);
-				try
+				const auto NewPath = fs::path(TargetDirectory) / Name;
+				auto BrowserPath = NewPath.generic_string();
+				if (fs::path(BrowserPath).generic_wstring() != NewPath.generic_wstring())
 				{
-					if (fs::path(NewPath.string()) != NewPath)
+					OperationError = "The folder name cannot be represented by the project's path encoding.";
+				}
+				else
+				{
+					BrowserPath += '/';
+					if (CreateDirectoryW((Parent / Name).c_str(), nullptr))
 					{
-						OperationError = "The folder name cannot be represented by the project's path encoding.";
-					}
-					else if (CreateDirectoryW(NewPath.c_str(), nullptr))
-					{
+						CreatedDirectory = std::move(BrowserPath);
 						ImGui::CloseCurrentPopup();
 					}
 					else
 					{
-						OperationError = "Could not create the folder. Check the name and whether it already exists.";
+						const DWORD Error = GetLastError();
+						OperationError = Error == ERROR_ALREADY_EXISTS || Error == ERROR_FILE_EXISTS
+							? "An item with this name already exists." : "Could not create the folder.";
 					}
 				}
-				catch (const std::system_error&)
-				{
-					OperationError = "The folder name cannot be represented by the project's path encoding.";
-				}
 			}
 		}
-		ImGui::SameLine();
-		if (ImGui::Button("Cancel"))
+		catch (const std::system_error&)
 		{
-			ImGui::CloseCurrentPopup();
+			OperationError = "The folder name cannot be represented by the project's path encoding.";
 		}
-		ImGui::TextWrapped("%s", OperationError.c_str());
-		ImGui::EndPopup();
 	}
-
-	if (ImGui::BeginPopupModal("Delete Empty Folder", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+	ImGui::SameLine();
+	if (ImGui::Button("Cancel"))
 	{
-		const auto Folder = ResolveContentFolder(Path, false);
-		ImGui::TextWrapped("Delete empty folder %s?", Folder.u8string().c_str());
-		if (ImGui::Button("Delete"))
-		{
-			if (!Folder.empty() && RemoveDirectoryW(Folder.c_str()))
-			{
-				ImGui::CloseCurrentPopup();
-			}
-			else
-			{
-				OperationError = "Could not delete the folder. Only empty subfolders can be deleted.";
-			}
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("Cancel"))
+		ImGui::CloseCurrentPopup();
+	}
+	if (!OperationError.empty())
+	{
+		ImGui::TextWrapped("%s", OperationError.c_str());
+	}
+	ImGui::EndPopup();
+}
+
+void FFolderMenuEditor::DrawDeleteDialog()
+{
+	if (!ImGui::BeginPopupModal("Delete Empty Folder", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+	{
+		return;
+	}
+	const auto Folder = ResolveContentFolder(TargetDirectory, false);
+	ImGui::TextWrapped("Delete empty folder %s?", Folder.u8string().c_str());
+	if (ImGui::Button("Delete"))
+	{
+		if (!Folder.empty() && RemoveDirectoryW(Folder.c_str()))
 		{
 			ImGui::CloseCurrentPopup();
 		}
-		ImGui::TextWrapped("%s", OperationError.c_str());
-		ImGui::EndPopup();
+		else
+		{
+			OperationError = "Could not delete the folder. Only empty subfolders can be deleted.";
+		}
 	}
-
+	ImGui::SameLine();
+	if (ImGui::Button("Cancel"))
+	{
+		ImGui::CloseCurrentPopup();
+	}
+	if (!OperationError.empty())
+	{
+		ImGui::TextWrapped("%s", OperationError.c_str());
+	}
 	ImGui::EndPopup();
 }

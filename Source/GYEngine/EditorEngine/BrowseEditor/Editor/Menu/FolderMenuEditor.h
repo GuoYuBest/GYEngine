@@ -8,10 +8,24 @@ public:
 	void DrawEditor(float DeltaTime) override;
 	void ShutdownEditor() override {}
 
-	void SetPath(const std::string& InPath) { Path = InPath; }
+	void DrawContextMenu(const std::string& Directory);
+	void RequestCreate(const std::string& Directory);
+	std::string TakeCreatedDirectory();
 
 private:
-	std::string Path;
+	enum class EDialog
+	{
+		None,
+		Create,
+		Delete
+	};
+
+	void DrawCreateDialog();
+	void DrawDeleteDialog();
+
+	EDialog PendingDialog = EDialog::None;
+	std::string TargetDirectory;
+	std::string CreatedDirectory;
 	std::string OperationError;
 	char NewFolderName[128] = {};
 };

@@ -2,15 +2,14 @@
 #include "../Core/AssetEditorCommon.h"
 #include "Menu/FolderMenuEditor.h"
 
-FFileEditor::FFileEditor()
-	: FolderMenuEditor(std::make_shared<FFolderMenuEditor>())
+FFileEditor::FFileEditor(FFolderMenuEditor& InFolderMenuEditor)
+	: FolderMenuEditor(InFolderMenuEditor)
 {
 }
 
 void FFileEditor::InitializeEditor()
 {
 	ResetPaths();
-	FolderMenuEditor->InitializeEditor();
 }
 
 void FFileEditor::DrawEditor(float DeltaTime)
@@ -25,6 +24,7 @@ void FFileEditor::DrawEditor(float DeltaTime)
 	if (FileContentPath)
 	{
 		DrawDirectory(FileContentPath);
+		DirectoryToReveal.clear();
 	}
 	else
 	{
@@ -34,8 +34,18 @@ void FFileEditor::DrawEditor(float DeltaTime)
 
 void FFileEditor::ShutdownEditor()
 {
-	FolderMenuEditor->ShutdownEditor();
 	CurrentSelectAssetPath.reset();
+}
+
+void FFileEditor::SelectCreatedDirectory(const std::string& Directory)
+{
+	SelectedDirectoryPath = Directory;
+	ResetPaths();
+	if (SelectedDirectoryPath == Directory)
+	{
+		DirectoryToReveal = Directory;
+	}
+	CurrentFileTime = 0.f;
 }
 
 void FFileEditor::ResetPaths()
@@ -74,6 +84,10 @@ void FFileEditor::DrawDirectory(const std::shared_ptr<FFileDirectory>& InDirecto
 	{
 		Flags |= ImGuiTreeNodeFlags_Leaf;
 	}
+	else if (DirectoryToReveal.compare(0, InDirectory->FileDirectory.size(), InDirectory->FileDirectory) == 0)
+	{
+		ImGui::SetNextItemOpen(true, ImGuiCond_Always);
+	}
 
 	const bool Open = ImGui::TreeNodeEx(
 		InDirectory->FileDirectory.c_str(), Flags, "%s", InDirectory->PathHead.c_str());
@@ -82,8 +96,7 @@ void FFileEditor::DrawDirectory(const std::shared_ptr<FFileDirectory>& InDirecto
 		SelectDirectory(InDirectory);
 	}
 
-	FolderMenuEditor->SetPath(InDirectory->FileDirectory);
-	FolderMenuEditor->DrawEditor(0.f);
+	FolderMenuEditor.DrawContextMenu(InDirectory->FileDirectory);
 
 	if (Open)
 	{
