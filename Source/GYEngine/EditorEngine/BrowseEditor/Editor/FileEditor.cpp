@@ -30,6 +30,16 @@ void FFileEditor::DrawEditor(float DeltaTime)
 	{
 		ImGui::TextDisabled("Content directory is unavailable.");
 	}
+
+	if (ImGui::BeginPopupContextWindow("FolderTreeMenu",
+		ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
+	{
+		if (ImGui::MenuItem("New Folder", nullptr, false, !SelectedDirectoryPath.empty()))
+		{
+			FolderMenuEditor.RequestCreate(SelectedDirectoryPath);
+		}
+		ImGui::EndPopup();
+	}
 }
 
 void FFileEditor::ShutdownEditor()
