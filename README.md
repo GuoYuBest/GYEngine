@@ -197,6 +197,31 @@ GYEngine.registerGame({
 
 项目脚本可以用 `getPlayerPosition()` 判断掉落，用 `hasEnteredTrigger("Trigger Volume")` 查询第一个触发区的进入事件，再用 `setRunnerPaused(true)` 暂停角色。调用 `resetRunner()` 可把受控跑酷 Pawn 恢复到接管时的起始位置和朝向并恢复跑动。脚本还可以调用 `isOverlappingTrigger(name)` 查询当前重叠、`isRunnerGrounded()` 查询落地，以及 `jumpRunner()` 请求跳跃。通关、失败后的操作和显示由游戏项目定义。
 
+### 两关跑酷示例
+
+[Samples/TwoLevelRunner](Samples/TwoLevelRunner/) 是一份可编辑、可打包的完整示例。第一关 **Auto Run** 使用自动跑和固定相机，第二关 **Free Run** 使用 WASD 移动和跟随相机。每关限时 30 秒。按空格跳跃，掉落或超时后按 R 重开。Esc 暂停，菜单使用 Tab 和 Enter。第一关通关后选择 **Continue to Free Run**。进度写入游戏的 `Saved/GameSaves`，下次打开游戏仍可从第一关的暂停菜单选择 **Free Run**。
+
+| 文件或目录 | 用途 |
+| --- | --- |
+| `Content/Levels/AutoRun.gylevel`、`FreeRun.gylevel` | 两条赛道、玩家、相机和终点触发区。 |
+| `Content/Prefabs/Platform.gyprefab` | 两关共用的平台预制体。可通过 **Edit → Place Prefab…** 继续搭建赛道。 |
+| `Content/Audio/Clear.wav` | 通关时播放的原创 PCM 音效。 |
+| `Scripts/main.ts` | 计时、失败、暂停菜单、重开、切关和解锁逻辑。 |
+| `Prepare.ps1`、`GameAssets.txt`、`tsconfig.json` | 生成本机项目入口和类型声明，登记运行时资源并配置脚本编译。 |
+
+在仓库根目录完成 Debug x64 构建后，运行下面两行打开示例，再在编辑器中点击 **Play**。
+
+```powershell
+$sample = .\Samples\TwoLevelRunner\Prepare.ps1
+.\Binaries\Win64\GYEngine.exe --project $sample
+```
+
+用 **Project → Package Game…** 打包，或在仓库根目录运行以下命令。解压后运行 `GYGame.exe`。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageGame.ps1 -Project $sample
+```
+
 ### 角色控制和跟随相机
 
 选中 Pawn，从 **DetailsEditor** 添加移动组件，选择 **Character** 可用方向动作移动并启用重力、跳跃和盒形阻挡。**Auto-run** 沿 Pawn 朝向自动前进。选中 Camera，启用 **Use on Start** 和 **Camera Follow → Follow Controlled Pawn**。用 **World Offset** 调整相机相对角色的世界坐标偏移，用 **Smoothing** 调整跟随速度，设为 0 可立即跟随。相机会朝向当前受控角色。

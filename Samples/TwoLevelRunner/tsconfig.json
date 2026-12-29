@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ES5",
+    "module": "none",
+    "lib": ["ES5"],
+    "strict": true,
+    "noEmitOnError": true,
+    "outFile": "Saved/ScriptBuild/Game.js",
+    "types": []
+  },
+  "include": ["Scripts/**/*.ts"]
+}
