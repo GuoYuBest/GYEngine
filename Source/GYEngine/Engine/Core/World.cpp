@@ -10,7 +10,10 @@
 #include "../Debug/Log/SimpleLog.h"
 #include "Core/Path/EnginePath.h"
 #if EDITOR_ENGINE
-#include "../Actor/Light/Core/Light.h"
+#include "../Actor/Light/ParallelLight.h"
+#include "../Actor/Light/PointLight.h"
+#include "../Actor/Light/RectLight.h"
+#include "../Actor/Light/SpotLight.h"
 #include "../Component/InputComponent.h"
 #include "../Component/Light/Core/LightComponent.h"
 #include "../Component/Mesh/Core/MeshComponent.h"
@@ -315,6 +318,46 @@ GActorObject* CWorld::PlaceActor(EPlaceableActorType Type, const DirectX::XMFLOA
 		});
 		Actor = SceneCamera;
 		Label = "Camera";
+		ActorPosition.y += 3.f;
+		break;
+	}
+	case EPlaceableActorType::DirectionalLight:
+	{
+		auto* Light = CreateActorObject<GParallelLight>();
+		Light->SetRotation(fvector_3d(45.f, -35.f, 0.f));
+		Actor = Light;
+		Label = "Directional Light";
+		ActorPosition.y += 3.f;
+		break;
+	}
+	case EPlaceableActorType::PointLight:
+	{
+		auto* Light = CreateActorObject<GPointLight>();
+		Light->SetAnimatePosition(false);
+		Light->SetLightIntensity(fvector_3d(2.f));
+		Actor = Light;
+		Label = "Point Light";
+		ActorPosition.y += 2.f;
+		break;
+	}
+	case EPlaceableActorType::SpotLight:
+	{
+		auto* Light = CreateActorObject<GSpotLight>();
+		Light->SetRotation(fvector_3d(55.f, 0.f, 0.f));
+		Light->SetLightIntensity(fvector_3d(3.f));
+		Actor = Light;
+		Label = "Spot Light";
+		ActorPosition.y += 3.f;
+		break;
+	}
+	case EPlaceableActorType::RectLight:
+	{
+		auto* Light = CreateActorObject<GRectLight>();
+		Light->SetRotation(fvector_3d(55.f, 0.f, 0.f));
+		Light->SetEndAttenuation(15.f);
+		Light->SetLightIntensity(fvector_3d(5.f));
+		Actor = Light;
+		Label = "Rect Light";
 		ActorPosition.y += 3.f;
 		break;
 	}

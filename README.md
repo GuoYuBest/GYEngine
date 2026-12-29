@@ -170,6 +170,12 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageEdi
 | Cube、Sphere、Cylinder、Cone、Plane | 引擎内置几何体。可以直接拖入场景，也可以替换已有的静态网格；关卡保存几何体类型与参数。 |
 | Pawn | 可控制的立方体。在详情中启用 **Control on Start** 后，进入 Play 或启动独立游戏时可用 `W`、`A`、`S`、`D` 水平移动。 |
 | Camera | 固定游戏视角。可以调整变换和垂直视野角，在详情中启用 **Use on Start** 后供 Play 和独立游戏使用。 |
+| Directional Light | 方向光，适合太阳等覆盖场景的平行光照。 |
+| Point Light | 点光源，适合灯泡等从一点向四周发光的物体。 |
+| Spot Light | 聚光灯，适合手电筒、舞台射灯等锥形光束。 |
+| Rect Light | 矩形面光源，适合窗光、灯板和柔光箱。 |
+
+灯光在 **Place Actors → Lights** 下。放入后，可调整位置、朝向和 **Light Intensity (RGB)**，灯光随关卡保存。
 
 关卡可以各指定一个开局 Pawn 和相机。尚未指定时，新放入的 Pawn 或 Camera 会作为开局对象，之后可在详情中切换。关卡会保存这些对象、变换和开局设置。没有指定游戏相机时，Play 和独立游戏使用关卡保存的视口相机，按住右键可以导航。
 

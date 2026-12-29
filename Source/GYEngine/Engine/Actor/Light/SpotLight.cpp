@@ -12,9 +12,9 @@ GSpotLight::GSpotLight()
 
 float GSpotLight::GetConicalInnerCorner() const
 {
-	if (CSpotLightComponent* InSpotLightComponent = dynamic_cast<CSpotLightComponent*>(const_cast<CLightComponent*>(GetLightComponent())))
+	if (const auto* SpotLightComponent = dynamic_cast<const CSpotLightComponent*>(GetLightComponent()))
 	{
-		InSpotLightComponent->GetConicalInnerCorner();
+		return SpotLightComponent->GetConicalInnerCorner();
 	}
 
 	return 0.0f;
@@ -22,9 +22,9 @@ float GSpotLight::GetConicalInnerCorner() const
 
 float GSpotLight::GetConicalOuterCorner() const
 {
-	if (CSpotLightComponent* InSpotLightComponent = dynamic_cast<CSpotLightComponent*>(const_cast<CLightComponent*>(GetLightComponent())))
+	if (const auto* SpotLightComponent = dynamic_cast<const CSpotLightComponent*>(GetLightComponent()))
 	{
-		InSpotLightComponent->GetConicalOuterCorner();
+		return SpotLightComponent->GetConicalOuterCorner();
 	}
 
 	return 0.0f;

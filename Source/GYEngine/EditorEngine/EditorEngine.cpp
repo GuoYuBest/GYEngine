@@ -63,11 +63,16 @@ namespace
 			{ "Static Mesh", EPlaceableActorType::StaticMesh },
 			{ "Pawn", EPlaceableActorType::Pawn },
 			{ "Camera", EPlaceableActorType::Camera }
+		}, Lights[] = {
+			{ "Directional Light", EPlaceableActorType::DirectionalLight },
+			{ "Point Light", EPlaceableActorType::PointLight },
+			{ "Spot Light", EPlaceableActorType::SpotLight },
+			{ "Rect Light", EPlaceableActorType::RectLight }
 		};
 		const auto* Viewport = ImGui::GetMainViewport();
-		ImGui::SetNextWindowPos(ImVec2(Viewport->WorkPos.x + 8.f, Viewport->WorkPos.y + Viewport->WorkSize.y - 248.f),
+		ImGui::SetNextWindowPos(ImVec2(Viewport->WorkPos.x + 8.f, Viewport->WorkPos.y + Viewport->WorkSize.y - 328.f),
 			ImGuiCond_FirstUseEver);
-		ImGui::SetNextWindowSize(ImVec2(180.f, 240.f), ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowSize(ImVec2(180.f, 320.f), ImGuiCond_FirstUseEver);
 		if (ImGui::Begin("Place Actors", &bOpen))
 		{
 			ImGui::TextDisabled("Drag into the scene");
@@ -80,6 +85,12 @@ namespace
 			for (const auto Type : CLevel::StaticMeshPrimitives)
 			{
 				DrawActorPlacementEntry(CLevel::GetStaticMeshPrimitiveLabel(Type), Type);
+			}
+			ImGui::Separator();
+			ImGui::TextDisabled("Lights");
+			for (const auto& Entry : Lights)
+			{
+				DrawActorPlacementEntry(Entry.Label, Entry.Type);
 			}
 		}
 		ImGui::End();

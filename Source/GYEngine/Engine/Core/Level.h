@@ -11,7 +11,11 @@ class CWorld;
 class GActorObject;
 struct FLevelActorRecord;
 
-enum class EPlaceableActorType { Actor, StaticMesh, Pawn, Camera, Cube, Sphere, Cylinder, Cone, Plane };
+enum class EPlaceableActorType
+{
+	Actor, StaticMesh, Pawn, Camera, Cube, Sphere, Cylinder, Cone, Plane,
+	DirectionalLight, PointLight, SpotLight, RectLight
+};
 
 struct FLevelSettings
 {
