@@ -55,7 +55,8 @@ public:
 	bool IsPickup()const { return bPickup; }
 
 	void SetVisible(bool bNewVisible) { bVisible = bNewVisible; }
-	bool IsVisible()const { return bVisible; }
+	bool IsLocallyVisible() const { return bVisible; }
+	bool IsVisible() const;
 
 protected:
 	bool bCastShadow;

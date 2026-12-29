@@ -161,7 +161,11 @@ namespace
 		DrawTextW(Context, Text.data(), static_cast<int>(Text.size()), &TextBox, TextFlags | DT_NOCLIP);
 		GdiFlush();
 
-		Fill(Pixels, Bounds, Item.Visible, { 13, 21, 33, 212 });
+		const bool bButton = Item.Element->Type == EHudElementType::Button;
+		const FPixel Background = bButton
+			? (Item.Element->bFocused ? FPixel{ 20, 100, 156, 255 } : FPixel{ 31, 48, 70, 240 })
+			: FPixel{ 13, 21, 33, 212 };
+		Fill(Pixels, Bounds, Item.Visible, Background);
 		const auto* Mask = static_cast<const std::uint8_t*>(Data);
 		const auto Stride = Bounds.right - Bounds.left;
 		for (LONG Y = 0; Y < Height; ++Y)
@@ -195,7 +199,7 @@ namespace
 		{
 			LONG Width = std::lround(Element.Width);
 			LONG Height = std::lround(Element.Height);
-			if (Element.Type == EHudElementType::Text)
+			if (Element.Type != EHudElementType::Progress)
 			{
 				if (Element.Text.empty())
 				{

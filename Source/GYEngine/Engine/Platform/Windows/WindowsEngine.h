@@ -5,6 +5,7 @@
 #include "../../Core/Viewport/ViewportInfo.h"
 #include "../../Rendering/Enigne/Core/RenderingEngine.h"
 #include <filesystem>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,6 +16,7 @@ enum class ELightingBaselineScene;
 enum class EPlaceableActorType;
 struct FEngineRenderConfig;
 class GActorObject;
+class CLevel;
 #endif
 class CDirectXRenderingEngine;
 class CWorld;
@@ -49,6 +51,14 @@ public:
 	bool QueueLevelSwitch(const std::filesystem::path& Path, std::string& Error);
 	bool QueueActorPlacement(EPlaceableActorType Type, const DirectX::XMFLOAT3& Position);
 	bool QueueActorDeletion(GActorObject* Actor, std::string& Error);
+	bool QueueActorDeletion(const std::vector<GActorObject*>& Actors, std::string& Error);
+	bool QueueActorRename(GActorObject& Actor, std::string Name, std::string& Error);
+	bool QueueActorDuplication(const std::vector<GActorObject*>& Actors, std::string& Error);
+	bool QueuePrefabPlacement(const std::filesystem::path& Path, const DirectX::XMFLOAT3& Position, std::string& Error);
+	bool QueueUndo(bool bRedo, std::string& Error);
+	bool CanUndo(bool bRedo) const;
+	void BeginEditorChange();
+	void FinishEditorChange();
 	bool QueueStaticMeshReplacement(GActorObject* Actor, const std::filesystem::path& AssetPath, std::string& Error);
 	bool QueueStaticMeshReplacement(GActorObject* Actor, EPlaceableActorType Primitive, std::string& Error);
 	bool QueuePlay(std::string& Error);
@@ -63,7 +73,7 @@ public:
 protected:
 #if EDITOR_ENGINE
 	enum class EPlayTransition { None, Start, Stop };
-	enum class EActorEditOperation { Place, ReplaceMesh, Delete };
+	enum class EActorEditOperation { Place, ReplaceMesh, Delete, Rename, Duplicate, Prefab, Undo, Redo };
 	struct FActorEditRequest
 	{
 		EActorEditOperation Operation;
@@ -71,7 +81,18 @@ protected:
 		DirectX::XMFLOAT3 Position{};
 		GActorObject* Actor = nullptr;
 		std::filesystem::path AssetPath;
+		std::vector<GActorObject*> Actors;
+		std::string Name;
 	};
+	struct FEditorSnapshot
+	{
+		std::unique_ptr<CLevel> Level;
+		std::vector<std::uint64_t> Selection;
+	};
+	FEditorSnapshot CaptureEditorSnapshot(std::string& Error) const;
+	void RecordEditorSnapshot(FEditorSnapshot Snapshot);
+	bool ReplaceEditingWorld(CLevel Snapshot, const FActorEditRequest& Request,
+		size_t ReplacedActorIndex, const std::vector<std::uint64_t>& SelectedIds, std::string& Error);
 	bool CanQueueActorEdit() const;
 	bool QueueStaticMeshReplacement(GActorObject* Actor, EPlaceableActorType Primitive,
 		const std::filesystem::path& AssetPath, std::string& Error);
@@ -83,6 +104,7 @@ protected:
 	void RemovePlayScriptSnapshot();
 	bool ProcessPlayTransition(std::string& Error);
 	bool VerifyPlayBaseline(std::string& Error);
+	bool VerifyEditorBaseline(std::string& Error);
 	ELightingBaselineScene LightingScene{};
 	bool bTestScene = false;
 	bool bNewLevel = false;
@@ -90,11 +112,16 @@ protected:
 	std::filesystem::path LevelExportPath;
 	std::filesystem::path PendingLevelPath;
 	std::optional<FActorEditRequest> PendingActorEdit;
+	FEditorSnapshot EditorChangeStart;
+	std::vector<FEditorSnapshot> UndoStack;
+	std::vector<FEditorSnapshot> RedoStack;
 	std::vector<std::filesystem::path> BaselineLevelSwitches;
 	size_t NextBaselineLevelSwitch = 0;
 	bool bBaselineFrameDrawn = false;
 	bool bPlayBaseline = false;
 	bool bPlayBaselineVerified = false;
+	std::filesystem::path EditorBaselineDirectory;
+	bool bEditorBaselineVerified = false;
 	bool bDiscardPlayTransitionDelta = false;
 	bool bPlayObjectsShutDown = false;
 	EPlayTransition PendingPlayTransition = EPlayTransition::None;
@@ -104,7 +131,7 @@ protected:
 	bool ConfigureGameStartup();
 #endif
 	bool ConfigureLevelCapture(const std::filesystem::path& OutputDirectory);
-	bool RestartGameplay(std::string& Error);
+	bool RestartGameplay(std::string& Error, const std::filesystem::path& Destination = {});
 	bool ProcessGameplayRestart();
 	void UpdateLevelBaselineViewport();
 	void TickSceneObjects(float DeltaTime);

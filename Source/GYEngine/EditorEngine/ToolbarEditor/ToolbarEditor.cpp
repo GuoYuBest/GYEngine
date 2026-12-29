@@ -438,8 +438,18 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 	const auto* Project = FGameProject::GetActive();
 	std::string LevelMessage = std::exchange(LevelSwitchError, {});
 	const auto& IO = ImGui::GetIO();
-	bool bSaveLevel = bCanEdit && World && !IO.WantTextInput && !ImGui::GetTopMostPopupModal() &&
+	const bool bEditorShortcuts = bCanEdit && World && !IO.WantTextInput && !ImGui::GetTopMostPopupModal();
+	bool bSaveLevel = bEditorShortcuts &&
 		IO.KeyMods == ImGuiModFlags_Ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false);
+	bool bUndo = bEditorShortcuts && IO.KeyMods == ImGuiModFlags_Ctrl && ImGui::IsKeyPressed(ImGuiKey_Z, false);
+	bool bRedo = bEditorShortcuts && ((IO.KeyMods == ImGuiModFlags_Ctrl && ImGui::IsKeyPressed(ImGuiKey_Y, false)) ||
+		(IO.KeyMods == (ImGuiModFlags_Ctrl | ImGuiModFlags_Shift) && ImGui::IsKeyPressed(ImGuiKey_Z, false)));
+	bool bDuplicate = bEditorShortcuts && IO.KeyMods == ImGuiModFlags_Ctrl && ImGui::IsKeyPressed(ImGuiKey_D, false);
+	bool bRename = bEditorShortcuts && IO.KeyMods == 0 && ImGui::IsKeyPressed(ImGuiKey_F2, false);
+	bool bSavePrefab = false;
+	bool bPlacePrefab = false;
+	auto* Selection = FOperationHandleSelectManage::Get();
+	const auto& Selected = Selection->GetSelectedActors();
 	bool bSaveLevelAs = false;
 	if (!bPlaying)
 	{
@@ -447,6 +457,33 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 	}
 	if (ImGui::BeginMainMenuBar())
 	{
+		if (ImGui::BeginMenu("Edit", bCanEdit && World))
+		{
+			bUndo |= ImGui::MenuItem("Undo", "Ctrl+Z", false, Engine->CanUndo(false));
+			bRedo |= ImGui::MenuItem("Redo", "Ctrl+Y", false, Engine->CanUndo(true));
+			ImGui::Separator();
+			bRename |= ImGui::MenuItem("Rename Actor...", "F2", false, Selected.size() == 1);
+			bDuplicate |= ImGui::MenuItem("Duplicate Selection", "Ctrl+D", false, !Selected.empty());
+			if (ImGui::MenuItem("Delete Selection", "Delete", false, !Selected.empty()))
+			{
+				Engine->QueueActorDeletion(Selected, LevelMessage);
+			}
+			ImGui::Separator();
+			bSavePrefab = ImGui::MenuItem("Save Selection as Prefab...", nullptr, false, !Selected.empty());
+			bPlacePrefab = ImGui::MenuItem("Place Prefab...");
+			ImGui::Separator();
+			bool bSnap = Selection->GetGridSize() > 0.f;
+			if (ImGui::MenuItem("Snap to Grid", nullptr, &bSnap))
+			{
+				Selection->SetGridSize(bSnap ? LastGridSize : 0.f);
+			}
+			if (bSnap && ImGui::DragFloat("Grid Size", &LastGridSize, .1f, .01f, 10000.f, "%.3f",
+				ImGuiSliderFlags_AlwaysClamp))
+			{
+				Selection->SetGridSize(LastGridSize);
+			}
+			ImGui::EndMenu();
+		}
 		if (ImGui::BeginMenu("Project", bCanEdit))
 		{
 			if (ImGui::MenuItem("New Project..."))
@@ -656,6 +693,70 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 		}
 
 		ImGui::EndMainMenuBar();
+	}
+	if (bUndo || bRedo)
+	{
+		Engine->QueueUndo(bRedo, LevelMessage);
+	}
+	if (bDuplicate && !Selected.empty())
+	{
+		Engine->QueueActorDuplication(Selected, LevelMessage);
+	}
+	if (bRename && Selected.size() == 1)
+	{
+		RenameActorId = Selected.back()->GetActorId();
+		const auto& Name = Selected.back()->GetName();
+		RenameBuffer.fill(0);
+		std::copy_n(Name.begin(), (std::min)(Name.size(), RenameBuffer.size() - 1), RenameBuffer.begin());
+		ImGui::OpenPopup("Rename Actor");
+	}
+	if (ImGui::BeginPopupModal("Rename Actor", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+	{
+		auto* Actor = World ? World->FindLevelActorById(RenameActorId) : nullptr;
+		if (ImGui::IsWindowAppearing())
+		{
+			ImGui::SetKeyboardFocusHere();
+		}
+		const bool bSubmit = ImGui::InputText("Name", RenameBuffer.data(), RenameBuffer.size(),
+			ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+		if (ImGui::Button("Rename") || bSubmit)
+		{
+			if (Actor && Actor->GetName() != RenameBuffer.data())
+			{
+				Engine->QueueActorRename(*Actor, RenameBuffer.data(), LevelMessage);
+			}
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+		{
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndPopup();
+	}
+	if (bSavePrefab || bPlacePrefab)
+	{
+		constexpr wchar_t Filter[] = L"GYEngine Prefab (*.gyprefab)\0*.gyprefab\0\0";
+		const auto Path = ChooseFilePath(FEnginePathHelper::GetEngineContentPath(),
+			bSavePrefab ? L"Prefab.gyprefab" : L"", Filter, L"gyprefab",
+			bSavePrefab ? L"Save Selection as Prefab" : L"Place Prefab", bSavePrefab, false, LevelMessage);
+		if (!Path.empty() && bSavePrefab)
+		{
+			if (CLevel::SavePrefab(*World, Selected, Path, LevelMessage))
+			{
+				LevelMessage = "Saved prefab: " + Path.filename().u8string();
+			}
+		}
+		else if (!Path.empty())
+		{
+			XMFLOAT3 Position{};
+			if (!Selected.empty())
+			{
+				Position = Selected.back()->GetPosition();
+				Position.x += (std::max)(1.f, Selection->GetGridSize());
+			}
+			Engine->QueuePrefabPlacement(Path, Position, LevelMessage);
+		}
 	}
 	if (World && (bSaveLevel || bSaveLevelAs) && SaveCurrentLevel(*World, bSaveLevelAs, LevelMessage))
 	{

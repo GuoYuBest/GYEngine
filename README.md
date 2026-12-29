@@ -98,6 +98,8 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageGam
 
 游戏包按关卡收集网格、材质、贴图与烘焙光照等资源，着色器根据 [运行时入口](Tools/GameShaderRoots.txt) 收集包含文件。已保存的引用资源可以直接随包发布，自定义光照烘焙文件会保留原有的项目相对路径。对于代码或脚本在运行中动态加载的资源，使用 `-AssetManifest` 传入 UTF-8 文本，每行填写一个 `Content/` 相对路径，允许空行和 `#` 注释。清单列出的额外 `.gylevel` 也会递归收集关卡依赖，启动关卡仍由 `-Level` 指定。
 
+游戏项目还可在 `.gyproject` 同级放置可选的 `GameAssets.txt`。项目菜单和命令行打包都会读取它，格式与 `-AssetManifest` 相同。例如，`Content/Levels/Second.gylevel` 和 `Content/Audio/Jump.wav` 可作为两行加入清单供脚本加载。
+
 ## 用 TypeScript 编写游戏逻辑
 
 新项目包含 `tsconfig.json` 和 `Scripts/`。已有项目可用 **Project → Enable TypeScript…** 添加配置，也可用 **Project → Compile TypeScript** 单独检查和编译脚本。开发机需要 Node.js 和 npm，编译器使用固定版本的 TypeScript 5.9.3。
@@ -153,6 +155,8 @@ ShowMap=M
 
 默认绑定为 `Jump=Space`、`Restart=R`、`Interact=E` 和 `MoveForward=W`、`MoveBackward=S`、`MoveLeft=A`、`MoveRight=D`。文件中的条目覆盖对应默认绑定，`None` 解除绑定。动作名区分大小写。按键名可用字母、数字、F1–F12、Space、Enter、Tab、Escape、Backspace、Delete、Home、End、PageUp、PageDown、方向键、Shift 和 Ctrl。修改后重新进入 Play，Windows 打包会携带项目配置。跑酷和普通 Pawn 读取同一套输入动作。
 
+菜单默认用 **Tab** 切换选项（`MenuNext`），用 **Enter** 确认（`MenuAccept`）。**Esc** 默认映射到 `Pause`，游戏脚本可用该动作打开自己的暂停菜单。
+
 在 `tick` 中通过 `GYEngine.getInputAction("Interact")` 读取 `down`、`pressed` 和 `released`。按住只持续报告 `down`，两个游戏更新之间完成的短按可以同时报告 `pressed` 和 `released`。
 
 ### 游戏 HUD、触发事件与重开
@@ -184,14 +188,29 @@ GYEngine.registerGame({
 
 ### 搭建跑酷赛道
 
-1. 在 **Windows → Place Actors** 中放置数个 Cube。选中平台，在 **DetailsEditor → Box Collision** 中把 **Mode** 设为 **Block**，调整 **Half Extents** 和 **Center Offset**。相邻平台之间留出缺口。
-2. 放置 Pawn，将它摆在第一个平台上，朝向赛道，启用 **Control on Start** 和 **Runner Movement → Enable Runner**。在 Details 调整 **Run Speed**、**Jump Speed** 和 **Gravity**，让玩家的碰撞盒底面位于起跑平台上表面。
+1. 在 **Windows → Place Actors** 中放置数个 Cube。选中平台，在 **DetailsEditor → Box Collision** 中点击 **Add Blocking Collision**，调整 **Half Extents** 和 **Center Offset**。相邻平台之间留出缺口。
+2. 放置 Pawn，将它摆在第一个平台上，朝向赛道，启用 **Control on Start**。在 **Runner Movement** 点击 **Add Movement Component** 并把 **Movement Mode** 设为 **Auto-run**，再调整 **Run Speed**、**Jump Speed** 和 **Gravity**。让玩家的碰撞盒底面位于起跑平台上表面。
 3. 在赛道末端放置 **Trigger Volume** 并设置范围。记下它在 **OutLine** 中的实际名称，供脚本查找。用普通网格摆放游戏内可见的终点标记。放置 Camera 并启用 **Use on Start**，使赛道处于画面内。
 4. 保存关卡，进入 **Play**。跑酷 Pawn 自动前进，按 **Jump** 动作键跳跃，默认是空格。关卡也可作为项目启动关卡打包。
 
 编辑视口以线框显示触发区和选中的碰撞体。可以从 **OutLine** 选中触发区。盒子的尺寸和偏移随 Actor 缩放，碰撞盒保持世界坐标轴对齐。
 
 项目脚本可以用 `getPlayerPosition()` 判断掉落，用 `hasEnteredTrigger("Trigger Volume")` 查询第一个触发区的进入事件，再用 `setRunnerPaused(true)` 暂停角色。调用 `resetRunner()` 可把受控跑酷 Pawn 恢复到接管时的起始位置和朝向并恢复跑动。脚本还可以调用 `isOverlappingTrigger(name)` 查询当前重叠、`isRunnerGrounded()` 查询落地，以及 `jumpRunner()` 请求跳跃。通关、失败后的操作和显示由游戏项目定义。
+
+### 角色控制和跟随相机
+
+选中 Pawn，从 **DetailsEditor** 添加移动组件，选择 **Character** 可用方向动作移动并启用重力、跳跃和盒形阻挡。**Auto-run** 沿 Pawn 朝向自动前进。选中 Camera，启用 **Use on Start** 和 **Camera Follow → Follow Controlled Pawn**。用 **World Offset** 调整相机相对角色的世界坐标偏移，用 **Smoothing** 调整跟随速度，设为 0 可立即跟随。相机会朝向当前受控角色。
+
+Character 模式下，`movePlayer()` 提交下一次物理更新的移动轴，适用于由游戏脚本控制移动的场景。
+
+### 从脚本操作 Actor 和游戏关卡
+
+- `findActorId(name)` 把当前关卡内的唯一名称解析为十进制字符串 ID。可把 ID 用在脚本中并保存在游戏数据里。重命名、保存和重开会保留关卡对象的 ID，复制和预制体实例化会分配新 ID。旧关卡首次加载时分配 ID，保存后写入 V4。
+- `getActorTransform(id)` 读取位置、旋转、缩放和可见性。`setActorPosition`、`setActorRotationById`、`setActorScale` 按 ID 更新变换，`setActorVisible(id, visible)` 控制网格显示。碰撞和触发行为继续生效。`spawnActor(name)` 和 `destroyActor(id)` 管理只存在于当前游戏世界的空 Actor，可用于动态位置标记和脚本引用。
+- `loadLevel("Levels/Second.gylevel")` 在帧边界加载 Content 下的关卡，重建脚本与 HUD 并执行 `beginPlay`。通过 `getCurrentLevel()` 区分各关。把脚本切换到的额外关卡列在 `GameAssets.txt`。
+- `setHudButton` 使用与 `setHudText` 相同的参数。用 Tab 切换焦点、Enter 确认，脚本从 `wasHudButtonPressed(id)` 读取本帧选择。`setGamePaused(true)` 冻结游戏对象，脚本仍能在 `tick(0)` 中处理菜单。`isGamePaused()` 可读取当前状态。
+- `playSound("Audio/Jump.wav")` 播放 Content 下的单声道或立体声 PCM WAV，支持 8、16 或 24 位和 8–48 kHz。用 `setSoundVolume(0.5)` 调节当前游戏会话的音量。把脚本使用的音效也列在 `GameAssets.txt`。
+- `writeSave(slot, value)` 与 `readSave(slot)` 保存、读取 UTF-8 字符串，可通过 `JSON.stringify` 保存结构化状态。`writeSetting` 与 `readSetting` 用于独立的设置数据。游戏项目或解包目录的 `Saved/GameSaves` 存储存档，`Saved/GameSettings` 存储设置。名称最长 48 个字符，允许英文字母、数字、连字符和下划线。单条上限 1 MiB，缺失的条目读取为 `null`。
 
 ## 打包 Windows 编辑器
 
@@ -214,6 +233,10 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageEdi
 - 通过操纵器移动、旋转和缩放对象，在详情面板查看组件并编辑已注册的属性。
 - 从 `Windows` 菜单管理 `OutLine`、`DetailsEditor`、`Browse Editor` 和 `Log` 面板。窗口支持停靠和布局保存。
 - 场景视口上方中央的 **Play** 使用当前关卡内容创建试玩世界，包括尚未保存的场景修改。试玩在编辑器视口内运行。点同一位置的 **Stop** 返回原编辑世界，试玩中产生的修改随试玩世界销毁。
+
+按住 Ctrl 在视口或 **OutLine** 切换选中对象。通过 **Edit** 菜单或快捷键编辑选区。**F2** 重命名单个对象，**Ctrl+D** 复制选区，**Ctrl+Z** 撤销，**Ctrl+Y** 重做。可撤销的关卡操作包括放置、删除、变换和 Details 属性修改。多选可一起移动、复制和删除，旋转、缩放与 Details 编辑作用于主选对象。启用 **Snap to Grid** 后用 **Grid Size** 设置放置与移动步长。
+
+通过 **Edit → Save Selection as Prefab…** 把选区保存成项目 Content 内的 `.gyprefab`，再用 **Edit → Place Prefab…** 放置独立实例。预制体保留相对位置和组件配置。选中 Pawn 或静态网格后，在 Details 可添加或移除相应的移动或盒形碰撞配置。
 
 通过 **Windows → Place Actors** 打开放置面板，将对象拖入中央场景视口。对象在鼠标指向的表面附近生成，自动选中，可通过视口操纵器或 **DetailsEditor** 调整。
 
@@ -324,6 +347,7 @@ foreach ($preset in 'material', 'outdoor', 'indoor') {
 - 光照测试场景自带的静态反弹数据只用于匹配的布局和灯光。修改后可在 **Lighting → Indoor Bake** 中重新烘焙，应用结果后再保存关卡。重开关卡时会核对烘焙数据与场景是否匹配。
 - `GYEngine.exe --open-level <file.gylevel>` 可直接启动到关卡。`GYEngine.exe --level-baseline <file.gylevel> <new-output-directory> [levels-to-switch-through...]` 使用关卡保存的相机采集图像和 D3D12 时间戳。可选路径用于在同一个隐藏窗口中连续切换关卡，采集最后成功加载的场景。
 - `GYEngine.exe --play-baseline <file.gylevel> <new-output-directory>` 在后台执行两轮 Play 和 Stop，核对同一窗口、输入隔离及未保存编辑状态的恢复，然后采集编辑场景图像和 D3D12 时间戳。
+- `GYEngine.exe --editor-baseline <file.gylevel> <new-output-directory>` 在后台验证重命名、复制、组移动、网格吸附和撤销重做，并输出 `editor-checks.txt`。带 `--project <file.gyproject>` 时也验证预制体放置。
 - 开发时可用 `GYEngine.exe --export-preset-level <gallery|material|outdoor|indoor|indoor-alt|advanced> <new-file.gylevel>` 从代码中的参考布局重新导出到一个新文件。原有 `--lighting-baseline` 继续使用代码中的参考布局采集对照。
 
 ## 引擎架构

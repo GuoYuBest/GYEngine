@@ -11,8 +11,10 @@
 #include "../../Mesh/Core/MeshManage.h"
 #include "../../Rendering/Enigne/DirectX/DirectX12RenderingEngine.h"
 #include "../../Component/Input/Input.h"
+#include "../../GameplayFramework/ProjectGameServices.h"
 
 #if EDITOR_ENGINE
+#include "../../Actor/CameraActor.h"
 #include "../../../EditorEngine/EditorEngine.h"
 #include "../../../Common/OperationHandleSelectManage.h"
 #endif
@@ -49,6 +51,11 @@ namespace
 	{
 		auto& Actions = World.GetInputActions();
 		Actions.Update(Keys);
+		World.GetGameplayHud().UpdateMenu(Actions.Get("MenuNext").bPressed, Actions.Get("MenuAccept").bPressed);
+		if (World.IsGameplayPaused())
+		{
+			return;
+		}
 		const auto Axis = [&](std::string_view Positive, std::string_view Negative)
 		{
 			return static_cast<float>(Actions.Get(Positive).bDown) - Actions.Get(Negative).bDown;
@@ -369,7 +376,8 @@ bool CWindowsEngine::ConfigureStartupScene(int Count, const LPWSTR* Args)
 	const std::wstring_view Mode = Count > 1 ? Args[1] : L"";
 	const bool bOpenLevel = Mode == L"--open-level";
 	bPlayBaseline = Mode == L"--play-baseline";
-	const bool bCaptureLevel = Mode == L"--level-baseline" || bPlayBaseline;
+	const bool bEditorBaseline = Mode == L"--editor-baseline";
+	const bool bCaptureLevel = Mode == L"--level-baseline" || bPlayBaseline || bEditorBaseline;
 	bStandaloneLevel = bOpenLevel;
 	bNewLevel = Mode == L"--new-level";
 	if (Mode == L"--export-preset-level")
@@ -399,7 +407,8 @@ bool CWindowsEngine::ConfigureStartupScene(int Count, const LPWSTR* Args)
 	if (bNewLevel || bOpenLevel || bCaptureLevel)
 	{
 		const bool bValidArguments = bCaptureLevel
-			? (bPlayBaseline ? Count == 4 : Count >= 4 && Count <= 20) : Count == (bNewLevel ? 2 : 3);
+			? (bPlayBaseline || bEditorBaseline ? Count == 4 : Count >= 4 && Count <= 20)
+			: Count == (bNewLevel ? 2 : 3);
 		std::filesystem::path CaptureDirectory;
 		std::error_code PathError;
 		if (bValidArguments && !bNewLevel)
@@ -417,8 +426,12 @@ bool CWindowsEngine::ConfigureStartupScene(int Count, const LPWSTR* Args)
 		if (!bValidArguments || PathError || (!bNewLevel &&
 			_wcsicmp(StartupLevelPath.extension().c_str(), CLevel::FileExtension) != 0))
 		{
-			Engine_Log_Error("Usage: --new-level, --open-level <file.gylevel>, --level-baseline <file.gylevel> <new-output-directory> [levels-to-switch-through...], or --play-baseline <file.gylevel> <new-output-directory>.");
+			Engine_Log_Error("Usage: --new-level, --open-level <file.gylevel>, --level-baseline <file.gylevel> <new-output-directory> [levels-to-switch-through...], --play-baseline or --editor-baseline <file.gylevel> <new-output-directory>.");
 			return false;
+		}
+		if (bEditorBaseline)
+		{
+			EditorBaselineDirectory = CaptureDirectory;
 		}
 		return !bCaptureLevel || ConfigureLevelCapture(CaptureDirectory);
 	}
@@ -740,6 +753,7 @@ bool CWindowsEngine::QueuePlay(std::string& Error)
 		Error = "Finish the current scene operation before starting Play.";
 		return false;
 	}
+	FinishEditorChange();
 	PendingPlayTransition = EPlayTransition::Start;
 	return true;
 }
@@ -757,7 +771,8 @@ bool CWindowsEngine::QueueStop(std::string& Error)
 
 bool CWindowsEngine::CanQueueActorEdit() const
 {
-	return bRenderingReady && World && EditorEngine && (!bLightingBaseline || bPlayBaseline) && !IsPlaying() &&
+	return bRenderingReady && World && EditorEngine &&
+		(!bLightingBaseline || bPlayBaseline || !EditorBaselineDirectory.empty()) && !IsPlaying() &&
 		!HasPendingPlayTransition() && PendingLevelPath.empty() && !PendingActorEdit;
 }
 
@@ -770,27 +785,138 @@ bool CWindowsEngine::QueueActorPlacement(EPlaceableActorType Type, const DirectX
 	{
 		return false;
 	}
-	PendingActorEdit = FActorEditRequest{EActorEditOperation::Place, Type, Position};
+	const auto SnappedPosition = FOperationHandleSelectManage::Get()->SnapPosition(Position);
+	PendingActorEdit = FActorEditRequest{EActorEditOperation::Place, Type, SnappedPosition};
 	return true;
 }
 
 bool CWindowsEngine::QueueActorDeletion(GActorObject* Actor, std::string& Error)
 {
-	if (!CanQueueActorEdit())
+	return QueueActorDeletion(std::vector<GActorObject*>{ Actor }, Error);
+}
+
+bool CWindowsEngine::QueueActorDeletion(const std::vector<GActorObject*>& Actors, std::string& Error)
+{
+	if (!CanQueueActorEdit() || Actors.empty())
 	{
-		Error = "Finish the current scene operation before deleting an actor.";
-		return false;
-	}
-	const auto& Actors = World->GetActors();
-	if (!Actor || std::find(Actors.begin(), Actors.end(), Actor) == Actors.end() || !Actor->IsLevelActor() ||
-		Actor->IsPeriodOfDestruction())
-	{
+		Error = "Select actors in the editable Level before deleting.";
 		return false;
 	}
 	FActorEditRequest Request{EActorEditOperation::Delete};
-	Request.Actor = Actor;
+	Request.Actors = Actors;
 	PendingActorEdit = std::move(Request);
 	return true;
+}
+
+bool CWindowsEngine::QueueActorRename(GActorObject& Actor, std::string Name, std::string& Error)
+{
+	if (!CanQueueActorEdit())
+	{
+		Error = "Finish the current scene operation before renaming.";
+		return false;
+	}
+	FActorEditRequest Request{EActorEditOperation::Rename};
+	Request.Actor = &Actor;
+	Request.Name = std::move(Name);
+	PendingActorEdit = std::move(Request);
+	return true;
+}
+
+bool CWindowsEngine::QueueActorDuplication(const std::vector<GActorObject*>& Actors, std::string& Error)
+{
+	if (!CanQueueActorEdit() || Actors.empty())
+	{
+		Error = "Select actors in the editable Level before duplicating.";
+		return false;
+	}
+	FActorEditRequest Request{EActorEditOperation::Duplicate};
+	Request.Actors = Actors;
+	const float GridSize = FOperationHandleSelectManage::Get()->GetGridSize();
+	Request.Position.x = GridSize > 0.f ? GridSize : 1.f;
+	PendingActorEdit = std::move(Request);
+	return true;
+}
+
+bool CWindowsEngine::QueuePrefabPlacement(const std::filesystem::path& Path,
+	const DirectX::XMFLOAT3& Position, std::string& Error)
+{
+	if (!CanQueueActorEdit() || Path.empty())
+	{
+		Error = "Choose a prefab and finish any pending scene operation.";
+		return false;
+	}
+	FActorEditRequest Request{EActorEditOperation::Prefab};
+	Request.AssetPath = Path;
+	Request.Position = FOperationHandleSelectManage::Get()->SnapPosition(Position);
+	PendingActorEdit = std::move(Request);
+	return true;
+}
+
+bool CWindowsEngine::CanUndo(bool bRedo) const
+{
+	return CanQueueActorEdit() && !(bRedo ? RedoStack : UndoStack).empty();
+}
+
+bool CWindowsEngine::QueueUndo(bool bRedo, std::string& Error)
+{
+	FinishEditorChange();
+	if (!CanUndo(bRedo))
+	{
+		return false;
+	}
+	PendingActorEdit = FActorEditRequest{bRedo ? EActorEditOperation::Redo : EActorEditOperation::Undo};
+	return true;
+}
+
+CWindowsEngine::FEditorSnapshot CWindowsEngine::CaptureEditorSnapshot(std::string& Error) const
+{
+	FEditorSnapshot Snapshot;
+	auto Level = std::make_unique<CLevel>();
+	if (World && World->CapturePlayLevel(*Level, Error))
+	{
+		Snapshot.Level = std::move(Level);
+		for (const auto* Actor : FOperationHandleSelectManage::Get()->GetSelectedActors())
+		{
+			Snapshot.Selection.push_back(Actor->GetActorId());
+		}
+	}
+	return Snapshot;
+}
+
+void CWindowsEngine::RecordEditorSnapshot(FEditorSnapshot Snapshot)
+{
+	constexpr size_t MaximumHistory = 24;
+	if (UndoStack.size() == MaximumHistory)
+	{
+		UndoStack.erase(UndoStack.begin());
+	}
+	UndoStack.push_back(std::move(Snapshot));
+	RedoStack.clear();
+}
+
+void CWindowsEngine::BeginEditorChange()
+{
+	if (CanQueueActorEdit() && !EditorChangeStart.Level)
+	{
+		std::string Error;
+		EditorChangeStart = CaptureEditorSnapshot(Error);
+	}
+}
+
+void CWindowsEngine::FinishEditorChange()
+{
+	if (!EditorChangeStart.Level)
+	{
+		return;
+	}
+	auto Before = std::exchange(EditorChangeStart, {});
+	std::string Error, BeforeState, AfterState;
+	const auto After = CaptureEditorSnapshot(Error);
+	if (After.Level && Before.Level->MakeChangeSnapshot(BeforeState) &&
+		After.Level->MakeChangeSnapshot(AfterState) && BeforeState != AfterState)
+	{
+		RecordEditorSnapshot(std::move(Before));
+	}
 }
 
 bool CWindowsEngine::QueueStaticMeshReplacement(GActorObject* Actor, const std::filesystem::path& AssetPath,
@@ -829,29 +955,83 @@ bool CWindowsEngine::QueueStaticMeshReplacement(GActorObject* Actor, EPlaceableA
 
 bool CWindowsEngine::EditActorInLevel(const FActorEditRequest& Request, std::string& Error)
 {
-	CWorld* PreviousWorld = World;
-	CLevel Snapshot;
-	if (!PreviousWorld->CapturePlayLevel(Snapshot, Error))
+	FinishEditorChange();
+	auto Before = CaptureEditorSnapshot(Error);
+	if (!Before.Level)
 	{
 		return false;
 	}
+	if (Request.Operation == EActorEditOperation::Undo || Request.Operation == EActorEditOperation::Redo)
+	{
+		const bool bRedo = Request.Operation == EActorEditOperation::Redo;
+		auto& Source = bRedo ? RedoStack : UndoStack;
+		auto& Destination = bRedo ? UndoStack : RedoStack;
+		if (Source.empty())
+		{
+			return true;
+		}
+		auto& Target = Source.back();
+		auto Level = *Target.Level;
+		Level.Settings.CameraPosition = Before.Level->Settings.CameraPosition;
+		Level.Settings.CameraForward = Before.Level->Settings.CameraForward;
+		Level.Settings.CameraUp = Before.Level->Settings.CameraUp;
+		if (!ReplaceEditingWorld(std::move(Level), Request, 0, Target.Selection, Error))
+		{
+			return false;
+		}
+		Destination.push_back(std::move(Before));
+		Source.pop_back();
+		return true;
+	}
+
+	CLevel Snapshot = *Before.Level;
+	auto SelectedIds = Before.Selection;
 	size_t ReplacedActorIndex = 0;
 	if (Request.Operation == EActorEditOperation::ReplaceMesh)
 	{
 		const bool bReplaced = Request.AssetPath.empty()
-			? Snapshot.ReplaceStaticMesh(*PreviousWorld, *Request.Actor, Request.Type, ReplacedActorIndex, Error)
-			: Snapshot.ReplaceStaticMesh(*PreviousWorld, *Request.Actor, Request.AssetPath, ReplacedActorIndex, Error);
+			? Snapshot.ReplaceStaticMesh(*World, *Request.Actor, Request.Type, ReplacedActorIndex, Error)
+			: Snapshot.ReplaceStaticMesh(*World, *Request.Actor, Request.AssetPath, ReplacedActorIndex, Error);
 		if (!bReplaced)
 		{
 			return false;
 		}
 	}
-	const bool bDeleting = Request.Operation == EActorEditOperation::Delete;
-	if (bDeleting && !Snapshot.RemoveActor(*PreviousWorld, *Request.Actor, Error))
+	else if (Request.Operation == EActorEditOperation::Delete)
+	{
+		if (!Snapshot.RemoveActors(*World, Request.Actors, Error))
+		{
+			return false;
+		}
+		SelectedIds.clear();
+	}
+	else if (Request.Operation == EActorEditOperation::Rename &&
+		!Snapshot.RenameActor(*World, *Request.Actor, Request.Name, Error))
 	{
 		return false;
 	}
-	const std::string DeletedActorName = bDeleting ? Request.Actor->GetName() : std::string{};
+	else if (Request.Operation == EActorEditOperation::Duplicate &&
+		!Snapshot.DuplicateActors(*World, Request.Actors, Request.Position, SelectedIds, Error))
+	{
+		return false;
+	}
+	else if (Request.Operation == EActorEditOperation::Prefab &&
+		!Snapshot.AppendPrefab(*World, Request.AssetPath, Request.Position, SelectedIds, Error))
+	{
+		return false;
+	}
+	if (!ReplaceEditingWorld(std::move(Snapshot), Request, ReplacedActorIndex, SelectedIds, Error))
+	{
+		return false;
+	}
+	RecordEditorSnapshot(std::move(Before));
+	return true;
+}
+
+bool CWindowsEngine::ReplaceEditingWorld(CLevel Snapshot, const FActorEditRequest& Request,
+	size_t ReplacedActorIndex, const std::vector<std::uint64_t>& SelectedIds, std::string& Error)
+{
+	CWorld* PreviousWorld = World;
 	auto& Config = *FEngineRenderConfig::GetRenderConfig();
 	auto PreviousConfig = Config;
 	std::unique_ptr<CWorld> Candidate;
@@ -914,16 +1094,19 @@ bool CWindowsEngine::EditActorInLevel(const FActorEditRequest& Request, std::str
 	EditorEngine->ResetLevelSelection();
 	EditorEngine->BindLevelOperationHandles(*World);
 	delete PreviousWorld;
-	if (EditedActor)
+	std::vector<GActorObject*> Selected;
+	for (const auto Id : SelectedIds)
 	{
-		FOperationHandleSelectManage::Get()->SetSelectedActor(EditedActor);
-		Engine_Log("%s actor in the current Level: %s", Request.Operation == EActorEditOperation::ReplaceMesh ? "Updated" : "Placed",
-			EditedActor->GetName().c_str());
+		if (auto* Actor = World->FindLevelActorById(Id))
+		{
+			Selected.push_back(Actor);
+		}
 	}
-	else
+	if (EditedActor && (Request.Operation == EActorEditOperation::Place || Selected.empty()))
 	{
-		Engine_Log("Deleted actor from the current Level: %s", DeletedActorName.c_str());
+		Selected = { EditedActor };
 	}
+	FOperationHandleSelectManage::Get()->SetSelectedActors(std::move(Selected));
 	return true;
 }
 
@@ -989,7 +1172,7 @@ bool CWindowsEngine::BeginPlay(std::string& Error)
 		Candidate.reset(CreateObject<CWorld>(Param, new CWorld()));
 		World = Candidate.get();
 		RenderingEngine->World = World;
-		if (!World->LoadPlayLevel(std::move(Snapshot), Error))
+		if (!World->LoadPlayLevel(std::move(Snapshot), Error, PreviousWorld->GetLevelPath()))
 		{
 			RestoreEditor();
 			return false;
@@ -1103,6 +1286,140 @@ bool CWindowsEngine::ProcessPlayTransition(std::string& Error)
 	return Transition == EPlayTransition::Start ? BeginPlay(Error) : EndPlay(Error);
 }
 
+bool CWindowsEngine::VerifyEditorBaseline(std::string& Error)
+{
+	auto* Selection = FOperationHandleSelectManage::Get();
+	const auto Apply = [&](bool bQueued, const char* Context)
+	{
+		if (bQueued && PendingActorEdit)
+		{
+			auto Request = std::move(*PendingActorEdit);
+			PendingActorEdit.reset();
+			if (EditActorInLevel(Request, Error))
+			{
+				return true;
+			}
+		}
+		Error = std::string(Context) + (Error.empty() ? "" : ": " + Error);
+		return false;
+	};
+	Selection->SetGridSize(2.f);
+	if (!Apply(QueueActorPlacement(EPlaceableActorType::Cube, { 3.2f, 2.f, 2.7f }), "Place snapped cube"))
+	{
+		return false;
+	}
+	auto* Cube = Selection->GetSelectedActor();
+	if (!Cube || Cube->GetPosition().x != 4.f || Cube->GetPosition().z != 2.f)
+	{
+		Error = "Snapped placement did not place the selected cube at the grid point.";
+		return false;
+	}
+	const auto Id = Cube->GetActorId();
+	const auto UniqueName = "Editor Baseline " + std::to_string(GetCurrentProcessId());
+	if (!Apply(QueueActorRename(*Cube, UniqueName, Error), "Rename cube"))
+	{
+		return false;
+	}
+	Cube = World->FindLevelActorById(Id);
+	if (!Cube || Cube->GetName() != UniqueName || Selection->GetSelectedActor() != Cube)
+	{
+		Error = "Rename lost the actor ID, name or selection.";
+		return false;
+	}
+	const auto SavedLevel = EditorBaselineDirectory / L"renamed-actor.gylevel";
+	CLevel BeforeSave;
+	CLevel AfterLoad;
+	std::string BeforeState;
+	std::string AfterState;
+	if (!BeforeSave.Capture(*World, Error) || !BeforeSave.Save(SavedLevel, Error, false) ||
+		!AfterLoad.Load(SavedLevel, Error) || !BeforeSave.MakeChangeSnapshot(BeforeState) ||
+		!AfterLoad.MakeChangeSnapshot(AfterState) || BeforeState != AfterState)
+	{
+		if (Error.empty()) { Error = "Saving and reopening the renamed Actor changed the level records."; }
+		return false;
+	}
+	BeginEditorChange();
+	Cube->GetBoxCollision().Mode = EBoxCollisionMode::Block;
+	FinishEditorChange();
+	if (!Apply(QueueUndo(false, Error), "Undo collision property"))
+	{
+		return false;
+	}
+	Cube = World->FindLevelActorById(Id);
+	if (!Cube || Cube->GetBoxCollision().Mode != EBoxCollisionMode::Disabled ||
+		!Apply(QueueUndo(true, Error), "Redo collision property"))
+	{
+		if (Error.empty()) { Error = "Undo did not restore the disabled collider."; }
+		return false;
+	}
+	if (!Apply(QueueActorDuplication(Selection->GetSelectedActors(), Error), "Duplicate cube"))
+	{
+		return false;
+	}
+	auto* Duplicate = Selection->GetSelectedActor();
+	if (!Duplicate || Duplicate->GetActorId() == Id || Duplicate->GetName() == UniqueName ||
+		Duplicate->GetPosition().x != 6.f || Duplicate->GetBoxCollision().Mode != EBoxCollisionMode::Block)
+	{
+		Error = "Duplicate did not retain data and produce an independent ID and name.";
+		return false;
+	}
+	const auto DuplicateId = Duplicate->GetActorId();
+	Selection->ToggleSelectedActor(World->FindLevelActorById(Id));
+	BeginEditorChange();
+	Selection->MoveSelectedActors({ 8.3f, 3.f, 2.f });
+	FinishEditorChange();
+	if (World->FindLevelActorById(Id)->GetPosition().x != 8.f || Duplicate->GetPosition().x != 10.f)
+	{
+		Error = "Group move did not preserve spacing with grid snap.";
+		return false;
+	}
+	if (FGameProject::GetActive())
+	{
+		const auto Prefab = std::filesystem::path(FEnginePathHelper::GetEngineContentPath()) /
+			("EditorBaseline-" + std::to_string(GetCurrentProcessId()) + ".gyprefab");
+		if (!CLevel::SavePrefab(*World, Selection->GetSelectedActors(), Prefab, Error))
+		{
+			return false;
+		}
+		const bool bPlaced = Apply(QueuePrefabPlacement(Prefab, { 20.f, 2.f, 0.f }, Error), "Place group prefab");
+		std::error_code CleanupError;
+		std::filesystem::remove(Prefab, CleanupError);
+		if (!bPlaced || CleanupError || Selection->GetSelectedActors().size() != 2)
+		{
+			if (Error.empty()) { Error = "Could not restore and clean up the prefab test group."; }
+			return false;
+		}
+	}
+	Selection->SetSelectedActors({ World->FindLevelActorById(Id), World->FindLevelActorById(DuplicateId) });
+	if (!Apply(QueueActorDeletion(Selection->GetSelectedActors(), Error), "Delete group") ||
+		World->FindLevelActorById(Id) || World->FindLevelActorById(DuplicateId))
+	{
+		if (Error.empty()) { Error = "Group deletion left one of the selected actors."; }
+		return false;
+	}
+	if (!Apply(QueueUndo(false, Error), "Undo group deletion") || !World->FindLevelActorById(Id) ||
+		!World->FindLevelActorById(DuplicateId) || Selection->GetSelectedActors().size() != 2 ||
+		!Apply(QueueUndo(true, Error), "Redo group deletion") || World->FindLevelActorById(Id) ||
+		World->FindLevelActorById(DuplicateId))
+	{
+		if (Error.empty()) { Error = "Undo/redo did not restore both group IDs and selection."; }
+		return false;
+	}
+	Selection->SetGridSize(0.f);
+	std::ofstream Result(EditorBaselineDirectory / "editor-checks.txt");
+	Result << "PASS: grid placement, rename and identity, property undo/redo, duplicate, group move, group deletion undo/redo\n";
+	Result << "PASS: renamed Actor persisted with identical V4 records across save and load\n";
+	Result << (FGameProject::GetActive() ? "PASS: save and place group prefab\n" : "SKIP: prefab requires an active project\n");
+	Result.close();
+	if (!Result)
+	{
+		Error = "Could not write editor verification results.";
+		return false;
+	}
+	UpdateLevelBaselineViewport();
+	return true;
+}
+
 bool CWindowsEngine::VerifyPlayBaseline(std::string& Error)
 {
 	CWorld* OriginalWorld = World;
@@ -1143,13 +1460,16 @@ bool CWindowsEngine::VerifyPlayBaseline(std::string& Error)
 		{
 			return false;
 		}
-		const auto PlayActor = std::find_if(World->GetActors().begin(), World->GetActors().end(), [&](GActorObject* Actor)
-			{ return Actor->GetName() == OriginalActor->GetName(); });
+		auto* PlayActor = World->FindLevelActorById(OriginalActor->GetActorId());
 		auto* PlayCamera = World->GetCamera();
+		const bool bUsesGameCamera = std::any_of(World->GetActors().begin(), World->GetActors().end(), [&](GActorObject* Actor)
+		{
+			const auto* Camera = dynamic_cast<const GCameraActor*>(Actor);
+			return Camera && World->GetPlayerController().IsActiveCamera(*Camera);
+		});
 		if (!IsPlaying() || World == OriginalWorld || MainWindowHandle != OriginalWindow ||
-			PlayActor == World->GetActors().end() || *PlayActor == OriginalActor ||
-			!SamePosition((*PlayActor)->GetPosition(), EditedPosition) ||
-			!SamePosition(PlayCamera->GetPosition(), EditedCameraPosition))
+			!PlayActor || PlayActor == OriginalActor || !SamePosition(PlayActor->GetPosition(), EditedPosition) ||
+			(!bUsesGameCamera && !SamePosition(PlayCamera->GetPosition(), EditedCameraPosition)))
 		{
 			Error = "Play did not create an isolated copy of the unsaved Level in the same window.";
 			return false;
@@ -1165,7 +1485,7 @@ bool CWindowsEngine::VerifyPlayBaseline(std::string& Error)
 		MouseUpDelegate.Broadcast(32, 8);
 		XMFLOAT3 PlayPosition = EditedPosition;
 		PlayPosition.x += 10.f;
-		(*PlayActor)->SetPosition(PlayPosition);
+		PlayActor->SetPosition(PlayPosition);
 		constexpr float FrameDelta = 1.f / 60.f;
 		UpdateGameplayInput(*World, {}, FrameDelta);
 		TickSceneObjects(FrameDelta);
@@ -1173,7 +1493,7 @@ bool CWindowsEngine::VerifyPlayBaseline(std::string& Error)
 		RenderingEngine->UpdateCalculations(FrameDelta, LightingBaselineViewport);
 		RenderingEngine->Tick(FrameDelta);
 		if (RenderingEngine->GetLightingBaselineResult() == 1 ||
-			SamePosition(PlayCamera->GetForwardVector(), EditedCameraDirection) ||
+			(!bUsesGameCamera && SamePosition(PlayCamera->GetForwardVector(), EditedCameraDirection)) ||
 			!SamePosition(OriginalCamera->GetForwardVector(), EditedCameraDirection) ||
 			!SamePosition(OriginalActor->GetPosition(), EditedPosition))
 		{
@@ -1186,7 +1506,7 @@ bool CWindowsEngine::VerifyPlayBaseline(std::string& Error)
 			{
 				return false;
 			}
-			auto* RestartedActor = World->FindUniqueLevelActor(OriginalActor->GetName());
+			auto* RestartedActor = World->FindLevelActorById(OriginalActor->GetActorId());
 			if (!IsPlaying() || World == OriginalWorld || MainWindowHandle != OriginalWindow || !RestartedActor ||
 				!SamePosition(RestartedActor->GetPosition(), EditedPosition) ||
 				!SamePosition(OriginalActor->GetPosition(), EditedPosition))
@@ -1278,6 +1598,9 @@ bool CWindowsEngine::SwitchLevel(const std::filesystem::path& Path, std::string&
 	delete PreviousWorld;
 	World->InitializeLevelObjects();
 	World->RememberLevelState();
+	EditorChangeStart = {};
+	UndoStack.clear();
+	RedoStack.clear();
 	const auto* Project = FGameProject::GetActive();
 	const auto Prefix = Project ? L"GYEngine - " + Project->FilePath.stem().wstring() + L" - " : L"GYEngine - ";
 	const auto Title = Prefix + Path.stem().wstring();
@@ -1292,7 +1615,7 @@ bool CWindowsEngine::SwitchLevel(const std::filesystem::path& Path, std::string&
 }
 #endif
 
-bool CWindowsEngine::RestartGameplay(std::string& Error)
+bool CWindowsEngine::RestartGameplay(std::string& Error, const std::filesystem::path& Destination)
 {
 	CWorld* PreviousWorld = World;
 	auto& Config = *FEngineRenderConfig::GetRenderConfig();
@@ -1318,7 +1641,9 @@ bool CWindowsEngine::RestartGameplay(std::string& Error)
 		Candidate.reset(CreateObject<CWorld>(Param, new CWorld()));
 		World = Candidate.get();
 		RenderingEngine->World = World;
-		if (!World->LoadGameplayRestartFrom(*PreviousWorld, Error))
+		const bool bLoaded = Destination.empty() ? World->LoadGameplayRestartFrom(*PreviousWorld, Error) :
+			World->LoadGameplayDestinationFrom(*PreviousWorld, Destination, Error);
+		if (!bLoaded)
 		{
 			RestorePreviousScene();
 			return false;
@@ -1353,21 +1678,41 @@ bool CWindowsEngine::RestartGameplay(std::string& Error)
 	{
 		UpdateLevelBaselineViewport();
 	}
-	Engine_Log("Gameplay Level restarted in the current window (%p), %zu actors.", MainWindowHandle,
-		World->GetActors().size());
+	if (Destination.empty())
+	{
+		Engine_Log("Gameplay Level restarted in the current window (%p), %zu actors.", MainWindowHandle,
+			World->GetActors().size());
+	}
+	else
+	{
+		Engine_Log("Gameplay Level changed in the current window (%p): %s", MainWindowHandle,
+			Destination.filename().u8string().c_str());
+	}
 	return true;
 }
 
 bool CWindowsEngine::ProcessGameplayRestart()
 {
-	if (!World || !World->ConsumeLevelRestartRequest())
+	if (!World)
+	{
+		return false;
+	}
+	const auto RequestedLevel = World->ConsumeGameplayLevelRequest();
+	const bool bRestart = World->ConsumeLevelRestartRequest();
+	if (RequestedLevel.empty() && !bRestart)
 	{
 		return false;
 	}
 	std::string Error;
-	if (!RestartGameplay(Error))
+	const auto Destination = RequestedLevel.empty() ? std::filesystem::path{} :
+		ResolveGameplayContent(RequestedLevel, CLevel::FileExtension);
+	if (!RequestedLevel.empty() && Destination.empty())
 	{
-		Engine_Log_Error("Gameplay Level restart failed: %s", Error.c_str());
+		Error = "The requested gameplay level is unavailable in Content.";
+	}
+	if (!Error.empty() || !RestartGameplay(Error, Destination))
+	{
+		Engine_Log_Error("Gameplay Level transition failed: %s", Error.c_str());
 #if EDITOR_ENGINE
 		if (EditorEngine && !bLightingBaseline)
 		{
@@ -1391,6 +1736,17 @@ void CWindowsEngine::UpdateLevelBaselineViewport()
 void CWindowsEngine::Tick(float DeltaTime)
 {
 #if EDITOR_ENGINE
+	if (!EditorBaselineDirectory.empty() && !bEditorBaselineVerified)
+	{
+		std::string Error;
+		if (!VerifyEditorBaseline(Error))
+		{
+			Engine_Log_Error("Editor baseline failed: %s", Error.c_str());
+			PostQuitMessage(1);
+			return;
+		}
+		bEditorBaselineVerified = true;
+	}
 	if (bPlayBaseline && !bPlayBaselineVerified)
 	{
 		std::string PlayError;
@@ -1523,6 +1879,10 @@ void CWindowsEngine::TickSceneObjects(float DeltaTime)
 	if (World)
 	{
 		World->TickProjectScript(DeltaTime);
+		if (World->IsGameplayPaused())
+		{
+			return;
+		}
 	}
 	for (auto* Object : GObjects)
 	{

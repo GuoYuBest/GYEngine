@@ -176,13 +176,21 @@ if ($bGamePackage) {
         if ($Startup.Count -ne 1) { throw 'Expected one project startup level.' }
         $GameAssetPath = Get-LevelAssetPath $Startup[0]
     }
-    $ExplicitAssets = @()
+    $GameAssetManifest = Join-Path $AssetProjectRoot 'GameAssets.txt'
+    $Manifests = @()
+    if ($ProjectFile -and (Test-Path -LiteralPath $GameAssetManifest)) {
+        $null = Get-ProjectAssetPath 'GameAssets.txt'
+        $Manifests += $GameAssetManifest
+    }
     if ($AssetManifest) {
-        $ExplicitAssets = @(Get-Content -LiteralPath $AssetManifest -Encoding UTF8 | ForEach-Object {
+        $Manifests += $AssetManifest
+    }
+    $ExplicitAssets = @($Manifests | ForEach-Object {
+        Get-Content -LiteralPath $_ -Encoding UTF8 | ForEach-Object {
             $Line = $_.Trim()
             if ($Line -and -not $Line.StartsWith('#')) { Get-ProjectAssetPath $Line 'Content' }
-        })
-    }
+        }
+    })
     $Assets = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($Path in $ExplicitAssets) { $null = $Assets.Add($Path) }
     $Levels = @($GameAssetPath) + @($ExplicitAssets | Where-Object { $_ -like '*.gylevel' -and $_ -ne $GameAssetPath })

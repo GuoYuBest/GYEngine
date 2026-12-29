@@ -533,7 +533,15 @@ bool CEditorEngine::TrySelectViewportLight(int ScreenX, int ScreenY)
 	{
 		return false;
 	}
-	FOperationHandleSelectManage::Get()->SetSelectedActor(Badge->Actor);
+	auto* Selection = FOperationHandleSelectManage::Get();
+	if ((GetKeyState(VK_CONTROL) & 0x8000) != 0)
+	{
+		Selection->ToggleSelectedActor(Badge->Actor);
+	}
+	else
+	{
+		Selection->SetSelectedActor(Badge->Actor);
+	}
 	return true;
 }
 
@@ -632,7 +640,7 @@ void CEditorEngine::DrawEditor(float DeltaTime)
 	DrawWorkspace();
 
 #if EDITOR_ENGINE
-	const auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
+	auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
 	if (Engine && Engine->IsPlaying())
 	{
 		ToolbarEditor->DrawEditor(DeltaTime);
@@ -642,6 +650,11 @@ void CEditorEngine::DrawEditor(float DeltaTime)
 		DrawPausedPanel("Browse Editor", WindowVisibility.bBrowse);
 		DrawPausedPanel("Place Actors", WindowVisibility.bPlaceActors);
 		return;
+	}
+	if (Engine && (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsAnyItemActive() ||
+		ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_Space, false)))
+	{
+		Engine->BeginEditorChange();
 	}
 #endif
 
@@ -654,6 +667,12 @@ void CEditorEngine::DrawEditor(float DeltaTime)
 	BlueprintEditorSelected::Tick(DeltaTime);
 	AssetPreviewEditor::Draw(DeltaTime);
 	MaterialEditor::Draw(DeltaTime);
+#if EDITOR_ENGINE
+	if (Engine && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsAnyItemActive())
+	{
+		Engine->FinishEditorChange();
+	}
+#endif
 }
 
 void CEditorEngine::ShutdownEditor()

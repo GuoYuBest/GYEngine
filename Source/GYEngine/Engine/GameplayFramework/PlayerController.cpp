@@ -12,6 +12,7 @@ void FPlayerController::Initialize()
 	Unpossess();
 	bJumpWasDown = false;
 	ActiveCamera = nullptr;
+	bCameraFollowInitialized = false;
 	MoveInput = {};
 	bDefaultMovementEnabled = true;
 	for (auto* Actor : World.GetActors())
@@ -26,9 +27,10 @@ void FPlayerController::Initialize()
 		}
 		if (auto* Camera = dynamic_cast<GCameraActor*>(Actor); Camera && Camera->IsStartupCamera())
 		{
-			ActivateCamera(*Camera);
+			SetCamera(*Camera);
 		}
 	}
+	UpdateCamera(0.f);
 }
 
 bool FPlayerController::Possess(std::string_view PawnName)
@@ -41,6 +43,7 @@ bool FPlayerController::Possess(std::string_view PawnName)
 	if (Pawn != ControlledPawn)
 	{
 		AssignPawn(Pawn);
+		UpdateCamera(0.f);
 	}
 	return true;
 }
@@ -48,6 +51,20 @@ bool FPlayerController::Possess(std::string_view PawnName)
 void FPlayerController::Unpossess()
 {
 	AssignPawn(nullptr);
+	UpdateCamera(0.f);
+}
+
+void FPlayerController::OnActorRemoved(const GActorObject& Actor)
+{
+	if (ControlledPawn == &Actor)
+	{
+		Unpossess();
+	}
+	if (ActiveCamera == &Actor)
+	{
+		ActiveCamera = nullptr;
+		bCameraFollowInitialized = false;
+	}
 }
 
 void FPlayerController::AssignPawn(GPawn* Pawn)
@@ -55,10 +72,12 @@ void FPlayerController::AssignPawn(GPawn* Pawn)
 	ControlledPawn = Pawn;
 	bJumpRequested = false;
 	bRunnerPaused = false;
+	ScriptMoveInput.reset();
 	PlayerPath.clear();
 	ClearTriggers();
 	if (Pawn)
 	{
+		bCameraFollowInitialized = false;
 		RunnerStartPosition = Pawn->GetPosition();
 		const auto Rotation = Pawn->GetRotationQuat();
 		RunnerStartRotation = { Rotation.x, Rotation.y, Rotation.z, Rotation.w };
@@ -75,7 +94,8 @@ GPawn* FPlayerController::GetControlledPawn() const
 void FPlayerController::SetMoveInput(float Forward, float Right, float DeltaSeconds)
 {
 	MoveInput = { Forward, Right };
-	if (bDefaultMovementEnabled)
+	auto* Pawn = GetControlledPawn();
+	if (bDefaultMovementEnabled && Pawn && !Pawn->GetRunnerMovement().bEnabled)
 	{
 		Move(Forward, Right, DeltaSeconds);
 	}
@@ -84,7 +104,23 @@ void FPlayerController::SetMoveInput(float Forward, float Right, float DeltaSeco
 bool FPlayerController::Move(float Forward, float Right, float DeltaSeconds)
 {
 	auto* Pawn = GetControlledPawn();
-	if (!Pawn || Pawn->GetRunnerMovement().bEnabled || !Pawn->Move(Forward, Right, DeltaSeconds))
+	if (!Pawn)
+	{
+		return false;
+	}
+	const auto& Movement = Pawn->GetRunnerMovement();
+	if (Movement.bEnabled)
+	{
+		if (!Movement.bUseMoveInput || bRunnerPaused || !std::isfinite(Forward) || !std::isfinite(Right) ||
+			std::abs(Forward) > 1.f || std::abs(Right) > 1.f || !std::isfinite(DeltaSeconds) || DeltaSeconds <= 0.f)
+		{
+			return false;
+		}
+		// Apply horizontal intent with the next physics update, so gravity advances only once.
+		ScriptMoveInput = FPlayerMoveInput{ Forward, Right };
+		return true;
+	}
+	if (!Pawn->Move(Forward, Right, DeltaSeconds))
 	{
 		return false;
 	}
@@ -126,6 +162,7 @@ void FPlayerController::UpdateRunner(bool bJumpDown, float DeltaSeconds)
 		{
 			Unpossess();
 		}
+		UpdateCamera(DeltaSeconds);
 		return;
 	}
 	if (Pawn->GetRunnerMovement().bEnabled && !bRunnerPaused)
@@ -137,11 +174,14 @@ void FPlayerController::UpdateRunner(bool bJumpDown, float DeltaSeconds)
 		return;
 	}
 	RecordPlayerPosition(*Pawn);
+	const auto Movement = ScriptMoveInput.value_or(bDefaultMovementEnabled ? MoveInput : FPlayerMoveInput{});
+	ScriptMoveInput.reset();
 	if (!bRunnerPaused)
 	{
-		Pawn->GetRunnerMovement().Update(World, *Pawn, bJumpRequested, DeltaSeconds, PlayerPath);
+		Pawn->GetRunnerMovement().Update(World, *Pawn, Movement.Forward, Movement.Right, bJumpRequested, DeltaSeconds, PlayerPath);
 	}
 	bJumpRequested = false;
+	UpdateCamera(DeltaSeconds);
 	const auto Body = Pawn->GetBoxCollision().GetBounds(*Pawn);
 	for (auto* Actor : World.GetActors())
 	{
@@ -177,9 +217,12 @@ bool FPlayerController::ResetRunner()
 	Pawn->GetRunnerMovement().Reset();
 	bJumpRequested = false;
 	bRunnerPaused = false;
+	ScriptMoveInput.reset();
 	PlayerPath.clear();
 	RecordPlayerPosition(*Pawn);
 	ClearTriggers();
+	bCameraFollowInitialized = false;
+	UpdateCamera(0.f);
 	return true;
 }
 
@@ -194,6 +237,7 @@ bool FPlayerController::SetRunnerPaused(bool bPaused)
 	if (bPaused)
 	{
 		bJumpRequested = false;
+		ScriptMoveInput.reset();
 	}
 	return true;
 }
@@ -231,11 +275,19 @@ bool FPlayerController::SetRotation(float Pitch, float Yaw, float Roll)
 bool FPlayerController::SetCamera(std::string_view CameraName)
 {
 	auto* Camera = dynamic_cast<GCameraActor*>(World.FindUniqueLevelActor(CameraName));
-	if (!Camera)
+	return Camera && SetCamera(*Camera);
+}
+
+bool FPlayerController::SetCamera(GCameraActor& Camera)
+{
+	if (Camera.GetOuter() != &World || !Camera.IsLevelActor() || Camera.IsPeriodOfDestruction())
 	{
 		return false;
 	}
-	ActivateCamera(*Camera);
+	ActiveCamera = &Camera;
+	bCameraFollowInitialized = false;
+	World.GetCamera()->SetGameplayView(Camera);
+	UpdateCamera(0.f);
 	return true;
 }
 
@@ -244,8 +296,21 @@ bool FPlayerController::IsActiveCamera(const GCameraActor& Camera) const
 	return ActiveCamera == &Camera && !Camera.IsPeriodOfDestruction();
 }
 
-void FPlayerController::ActivateCamera(GCameraActor& Camera)
+void FPlayerController::UpdateCamera(float DeltaSeconds)
 {
-	ActiveCamera = &Camera;
-	World.GetCamera()->SetGameplayView(Camera);
+	if (!ActiveCamera || ActiveCamera->IsPeriodOfDestruction())
+	{
+		return;
+	}
+	const auto* Pawn = GetControlledPawn();
+	if (Pawn && ActiveCamera->GetFollowSettings().bEnabled)
+	{
+		bCameraFollowInitialized = World.GetCamera()->UpdateGameplayFollow(*ActiveCamera, Pawn->GetPosition(),
+			DeltaSeconds, !bCameraFollowInitialized);
+	}
+	else if (bCameraFollowInitialized)
+	{
+		World.GetCamera()->SetGameplayView(*ActiveCamera);
+		bCameraFollowInitialized = false;
+	}
 }

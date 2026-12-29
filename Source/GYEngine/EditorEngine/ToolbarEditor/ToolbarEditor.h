@@ -3,6 +3,8 @@
 
 #include <string>
 #include <filesystem>
+#include <array>
+#include <cstdint>
 
 namespace LevelEditor
 {
@@ -37,4 +39,7 @@ private:
 	std::filesystem::path PackageResultPath;
 	std::unique_ptr<void, decltype(&CloseHandle)> PackageProcess{ nullptr, &CloseHandle };
 	bool bPromptForLevelSwitch = false;
+	std::uint64_t RenameActorId = 0;
+	std::array<char, 1025> RenameBuffer{};
+	float LastGridSize = 1.f;
 };

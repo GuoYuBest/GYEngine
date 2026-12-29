@@ -85,7 +85,7 @@ void CRunnerMovementComponent::Move(GPawn& Pawn, DirectX::XMFLOAT3 Delta, std::v
 	}
 }
 
-void CRunnerMovementComponent::Update(const CWorld& World, GPawn& Pawn, bool bJumpPressed,
+void CRunnerMovementComponent::Update(const CWorld& World, GPawn& Pawn, float ForwardInput, float RightInput, bool bJumpPressed,
 	float DeltaSeconds, std::vector<DirectX::XMFLOAT3>& Path)
 {
 	if (!bEnabled || !std::isfinite(DeltaSeconds) || DeltaSeconds <= 0.f ||
@@ -114,10 +114,19 @@ void CRunnerMovementComponent::Update(const CWorld& World, GPawn& Pawn, bool bJu
 	}
 
 	const auto& Forward = Pawn.GetForwardVector();
-	const float Length = std::hypot(Forward.x, Forward.z);
+	const auto& Right = Pawn.GetRightVector();
+	if (!bUseMoveInput)
+	{
+		ForwardInput = 1.f;
+		RightInput = 0.f;
+	}
+	const float DirectionX = Forward.x * ForwardInput + Right.x * RightInput;
+	const float DirectionZ = Forward.z * ForwardInput + Right.z * RightInput;
+	const float Length = std::hypot(DirectionX, DirectionZ);
 	const bool bHasDirection = std::isfinite(Length) && Length > .0001f;
-	const float ForwardX = bHasDirection ? RunSpeed * (Forward.x / Length) : 0.f;
-	const float ForwardZ = bHasDirection ? RunSpeed * (Forward.z / Length) : 0.f;
+	const float Speed = RunSpeed * (std::min)(1.f, std::hypot(ForwardInput, RightInput));
+	const float VelocityX = bHasDirection ? Speed * (DirectionX / Length) : 0.f;
+	const float VelocityZ = bHasDirection ? Speed * (DirectionZ / Length) : 0.f;
 	if (bJumpPressed && VerticalSpeed <= 0.f && HasGroundSupport(Body.GetBounds(Pawn)))
 	{
 		VerticalSpeed = JumpSpeed;
@@ -139,7 +148,7 @@ void CRunnerMovementComponent::Update(const CWorld& World, GPawn& Pawn, bool bJu
 			return;
 		}
 		VerticalSpeed = NextVerticalSpeed;
-		Move(Pawn, { ForwardX * Step, VerticalDelta, ForwardZ * Step }, Path);
+		Move(Pawn, { VelocityX * Step, VerticalDelta, VelocityZ * Step }, Path);
 	}
 	bGrounded = VerticalSpeed <= 0.f && HasGroundSupport(Body.GetBounds(Pawn));
 }

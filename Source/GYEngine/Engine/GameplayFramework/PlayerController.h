@@ -1,11 +1,13 @@
 #pragma once
 
 #include <DirectXMath.h>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 class CWorld;
+class GActorObject;
 class GCameraActor;
 class GPawn;
 
@@ -31,6 +33,7 @@ public:
 	void Initialize();
 	bool Possess(std::string_view PawnName);
 	void Unpossess();
+	void OnActorRemoved(const GActorObject& Actor);
 	GPawn* GetControlledPawn() const;
 
 	FPlayerMoveInput GetMoveInput() const { return MoveInput; }
@@ -48,10 +51,11 @@ public:
 	const std::vector<FTriggerEvent>& GetTriggerEvents() const { return TriggerEvents; }
 
 	bool SetCamera(std::string_view CameraName);
+	bool SetCamera(GCameraActor& Camera);
 	bool IsActiveCamera(const GCameraActor& Camera) const;
 
 private:
-	void ActivateCamera(GCameraActor& Camera);
+	void UpdateCamera(float DeltaSeconds);
 	void AssignPawn(GPawn* Pawn);
 	void ClearTriggers();
 	void RecordPlayerPosition(const GPawn& Pawn);
@@ -61,7 +65,9 @@ private:
 	GPawn* ControlledPawn = nullptr;
 	GCameraActor* ActiveCamera = nullptr;
 	FPlayerMoveInput MoveInput;
+	std::optional<FPlayerMoveInput> ScriptMoveInput;
 	bool bDefaultMovementEnabled = true;
+	bool bCameraFollowInitialized = false;
 	bool bJumpWasDown = false;
 	bool bJumpRequested = false;
 	bool bRunnerPaused = false;

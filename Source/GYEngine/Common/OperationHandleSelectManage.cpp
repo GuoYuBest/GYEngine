@@ -6,6 +6,8 @@
 #include "../EditorEngine/SelectEditor/OperationHandle/RotatorArrow.h"
 #include "../EditorEngine/SelectEditor/OperationHandle/ScalingArrow.h"
 #include "../Engine/Rendering/Core/DirectX/RenderingPipeline/RenderLayer/RenderLayerManage.h"
+#include <algorithm>
+#include <cmath>
 
 extern class GMoveArrow* MoveArrow;
 extern class GScalingArrow* ScalingArrow;
@@ -51,7 +53,13 @@ void FOperationHandleSelectManage::SetSelectedActor(GActorObject* InNewSelectedO
 	{
 		return;
 	}
+	SetSelectedActors(InNewSelectedObject ? std::vector<GActorObject*>{ InNewSelectedObject } :
+		std::vector<GActorObject*>{});
+}
 
+void FOperationHandleSelectManage::SetSelectedActors(std::vector<GActorObject*> Actors)
+{
+	SelectedActors = std::move(Actors);
 	// guoyu: 场景和大纲共用选中对象，同时更新描边和操纵器。
 	if (SelectAxisComponent)
 	{
@@ -61,7 +69,7 @@ void FOperationHandleSelectManage::SetSelectedActor(GActorObject* InNewSelectedO
 		}
 		SelectAxisComponent = nullptr;
 	}
-	SelectedObject = InNewSelectedObject;
+	SelectedObject = SelectedActors.empty() ? nullptr : SelectedActors.back();
 
 	if (FRenderLayerManage* RenderLayers = GetRenderLayerManage())
 	{
@@ -75,6 +83,68 @@ void FOperationHandleSelectManage::SetSelectedActor(GActorObject* InNewSelectedO
 	{
 		HideSelectedOperationHandle();
 	}
+}
+
+void FOperationHandleSelectManage::ToggleSelectedActor(GActorObject* Actor)
+{
+	if (!Actor || !Actor->IsLevelActor())
+	{
+		return;
+	}
+	auto Actors = SelectedActors;
+	const auto Found = std::find(Actors.begin(), Actors.end(), Actor);
+	if (Found == Actors.end())
+	{
+		Actors.push_back(Actor);
+	}
+	else
+	{
+		Actors.erase(Found);
+	}
+	SetSelectedActors(std::move(Actors));
+}
+
+bool FOperationHandleSelectManage::IsActorSelected(const GActorObject* Actor) const
+{
+	return std::find(SelectedActors.begin(), SelectedActors.end(), Actor) != SelectedActors.end();
+}
+
+void FOperationHandleSelectManage::SetGridSize(float Size)
+{
+	if (std::isfinite(Size) && Size >= 0.f && Size <= 10000.f)
+	{
+		GridSize = Size;
+	}
+}
+
+DirectX::XMFLOAT3 FOperationHandleSelectManage::SnapPosition(const DirectX::XMFLOAT3& Position) const
+{
+	if (GridSize == 0.f)
+	{
+		return Position;
+	}
+	const auto Snap = [&](float Value) { return std::round(Value / GridSize) * GridSize; };
+	return { Snap(Position.x), Snap(Position.y), Snap(Position.z) };
+}
+
+DirectX::XMFLOAT3 FOperationHandleSelectManage::MoveSelectedActors(const DirectX::XMFLOAT3& Position)
+{
+	if (!SelectedObject)
+	{
+		return Position;
+	}
+	auto Snapped = SnapPosition(Position);
+	const auto Previous = SelectedObject->GetPosition();
+	if (Position.x == Previous.x) { Snapped.x = Previous.x; }
+	if (Position.y == Previous.y) { Snapped.y = Previous.y; }
+	if (Position.z == Previous.z) { Snapped.z = Previous.z; }
+	const DirectX::XMFLOAT3 Delta{ Snapped.x - Previous.x, Snapped.y - Previous.y, Snapped.z - Previous.z };
+	for (auto* Actor : SelectedActors)
+	{
+		const auto Current = Actor->GetPosition();
+		Actor->SetPosition({ Current.x + Delta.x, Current.y + Delta.y, Current.z + Delta.z });
+	}
+	return Snapped;
 }
 
 GActorObject* FOperationHandleSelectManage::GetSelectedActor() const

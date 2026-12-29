@@ -3,8 +3,10 @@
 #include "CoreMacro.h"
 #include <DirectXMath.h>
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class CWorld;
@@ -43,10 +45,14 @@ class CLevel
 public:
 	static constexpr wchar_t FileExtension[] = L".gylevel";
 	static constexpr size_t MaximumActorCount = 2048;
+	// Reserve the high half of the ID range for runtime-only objects.
+	static constexpr std::uint64_t FirstRuntimeActorId = std::uint64_t{1} << 63;
 	static std::filesystem::path GetContentDirectory();
 
 	CLevel();
 	~CLevel();
+	CLevel(const CLevel&);
+	CLevel& operator=(const CLevel&);
 	CLevel(CLevel&&) noexcept;
 	CLevel& operator=(CLevel&&) noexcept;
 
@@ -57,6 +63,7 @@ public:
 	bool Populate(CWorld& World, std::string& Error) const;
 	bool MakeChangeSnapshot(std::string& Snapshot) const;
 #if EDITOR_ENGINE
+	static constexpr wchar_t PrefabExtension[] = L".gyprefab";
 	static CLevel MakeProjectStarter();
 	static constexpr std::array<EPlaceableActorType, 5> StaticMeshPrimitives{
 		EPlaceableActorType::Cube, EPlaceableActorType::Sphere, EPlaceableActorType::Cylinder,
@@ -67,6 +74,14 @@ public:
 	static bool CanReplaceStaticMesh(const GActorObject& Actor);
 	static GActorObject* CreateStaticMeshPrimitive(CWorld& World, EPlaceableActorType Type, float& PlacementHeight);
 	bool RemoveActor(const CWorld& World, const GActorObject& Actor, std::string& Error);
+	bool RemoveActors(const CWorld& World, const std::vector<GActorObject*>& Selected, std::string& Error);
+	bool RenameActor(const CWorld& World, const GActorObject& Actor, std::string_view Name, std::string& Error);
+	bool DuplicateActors(const CWorld& World, const std::vector<GActorObject*>& Selected,
+		const DirectX::XMFLOAT3& Offset, std::vector<std::uint64_t>& NewIds, std::string& Error);
+	static bool SavePrefab(const CWorld& World, const std::vector<GActorObject*>& Selected,
+		const std::filesystem::path& Path, std::string& Error);
+	bool AppendPrefab(const CWorld& World, const std::filesystem::path& Path,
+		const DirectX::XMFLOAT3& Position, std::vector<std::uint64_t>& NewIds, std::string& Error);
 	bool ReplaceStaticMesh(const CWorld& World, const GActorObject& Actor, const std::filesystem::path& Path,
 		size_t& ActorIndex, std::string& Error);
 	bool ReplaceStaticMesh(const CWorld& World, const GActorObject& Actor, EPlaceableActorType Type,
@@ -78,6 +93,14 @@ public:
 	FLevelSettings Settings;
 
 private:
-	bool Serialize(std::string& Text, std::string& Error, bool bForChangeDetection) const;
+#if EDITOR_ENGINE
+	bool AppendActorRecords(std::vector<FLevelActorRecord> Records, const DirectX::XMFLOAT3& Offset,
+		std::vector<std::uint64_t>& NewIds, std::string& Error);
+#endif
+	bool Serialize(std::string& Text, std::string& Error, bool bForChangeDetection,
+		std::string_view Magic = "GYLEVEL") const;
+	bool ReadAsset(const std::filesystem::path& Path, std::wstring_view Extension, std::string_view AssetMagic,
+		std::string& Error);
+	std::uint64_t NextActorId = 1;
 	std::vector<FLevelActorRecord> Actors;
 };

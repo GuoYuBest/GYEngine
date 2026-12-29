@@ -1,4 +1,5 @@
 #include "MeshComponent.h"
+#include "../../../Actor/Core/ActorObject.h"
 #include "../../../Mesh/Core/Material/Material.h"
 #include "../../../Rendering/Core/DirectX/RenderingPipeline/Geometry/GeometryMap.h"
 #include "../../../Core/Construction/MacroConstruction.h"
@@ -14,6 +15,22 @@ CMeshComponent::CMeshComponent()
 
 void CMeshComponent::Initialize()
 {
+}
+
+bool CMeshComponent::IsVisible() const
+{
+	if (!bVisible)
+	{
+		return false;
+	}
+	for (auto* Owner = GetOuter(); Owner; Owner = Owner->GetOuter())
+	{
+		if (const auto* Actor = dynamic_cast<const GActorObject*>(Owner))
+		{
+			return Actor->IsVisible();
+		}
+	}
+	return true;
 }
 
 void CMeshComponent::BuildMesh(const FMeshRenderingData* InRenderingData)

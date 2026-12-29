@@ -18,6 +18,17 @@ interface GYPosition {
     z: number;
 }
 
+/** A decimal string scoped to the current level. */
+type GYActorId = string;
+
+interface GYActorTransform {
+    position: GYPosition;
+    /** x is pitch, y is yaw, z is roll, all in degrees. */
+    rotation: GYPosition;
+    scale: GYPosition;
+    visible: boolean;
+}
+
 interface GYInputActionState {
     down: boolean;
     pressed: boolean;
@@ -29,6 +40,17 @@ type GYHudAnchor = "topLeft" | "topRight" | "bottomLeft" | "bottomRight" | "cent
 declare const GYEngine: {
     registerGame(game: GYGameScript): void;
     setActorRotation(name: string, pitch: number, yaw: number, roll: number): boolean;
+    findActorId(name: string): GYActorId | null;
+    getActorTransform(id: GYActorId): GYActorTransform | null;
+    setActorPosition(id: GYActorId, x: number, y: number, z: number): boolean;
+    setActorRotationById(id: GYActorId, pitch: number, yaw: number, roll: number): boolean;
+    setActorScale(id: GYActorId, x: number, y: number, z: number): boolean;
+    /** Change mesh visibility. Collision and other gameplay behavior remain active. */
+    setActorVisible(id: GYActorId, visible: boolean): boolean;
+    /** Spawn an empty Actor owned by this gameplay instance. */
+    spawnActor(name: string): GYActorId | null;
+    /** Destroy an Actor returned by spawnActor. */
+    destroyActor(id: GYActorId): boolean;
     /** Transfer player control to the uniquely named Pawn in the current level. */
     possessPawn(name: string): boolean;
     unpossessPawn(): void;
@@ -43,6 +65,8 @@ declare const GYEngine: {
     setDefaultPlayerMovementEnabled(enabled: boolean): void;
     /** Select a uniquely named Camera in the current level as the player's view. */
     setPlayerCamera(name: string): boolean;
+    setPlayerCameraById(id: GYActorId): boolean;
+    getGameplayCameraPosition(): GYPosition | null;
     /** Read the controlled Pawn's world position, or null when no Pawn is controlled. */
     getPlayerPosition(): GYPosition | null;
     isRunnerGrounded(): boolean;
@@ -68,4 +92,19 @@ declare const GYEngine: {
     clearHud(): void;
     /** Queue a fresh copy of the current gameplay level and invoke beginPlay again. */
     restartLevel(): boolean;
+    /** Queue a level under Content, for example Levels/Second.gylevel. */
+    loadLevel(path: string): boolean;
+    getCurrentLevel(): string | null;
+    /** Freeze gameplay. The script continues to tick with deltaSeconds=0 for menus. */
+    setGamePaused(paused: boolean): void;
+    isGamePaused(): boolean;
+    setHudButton(id: string, text: string, anchor: GYHudAnchor, x: number, y: number, fontPixels: number): boolean;
+    wasHudButtonPressed(id: string): boolean;
+    /** Play a PCM WAV under Content, for example Audio/Jump.wav. */
+    playSound(path: string): boolean;
+    setSoundVolume(volume: number): boolean;
+    writeSave(slot: string, value: string): boolean;
+    readSave(slot: string): string | null;
+    writeSetting(key: string, value: string): boolean;
+    readSetting(key: string): string | null;
 };

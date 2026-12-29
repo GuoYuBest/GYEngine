@@ -35,9 +35,16 @@ void FOutLineEditor::DrawEditor(float DeltaTime)
 					}
 
 					ImGui::PushID(Actor);
-					if (ImGui::Selectable(Actor->GetName().c_str(), Selection->GetSelectedActor() == Actor))
+					if (ImGui::Selectable(Actor->GetName().c_str(), Selection->IsActorSelected(Actor)))
 					{
-						Selection->SetSelectedActor(Actor);
+						if (ImGui::GetIO().KeyCtrl)
+						{
+							Selection->ToggleSelectedActor(Actor);
+						}
+						else
+						{
+							Selection->SetSelectedActor(Actor);
+						}
 					}
 					ImGui::PopID();
 				}

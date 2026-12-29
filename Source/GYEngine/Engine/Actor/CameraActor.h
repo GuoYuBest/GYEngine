@@ -5,6 +5,14 @@
 #include <algorithm>
 #include <cmath>
 
+struct FGameplayCameraFollowSettings
+{
+	static constexpr float MaximumSmoothing = 100.f;
+	bool bEnabled = false;
+	DirectX::XMFLOAT3 Offset{ 0.f, 4.f, -8.f };
+	float Smoothing = 8.f;
+};
+
 class GCameraActor : public GActorObject
 {
 	CODEREFLECTION()
@@ -16,6 +24,8 @@ public:
 	static constexpr float MaximumFieldOfViewDegrees = 120.f;
 
 	bool IsStartupCamera() const { return bStartupCamera; }
+	FGameplayCameraFollowSettings& GetFollowSettings() { return FollowSettings; }
+	const FGameplayCameraFollowSettings& GetFollowSettings() const { return FollowSettings; }
 	float GetFieldOfViewDegrees() const { return FieldOfViewDegrees; }
 	void SetFieldOfViewDegrees(float Degrees)
 	{
@@ -29,4 +39,5 @@ private:
 	friend class CWorld;
 	bool bStartupCamera = false;
 	float FieldOfViewDegrees = 45.f;
+	FGameplayCameraFollowSettings FollowSettings;
 };

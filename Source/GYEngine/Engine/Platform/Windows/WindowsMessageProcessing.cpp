@@ -118,6 +118,12 @@ namespace
 		if (PreviousOwner == EViewportPointerOwner::Selection)
 		{
 			LMouseUpDelegate.Broadcast(Position.x, Position.y);
+#if EDITOR_ENGINE
+			if (auto* Engine = IDirectXDeviceInterfece{}.GetEngine(); Engine && !Engine->IsPlaying())
+			{
+				Engine->FinishEditorChange();
+			}
+#endif
 		}
 		else if (PreviousOwner == EViewportPointerOwner::Navigation)
 		{
@@ -185,6 +191,12 @@ namespace
 		LastPointerPosition = Position;
 		if (PointerOwner == EViewportPointerOwner::Selection)
 		{
+#if EDITOR_ENGINE
+			if (auto* Engine = IDirectXDeviceInterfece{}.GetEngine(); Engine && !Engine->IsPlaying())
+			{
+				Engine->BeginEditorChange();
+			}
+#endif
 			// guoyu:先按左键实际位置刷新手柄悬停，再通知物体选择和拖拽。
 			MouseMoveDelegate.Broadcast(Position.x, Position.y);
 			LMouseDownDelegate.Broadcast(Position.x, Position.y);
@@ -240,11 +252,11 @@ namespace
 		if (Key == VK_DELETE)
 		{
 			auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
-			auto* Actor = FOperationHandleSelectManage::Get()->GetSelectedActor();
-			if (Engine && Actor)
+			const auto& Actors = FOperationHandleSelectManage::Get()->GetSelectedActors();
+			if (Engine && !Actors.empty())
 			{
 				std::string Error;
-				Engine->QueueActorDeletion(Actor, Error);
+				Engine->QueueActorDeletion(Actors, Error);
 			}
 		}
 		else if (Key == 'W' || Key == 'E' || Key == 'R' || Key == 'F')

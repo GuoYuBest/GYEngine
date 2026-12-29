@@ -23,6 +23,7 @@
 #endif
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace
@@ -104,6 +105,7 @@ void CWorld::InitializeLevelObjects()
 	{
 		Object->OnInitialize();
 	}
+	bLevelObjectsInitialized = true;
 }
 
 bool CWorld::SetStartupActor(GActorObject* Actor, bool bEnabled)
@@ -148,6 +150,7 @@ bool CWorld::SetStartupActor(GActorObject* Actor, bool bEnabled)
 void CWorld::StartGameplay()
 {
 	PlayerController.Initialize();
+	bGameplayPaused = false;
 	bGameplayStarted = true;
 }
 
@@ -157,6 +160,7 @@ bool CWorld::RequestLevelRestart()
 	{
 		return false;
 	}
+	GameplayLevelRequest.clear();
 	bRestartRequested = true;
 	return true;
 }
@@ -171,9 +175,51 @@ bool CWorld::LoadGameplayRestartFrom(const CWorld& Previous, std::string& Error)
 	InputActions = Previous.InputActions;
 	InputActions.Reset();
 #if EDITOR_ENGINE
-	return LoadPlayLevel(Previous.ActiveLevel.Clone(), Error);
+	return LoadPlayLevel(Previous.ActiveLevel.Clone(), Error, Previous.LevelPath);
 #else
 	return PopulateLevel(Previous.ActiveLevel.Clone(), Previous.LevelPath, Error);
+#endif
+}
+
+bool CWorld::RequestGameplayLevel(std::string_view ContentPath)
+{
+	if (!bGameplayStarted || ContentPath.empty() || ContentPath.size() > 1024 ||
+		std::any_of(ContentPath.begin(), ContentPath.end(), [](unsigned char Byte)
+			{ return Byte < 32 || Byte == 127 || Byte == ':'; }))
+	{
+		return false;
+	}
+	const auto Path = std::filesystem::u8path(ContentPath.begin(), ContentPath.end());
+	if (Path.has_root_path() || _wcsicmp(Path.extension().c_str(), CLevel::FileExtension) != 0 ||
+		std::any_of(Path.begin(), Path.end(), [](const auto& Piece) { return Piece == L".." || Piece == L"."; }))
+	{
+		return false;
+	}
+	GameplayLevelRequest = Path.generic_u8string();
+	bRestartRequested = false;
+	return true;
+}
+
+std::string CWorld::ConsumeGameplayLevelRequest()
+{
+	return std::exchange(GameplayLevelRequest, {});
+}
+
+bool CWorld::LoadGameplayDestinationFrom(const CWorld& Previous, const std::filesystem::path& AbsoluteLevelPath,
+	std::string& Error)
+{
+	InputActions = Previous.InputActions;
+	InputActions.Reset();
+#if EDITOR_ENGINE
+	if (!FGameProject::IsProjectLevel(AbsoluteLevelPath, true))
+	{
+		Error = "Open a Level inside the active project's Content folder.";
+		return false;
+	}
+	CLevel Snapshot;
+	return Snapshot.Load(AbsoluteLevelPath, Error) && LoadPlayLevel(std::move(Snapshot), Error, AbsoluteLevelPath);
+#else
+	return LoadLevel(AbsoluteLevelPath, Error);
 #endif
 }
 
@@ -196,6 +242,78 @@ GActorObject* CWorld::FindUniqueLevelActor(std::string_view Name) const
 		}
 	}
 	return Match;
+}
+
+GActorObject* CWorld::FindLevelActorById(std::uint64_t ActorId) const
+{
+	if (ActorId == 0)
+	{
+		return nullptr;
+	}
+	const auto Found = std::find_if(ActorObjects.begin(), ActorObjects.end(), [ActorId](const GActorObject* Actor)
+	{
+		return Actor && Actor->GetActorId() == ActorId && Actor->IsLevelActor() && !Actor->IsPeriodOfDestruction();
+	});
+	return Found != ActorObjects.end() ? *Found : nullptr;
+}
+
+GActorObject* CWorld::SpawnRuntimeActor(std::string_view Name)
+{
+	if (!bGameplayStarted || ActorObjects.size() >= CLevel::MaximumActorCount || Name.empty() || Name.size() > 1024 ||
+		std::any_of(Name.begin(), Name.end(), [](unsigned char Byte) { return Byte < 32 || Byte == 127; }) ||
+		std::any_of(ActorObjects.begin(), ActorObjects.end(), [Name](const GActorObject* Actor)
+			{ return Actor && Actor->GetName() == Name; }))
+	{
+		return nullptr;
+	}
+	// Keep transient handles distinct even across Play/Stop and world restarts.
+	static std::uint64_t NextRuntimeId = CLevel::FirstRuntimeActorId;
+	if (NextRuntimeId == (std::numeric_limits<std::uint64_t>::max)())
+	{
+		return nullptr;
+	}
+	FCreateObjectParam Parameters;
+	Parameters.Outer = this;
+	auto* Actor = CreateObject<GActorObject>(Parameters, new GActorObject());
+	Actor->Rename(std::string(Name));
+	Actor->ActorId = NextRuntimeId++;
+	Actor->bRuntimeActor = true;
+	ActorObjects.push_back(Actor);
+	if (bLevelObjectsInitialized)
+	{
+		Actor->OnInitialize();
+		Actor->GetRootComponent()->OnInitialize();
+	}
+	return Actor;
+}
+
+bool CWorld::DestroyRuntimeActor(std::uint64_t ActorId)
+{
+	auto* Actor = FindLevelActorById(ActorId);
+	if (!bGameplayStarted || !Actor || !Actor->IsRuntimeActor())
+	{
+		return false;
+	}
+	auto* Root = Actor->GetRootComponent();
+	PlayerController.OnActorRemoved(*Actor);
+	ActorObjects.erase(std::find(ActorObjects.begin(), ActorObjects.end(), Actor));
+	if (bLevelObjectsInitialized)
+	{
+		try
+		{
+			Root->OnShutdown();
+			Actor->OnShutdown();
+		}
+		catch (const std::exception& Exception)
+		{
+			Engine_Log_Error("Runtime actor shutdown failed: %s", Exception.what());
+		}
+	}
+	Root->ReleaseInstanceReflection();
+	delete Root;
+	Actor->ReleaseInstanceReflection();
+	delete Actor;
+	return true;
 }
 
 bool CWorld::StartProjectScript(const std::filesystem::path& ScriptPath, std::string& Error)
@@ -255,9 +373,9 @@ bool CWorld::CapturePlayLevel(CLevel& Snapshot, std::string& Error) const
 	return CaptureLevel(Snapshot, Error);
 }
 
-bool CWorld::LoadPlayLevel(CLevel&& Snapshot, std::string& Error)
+bool CWorld::LoadPlayLevel(CLevel&& Snapshot, std::string& Error, const std::filesystem::path& SourcePath)
 {
-	if (!PopulateLevel(std::move(Snapshot), {}, Error))
+	if (!PopulateLevel(std::move(Snapshot), SourcePath, Error))
 	{
 		return false;
 	}
@@ -282,6 +400,8 @@ bool CWorld::LoadEditingSnapshot(CLevel&& Snapshot, const CWorld& Previous, std:
 		return false;
 	}
 	SavedSceneState = Previous.SavedSceneState;
+	// Discarded redo records must not make old persistent IDs available for another Actor.
+	NextActorId = (std::max)(NextActorId, Previous.NextActorId);
 	return true;
 }
 
@@ -292,6 +412,11 @@ GActorObject* CWorld::PlaceActor(EPlaceableActorType Type, const DirectX::XMFLOA
 	if (static_cast<size_t>(SavedActorCount) >= CLevel::MaximumActorCount)
 	{
 		Error = "A Level can contain at most 2048 actors.";
+		return nullptr;
+	}
+	if (NextActorId >= CLevel::FirstRuntimeActorId)
+	{
+		Error = "The Level has no more persistent Actor IDs.";
 		return nullptr;
 	}
 	GActorObject* Actor = nullptr;
@@ -459,6 +584,8 @@ void CWorld::ShutdownLevelObjects()
 {
 	bGameplayStarted = false;
 	bRestartRequested = false;
+	bGameplayPaused = false;
+	GameplayLevelRequest.clear();
 	const auto Objects = CollectLevelObjects();
 	for (auto It = Objects.rbegin(); It != Objects.rend(); ++It)
 	{
@@ -471,6 +598,7 @@ void CWorld::ShutdownLevelObjects()
 			Engine_Log_Error("Level object shutdown failed: %s", Exception.what());
 		}
 	}
+	bLevelObjectsInitialized = false;
 }
 
 bool CWorld::HasUnsavedLevelChanges() const

@@ -30,7 +30,6 @@
 #include "../Mesh/Core/Material/Material.h"
 #if EDITOR_ENGINE
 #include "../Rendering/DirectX12/DDSTextureLoader.h"
-#include <set>
 #endif
 
 #include <algorithm>
@@ -41,6 +40,7 @@
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <set>
 #include <sstream>
 #include <string_view>
 #include <typeindex>
@@ -54,6 +54,7 @@ namespace
 	constexpr unsigned LegacyLevelVersion = 1;
 	constexpr unsigned SkyLightLevelVersion = 2;
 	constexpr unsigned GameplayLevelVersion = 3;
+	constexpr unsigned IdentifiedLevelVersion = 4;
 
 	enum class ELevelActorType
 	{
@@ -147,6 +148,7 @@ struct FLevelActorRecord
 {
 	ELevelActorType Type = ELevelActorType::Unsupported;
 	std::string Name;
+	std::uint64_t ActorId = 0;
 	FLevelTransform Root;
 	FLevelTransform Component;
 	FLevelTransform LightMesh;
@@ -154,16 +156,21 @@ struct FLevelActorRecord
 	std::vector<FLevelMaterial> Materials;
 	int Layer = 0;
 	bool bVisible = true;
+	bool bActorVisible = true;
 	bool bCastShadow = true;
 	bool bPickup = true;
 	bool bAnimatePosition = false;
 	bool bLightMesh = false;
 	bool bStartup = false;
 	float FieldOfViewDegrees = 45.f;
+	bool bCameraFollow = false;
+	XMFLOAT3 CameraFollowOffset{0.f, 4.f, -8.f};
+	float CameraFollowSmoothing = 8.f;
 	int CollisionMode = static_cast<int>(EBoxCollisionMode::Disabled);
 	XMFLOAT3 CollisionHalfExtents{1.f, 1.f, 1.f};
 	XMFLOAT3 CollisionOffset{};
 	bool bRunnerEnabled = false;
+	bool bUseMoveInput = false;
 	float RunSpeed = CRunnerMovementComponent{}.RunSpeed;
 	float JumpSpeed = CRunnerMovementComponent{}.JumpSpeed;
 	float Gravity = CRunnerMovementComponent{}.Gravity;
@@ -648,24 +655,12 @@ namespace
 		if (Actor.Type == ELevelActorType::Camera)
 		{
 			return Actor.FieldOfViewDegrees >= GCameraActor::MinimumFieldOfViewDegrees &&
-				Actor.FieldOfViewDegrees <= GCameraActor::MaximumFieldOfViewDegrees;
+				Actor.FieldOfViewDegrees <= GCameraActor::MaximumFieldOfViewDegrees &&
+				ValidVector(Actor.CameraFollowOffset) && std::isfinite(Actor.CameraFollowSmoothing) &&
+				Actor.CameraFollowSmoothing >= 0.f && Actor.CameraFollowSmoothing <= FGameplayCameraFollowSettings::MaximumSmoothing;
 		}
 		return ValidNumbers(Actor.FogColor.r, Actor.FogColor.g, Actor.FogColor.b, Actor.FogColor.a,
 			Actor.FogStart, Actor.FogRange, Actor.FogHeight, Actor.FogTransparency);
-	}
-
-	bool HasGameplayData(const FLevelActorRecord& Actor)
-	{
-		const FLevelActorRecord Defaults;
-		const auto& DefaultExtents = Actor.Type == ELevelActorType::Pawn ?
-			GPawn::DefaultCollisionHalfExtents : Defaults.CollisionHalfExtents;
-		return Actor.CollisionMode != Defaults.CollisionMode ||
-			Actor.CollisionHalfExtents.x != DefaultExtents.x ||
-			Actor.CollisionHalfExtents.y != DefaultExtents.y ||
-			Actor.CollisionHalfExtents.z != DefaultExtents.z ||
-			Actor.CollisionOffset.x != 0.f || Actor.CollisionOffset.y != 0.f || Actor.CollisionOffset.z != 0.f ||
-			Actor.bRunnerEnabled || Actor.RunSpeed != Defaults.RunSpeed ||
-			Actor.JumpSpeed != Defaults.JumpSpeed || Actor.Gravity != Defaults.Gravity;
 	}
 
 	struct FLevelWriter
@@ -781,6 +776,15 @@ namespace
 			(A.Type != ELevelActorType::Pawn || File.Fields(A.bRunnerEnabled, A.RunSpeed, A.JumpSpeed, A.Gravity));
 	}
 
+	template<class FArchive, class FActor>
+	bool ExchangeIdentifiedActor(FArchive& File, FActor& A)
+	{
+		return File.Fields(A.ActorId, A.bActorVisible) &&
+			(A.Type != ELevelActorType::Pawn || File.Fields(A.bUseMoveInput)) &&
+			(A.Type != ELevelActorType::Camera ||
+				File.Fields(A.bCameraFollow, A.CameraFollowOffset, A.CameraFollowSmoothing));
+	}
+
 	bool ReadActor(FLevelReader& File, FLevelActorRecord& Actor, unsigned Version)
 	{
 		std::string Kind;
@@ -799,7 +803,8 @@ namespace
 			Actor.CollisionHalfExtents = GPawn::DefaultCollisionHalfExtents;
 		}
 		if ((Actor.Type == ELevelActorType::TriggerVolume && Version < GameplayLevelVersion) ||
-			!ExchangeActor(File, Actor) || (Version == GameplayLevelVersion && !ExchangeGameplay(File, Actor)))
+			!ExchangeActor(File, Actor) || (Version >= GameplayLevelVersion && !ExchangeGameplay(File, Actor)) ||
+			(Version >= IdentifiedLevelVersion && !ExchangeIdentifiedActor(File, Actor)))
 		{
 			return false;
 		}
@@ -943,7 +948,7 @@ namespace
 		auto& Component = *Mesh.GetMeshComponent();
 		Actor.Component = CaptureTransform(Component);
 		Actor.Layer = Component.GetRenderLayerType();
-		Actor.bVisible = Component.IsVisible();
+		Actor.bVisible = Component.IsLocallyVisible();
 		Actor.bCastShadow = Component.IsCastShadow();
 		Actor.bPickup = Component.IsPickup();
 		for (auto* Material : *Materials)
@@ -1009,7 +1014,8 @@ namespace
 
 	bool ShouldSkip(const GActorObject& Actor)
 	{
-		return !Actor.IsLevelActor() || dynamic_cast<const GCamera*>(&Actor) || Actor.IsPeriodOfDestruction();
+		return !Actor.IsLevelActor() || Actor.IsRuntimeActor() || dynamic_cast<const GCamera*>(&Actor) ||
+			Actor.IsPeriodOfDestruction();
 	}
 
 #if EDITOR_ENGINE
@@ -1024,6 +1030,80 @@ namespace
 		ActorIndex = static_cast<size_t>(std::count_if(WorldActors.begin(), Found, [](GActorObject* Object)
 			{ return Object && !ShouldSkip(*Object); }));
 		return true;
+	}
+
+	bool GetSelectedActorIndices(const CWorld& World, const std::vector<GActorObject*>& Selected,
+		std::vector<size_t>& Indices, std::string& Error)
+	{
+		Indices.clear();
+		std::set<size_t> Unique;
+		for (const auto* Actor : Selected)
+		{
+			size_t Index = 0;
+			if (!Actor || !FindLevelActorIndex(World, *Actor, Index) || !Unique.insert(Index).second)
+			{
+				Error = "Select distinct Level actors from the current world.";
+				return false;
+			}
+			Indices.push_back(Index);
+		}
+		if (Indices.empty())
+		{
+			Error = "Select at least one Level actor.";
+			return false;
+		}
+		return true;
+	}
+
+	bool IsProjectPrefabPath(const fs::path& Path, bool bExisting)
+	{
+		if (_wcsicmp(Path.extension().c_str(), CLevel::PrefabExtension) != 0)
+		{
+			return false;
+		}
+		if (bExisting)
+		{
+			fs::path Absolute;
+			fs::path Relative;
+			return GetContentPath(Path, Absolute, Relative) &&
+				_wcsicmp(Absolute.extension().c_str(), CLevel::PrefabExtension) == 0;
+		}
+		std::error_code Error;
+		const auto Content = fs::canonical(FEnginePathHelper::GetEngineContentPath(), Error);
+		if (Error)
+		{
+			return false;
+		}
+		const auto Absolute = fs::weakly_canonical(Path, Error);
+		if (Error)
+		{
+			return false;
+		}
+		const auto Relative = Absolute.lexically_relative(Content);
+		return IsRelativeProjectPath(Relative) && fs::is_directory(Absolute.parent_path(), Error) && !Error;
+	}
+
+	void TranslateActorRecord(FLevelActorRecord& Actor, const XMFLOAT3& Offset)
+	{
+		const auto Translate = [&Offset](FLevelTransform& Transform)
+		{
+			Transform.Position.x += Offset.x;
+			Transform.Position.y += Offset.y;
+			Transform.Position.z += Offset.z;
+		};
+		Translate(Actor.Root);
+		if (IsMesh(Actor.Type) || IsLight(Actor.Type))
+		{
+			Translate(Actor.Component);
+		}
+		if (Actor.bLightMesh)
+		{
+			Translate(Actor.LightMesh);
+		}
+		for (auto& AuthoredX : Actor.AuthoredPointPositionX)
+		{
+			AuthoredX += Offset.x;
+		}
 	}
 #endif
 
@@ -1227,15 +1307,14 @@ namespace
 
 CLevel::CLevel() = default;
 CLevel::~CLevel() = default;
+CLevel::CLevel(const CLevel&) = default;
+CLevel& CLevel::operator=(const CLevel&) = default;
 CLevel::CLevel(CLevel&&) noexcept = default;
 CLevel& CLevel::operator=(CLevel&&) noexcept = default;
 
 CLevel CLevel::Clone() const
 {
-	CLevel Copy;
-	Copy.Settings = Settings;
-	Copy.Actors = Actors;
-	return Copy;
+	return *this;
 }
 
 std::filesystem::path CLevel::GetContentDirectory()
@@ -1301,6 +1380,10 @@ CLevel CLevel::MakeProjectStarter()
 	XMStoreFloat4x4(&SkyMaterial.Transform, XMMatrixIdentity());
 	Sky.Materials.push_back(std::move(SkyMaterial));
 	Level.Actors.push_back(std::move(Sky));
+	for (auto& Actor : Level.Actors)
+	{
+		Actor.ActorId = Level.NextActorId++;
+	}
 	return Level;
 }
 
@@ -1314,6 +1397,152 @@ bool CLevel::RemoveActor(const CWorld& World, const GActorObject& Actor, std::st
 	}
 	Actors.erase(Actors.begin() + ActorIndex);
 	return true;
+}
+
+bool CLevel::RemoveActors(const CWorld& World, const std::vector<GActorObject*>& Selected, std::string& Error)
+{
+	std::vector<size_t> Indices;
+	if (!GetSelectedActorIndices(World, Selected, Indices, Error) || !Capture(World, Error))
+	{
+		return false;
+	}
+	std::sort(Indices.rbegin(), Indices.rend());
+	for (const auto Index : Indices)
+	{
+		Actors.erase(Actors.begin() + Index);
+	}
+	return true;
+}
+
+bool CLevel::RenameActor(const CWorld& World, const GActorObject& Actor, std::string_view Name, std::string& Error)
+{
+	size_t Index = 0;
+	if (!FindLevelActorIndex(World, Actor, Index) || !ValidText(Name) || Name.find_first_not_of(' ') == Name.npos)
+	{
+		Error = "Choose a Level actor and enter a valid name.";
+		return false;
+	}
+	if (!Capture(World, Error))
+	{
+		return false;
+	}
+	if (std::any_of(Actors.begin(), Actors.end(), [Name, ActorId = Actor.GetActorId()](const auto& Other)
+		{ return Other.ActorId != ActorId && Other.Name == Name; }))
+	{
+		Error = "An actor in this Level already uses that name.";
+		return false;
+	}
+	Actors[Index].Name = Name;
+	return true;
+}
+
+bool CLevel::AppendActorRecords(std::vector<FLevelActorRecord> Records, const XMFLOAT3& Offset,
+	std::vector<std::uint64_t>& NewIds, std::string& Error)
+{
+	NewIds.clear();
+	if (Records.empty() || Records.size() > MaximumActorCount - Actors.size() ||
+		Records.size() > FirstRuntimeActorId - NextActorId || !ValidVector(Offset))
+	{
+		Error = "The new actors exceed the Level limits or have an invalid position.";
+		return false;
+	}
+	std::set<std::string> Names;
+	for (const auto& Actor : Actors)
+	{
+		Names.insert(Actor.Name);
+	}
+	for (auto& Actor : Records)
+	{
+		const std::string BaseName = Actor.Name.size() <= MaxText - 16 ? Actor.Name : "Actor";
+		for (size_t Suffix = 2; !Names.insert(Actor.Name).second; ++Suffix)
+		{
+			Actor.Name = BaseName + " " + std::to_string(Suffix);
+		}
+		Actor.bStartup = false;
+		TranslateActorRecord(Actor, Offset);
+		if (!ValidActor(Actor))
+		{
+			Error = "Could not place actor at the requested position: " + Actor.Name;
+			return false;
+		}
+	}
+	Actors.reserve(Actors.size() + Records.size());
+	NewIds.reserve(Records.size());
+	for (auto& Actor : Records)
+	{
+		Actor.ActorId = NextActorId++;
+		NewIds.push_back(Actor.ActorId);
+		Actors.push_back(std::move(Actor));
+	}
+	return true;
+}
+
+bool CLevel::DuplicateActors(const CWorld& World, const std::vector<GActorObject*>& Selected, const XMFLOAT3& Offset,
+	std::vector<std::uint64_t>& NewIds, std::string& Error)
+{
+	std::vector<size_t> Indices;
+	NewIds.clear();
+	if (!GetSelectedActorIndices(World, Selected, Indices, Error) || !Capture(World, Error))
+	{
+		return false;
+	}
+	std::vector<FLevelActorRecord> Copies;
+	Copies.reserve(Indices.size());
+	for (const auto Index : Indices)
+	{
+		Copies.push_back(Actors[Index]);
+	}
+	return AppendActorRecords(std::move(Copies), Offset, NewIds, Error);
+}
+
+bool CLevel::SavePrefab(const CWorld& World, const std::vector<GActorObject*>& Selected, const fs::path& Path,
+	std::string& Error)
+{
+	if (!IsProjectPrefabPath(Path, false))
+	{
+		Error = "Choose a new .gyprefab file inside the project's Content folder.";
+		return false;
+	}
+	CLevel Snapshot;
+	std::vector<size_t> Indices;
+	if (!GetSelectedActorIndices(World, Selected, Indices, Error) || !Snapshot.Capture(World, Error))
+	{
+		return false;
+	}
+	CLevel Prefab;
+	const auto Origin = Snapshot.Actors[Indices.front()].Root.Position;
+	for (const auto Index : Indices)
+	{
+		auto Actor = std::move(Snapshot.Actors[Index]);
+		Actor.ActorId = Prefab.NextActorId++;
+		Actor.bStartup = false;
+		TranslateActorRecord(Actor, {-Origin.x, -Origin.y, -Origin.z});
+		if (!ValidActor(Actor))
+		{
+			Error = "A prefab actor is outside the valid local position range: " + Actor.Name;
+			return false;
+		}
+		Prefab.Actors.push_back(std::move(Actor));
+	}
+	std::string Text;
+	return Prefab.Serialize(Text, Error, false, "GYPREFAB") && WriteAtomic(Path, Text, Error, false);
+}
+
+bool CLevel::AppendPrefab(const CWorld& World, const fs::path& Path, const XMFLOAT3& Position,
+	std::vector<std::uint64_t>& NewIds, std::string& Error)
+{
+	NewIds.clear();
+	if (!IsProjectPrefabPath(Path, true))
+	{
+		Error = "Choose a .gyprefab file in the project's Content folder.";
+		return false;
+	}
+	CLevel Prefab;
+	if (!Prefab.ReadAsset(Path, PrefabExtension, "GYPREFAB", Error) || !Capture(World, Error))
+	{
+		return false;
+	}
+	return AppendActorRecords(std::move(Prefab.Actors), Position, NewIds, Error);
 }
 
 const char* CLevel::GetStaticMeshPrimitiveLabel(EPlaceableActorType Type)
@@ -1487,6 +1716,7 @@ bool CLevel::Capture(const CWorld& World, std::string& Error)
 {
 	Error.clear();
 	std::vector<FLevelActorRecord> Snapshot;
+	std::set<std::uint64_t> SeenIds;
 	for (auto* Instance : World.GetActors())
 	{
 		if (!Instance || ShouldSkip(*Instance))
@@ -1501,6 +1731,13 @@ bool CLevel::Capture(const CWorld& World, std::string& Error)
 		FLevelActorRecord A;
 		A.Type = GetActorType(*Instance);
 		A.Name = Instance->GetName();
+		A.ActorId = Instance->GetActorId();
+		A.bActorVisible = Instance->IsVisible();
+		if (A.ActorId == 0 || A.ActorId >= World.NextActorId || !SeenIds.insert(A.ActorId).second)
+		{
+			Error = "Actor has an invalid or duplicate persistent ID: " + A.Name;
+			return false;
+		}
 		A.Root = CaptureTransform(*Instance->GetRootComponent());
 		const auto& Collision = Instance->GetBoxCollision();
 		A.CollisionMode = static_cast<int>(Collision.Mode);
@@ -1510,6 +1747,7 @@ bool CLevel::Capture(const CWorld& World, std::string& Error)
 		{
 			const auto& Runner = static_cast<const GPawn&>(*Instance).GetRunnerMovement();
 			A.bRunnerEnabled = Runner.bEnabled;
+			A.bUseMoveInput = Runner.bUseMoveInput;
 			A.RunSpeed = Runner.RunSpeed;
 			A.JumpSpeed = Runner.JumpSpeed;
 			A.Gravity = Runner.Gravity;
@@ -1534,6 +1772,10 @@ bool CLevel::Capture(const CWorld& World, std::string& Error)
 			const auto& Camera = static_cast<const GCameraActor&>(*Instance);
 			A.bStartup = Camera.IsStartupCamera();
 			A.FieldOfViewDegrees = Camera.GetFieldOfViewDegrees();
+			const auto& Follow = Camera.GetFollowSettings();
+			A.bCameraFollow = Follow.bEnabled;
+			A.CameraFollowOffset = Follow.Offset;
+			A.CameraFollowSmoothing = Follow.Smoothing;
 		}
 		else if (A.Type != ELevelActorType::Actor && A.Type != ELevelActorType::TriggerVolume)
 		{
@@ -1548,6 +1790,7 @@ bool CLevel::Capture(const CWorld& World, std::string& Error)
 		Snapshot.push_back(std::move(A));
 	}
 	Actors = std::move(Snapshot);
+	NextActorId = World.NextActorId;
 	return true;
 }
 
@@ -1569,7 +1812,7 @@ bool CLevel::MakeChangeSnapshot(std::string& Snapshot) const
 	return Serialize(Snapshot, Error, true);
 }
 
-bool CLevel::Serialize(std::string& Text, std::string& Error, bool bForChangeDetection) const
+bool CLevel::Serialize(std::string& Text, std::string& Error, bool bForChangeDetection, std::string_view Magic) const
 {
 	FLevelSettings SavedSettings = Settings;
 	if (bForChangeDetection)
@@ -1586,11 +1829,12 @@ bool CLevel::Serialize(std::string& Text, std::string& Error, bool bForChangeDet
 	}
 	std::ostringstream Stream;
 	Stream.imbue(std::locale::classic());
-	const unsigned Version = std::any_of(Actors.begin(), Actors.end(), HasGameplayData) ? GameplayLevelVersion :
-		SavedSettings.SkyLightIntensity == 1.f ? LegacyLevelVersion : SkyLightLevelVersion;
-	Stream << std::setprecision(std::numeric_limits<double>::max_digits10) << "GYLEVEL " << Version << '\n';
+	constexpr unsigned Version = IdentifiedLevelVersion;
+	Stream << std::setprecision(std::numeric_limits<double>::max_digits10) << Magic << ' ' << Version << '\n';
 	FLevelWriter File{Stream};
-	if (!ExchangeSettings(File, SavedSettings, Version))
+	// An undo record can hide an allocation, but its high water mark cannot make an otherwise unchanged level dirty.
+	const auto SavedNextActorId = bForChangeDetection ? 0 : NextActorId;
+	if (!ExchangeSettings(File, SavedSettings, Version) || !File.Fields(SavedNextActorId))
 	{
 		Error = "Could not write Level settings.";
 		return false;
@@ -1610,7 +1854,7 @@ bool CLevel::Serialize(std::string& Text, std::string& Error, bool bForChangeDet
 			Record = &Stationary;
 		}
 		Stream << ActorTypes[static_cast<size_t>(A.Type)];
-		if (!ExchangeActor(File, *Record) || (Version == GameplayLevelVersion && !ExchangeGameplay(File, *Record)))
+		if (!ExchangeActor(File, *Record) || !ExchangeGameplay(File, *Record) || !ExchangeIdentifiedActor(File, *Record))
 		{
 			Error = "Could not write Level actor: " + A.Name;
 			return false;
@@ -1641,10 +1885,15 @@ bool CLevel::Serialize(std::string& Text, std::string& Error, bool bForChangeDet
 
 bool CLevel::Load(const fs::path& Path, std::string& Error)
 {
+	return ReadAsset(Path, FileExtension, "GYLEVEL", Error);
+}
+
+bool CLevel::ReadAsset(const fs::path& Path, std::wstring_view Extension, std::string_view AssetMagic, std::string& Error)
+{
 	Error.clear();
 	std::error_code FileError;
 	const auto Size = fs::file_size(Path, FileError);
-	if (_wcsicmp(Path.extension().c_str(), FileExtension) != 0 || FileError || Size == 0 || Size > MaxLevelBytes)
+	if (_wcsicmp(Path.extension().c_str(), std::wstring(Extension).c_str()) != 0 || FileError || Size == 0 || Size > MaxLevelBytes)
 	{
 		Error = "Level file is missing, empty, or larger than 16 MiB.";
 		return false;
@@ -1660,22 +1909,31 @@ bool CLevel::Load(const fs::path& Path, std::string& Error)
 	Stream.imbue(std::locale::classic());
 	std::string Magic;
 	unsigned Version = 0;
-	if (!(Stream >> Magic >> Version) || Magic != "GYLEVEL" ||
-		(Version != LegacyLevelVersion && Version != SkyLightLevelVersion && Version != GameplayLevelVersion))
+	if (!(Stream >> Magic >> Version) || Magic != AssetMagic ||
+		Version < LegacyLevelVersion || Version > IdentifiedLevelVersion ||
+		(AssetMagic != "GYLEVEL" && Version != IdentifiedLevelVersion))
 	{
 		Error = "Invalid or unsupported Level file format.";
 		return false;
 	}
 	FLevelReader File{Stream};
 	FLevelSettings LoadedSettings;
+	std::uint64_t LoadedNextActorId = 0;
 	size_t Count = 0;
 	if (!ExchangeSettings(File, LoadedSettings, Version) || !ValidSettings(LoadedSettings) ||
+		(Version >= IdentifiedLevelVersion && (!File.Fields(LoadedNextActorId) || LoadedNextActorId == 0 ||
+			LoadedNextActorId > FirstRuntimeActorId)) ||
 		!File.Fields(Count) || Count > MaximumActorCount)
 	{
 		Error = "Invalid Level settings or actor count.";
 		return false;
 	}
 	std::vector<FLevelActorRecord> LoadedActors(Count);
+	if (Version < IdentifiedLevelVersion)
+	{
+		LoadedNextActorId = Count + 1;
+	}
+	std::set<std::uint64_t> SeenIds;
 	bool bHasStartupCamera = false;
 	bool bHasStartupPawn = false;
 	for (size_t Index = 0; Index < Count; ++Index)
@@ -1684,6 +1942,15 @@ bool CLevel::Load(const fs::path& Path, std::string& Error)
 		if (!ReadActor(File, Actor, Version))
 		{
 			Error = "Invalid or unsupported Level actor record " + std::to_string(Index + 1) + ".";
+			return false;
+		}
+		if (Version < IdentifiedLevelVersion)
+		{
+			Actor.ActorId = Index + 1;
+		}
+		if (Actor.ActorId == 0 || Actor.ActorId >= LoadedNextActorId || !SeenIds.insert(Actor.ActorId).second)
+		{
+			Error = "Invalid or duplicate Actor ID in record " + std::to_string(Index + 1) + ".";
 			return false;
 		}
 		if (Actor.bStartup)
@@ -1705,6 +1972,7 @@ bool CLevel::Load(const fs::path& Path, std::string& Error)
 	}
 	Settings = std::move(LoadedSettings);
 	Actors = std::move(LoadedActors);
+	NextActorId = LoadedNextActorId;
 	return true;
 }
 
@@ -1756,6 +2024,10 @@ bool CLevel::Populate(CWorld& World, std::string& Error) const
 			auto* Camera = World.CreateActorObject<GCameraActor>();
 			ApplyTransform(*Camera->GetRootComponent(), A.Root);
 			Camera->SetFieldOfViewDegrees(A.FieldOfViewDegrees);
+			auto& Follow = Camera->GetFollowSettings();
+			Follow.bEnabled = A.bCameraFollow;
+			Follow.Offset = A.CameraFollowOffset;
+			Follow.Smoothing = A.CameraFollowSmoothing;
 			if (A.bStartup)
 			{
 				World.SetStartupActor(Camera, true);
@@ -1768,6 +2040,8 @@ bool CLevel::Populate(CWorld& World, std::string& Error) const
 			return false;
 		}
 		Instance->Rename(A.Name);
+		Instance->ActorId = A.ActorId;
+		Instance->SetVisible(A.bActorVisible);
 		auto& Collision = Instance->GetBoxCollision();
 		Collision.Mode = static_cast<EBoxCollisionMode>(A.CollisionMode);
 		Collision.HalfExtents = A.CollisionHalfExtents;
@@ -1776,10 +2050,12 @@ bool CLevel::Populate(CWorld& World, std::string& Error) const
 		{
 			auto& Runner = static_cast<GPawn&>(*Instance).GetRunnerMovement();
 			Runner.bEnabled = A.bRunnerEnabled;
+			Runner.bUseMoveInput = A.bUseMoveInput;
 			Runner.RunSpeed = A.RunSpeed;
 			Runner.JumpSpeed = A.JumpSpeed;
 			Runner.Gravity = A.Gravity;
 		}
 	}
+	World.NextActorId = NextActorId;
 	return true;
 }

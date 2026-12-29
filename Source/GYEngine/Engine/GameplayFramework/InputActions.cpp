@@ -73,7 +73,8 @@ namespace
 
 FInputActionMap::FInputActionMap()
 	: Bindings{ { "MoveForward", { 'W' } }, { "MoveBackward", { 'S' } }, { "MoveLeft", { 'A' } },
-		{ "MoveRight", { 'D' } }, { "Jump", { VK_SPACE } }, { "Interact", { 'E' } }, { "Restart", { 'R' } } }
+		{ "MoveRight", { 'D' } }, { "Jump", { VK_SPACE } }, { "Interact", { 'E' } }, { "Restart", { 'R' } },
+		{ "Pause", { VK_ESCAPE } }, { "MenuNext", { VK_TAB } }, { "MenuAccept", { VK_RETURN } } }
 {
 }
 

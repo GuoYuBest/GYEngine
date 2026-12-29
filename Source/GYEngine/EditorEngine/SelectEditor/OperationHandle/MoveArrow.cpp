@@ -57,10 +57,9 @@ void GMoveArrow::OnMouseMove(int X, int Y)
 				{
 					fvector_3d WorldMovePosition = ActorWorldDir * T2 + ActorWorldPosition + RelativePosition;
 
-					XMFLOAT3 LOAT3Position = EngineMath::ToFloat3(WorldMovePosition);
-					SelectedObject->SetPosition(LOAT3Position);
-
-					SetPosition(LOAT3Position);
+					const auto Position = FOperationHandleSelectManage::Get()->MoveSelectedActors(
+						EngineMath::ToFloat3(WorldMovePosition));
+					SetPosition(Position);
 				}
 			}
 		}

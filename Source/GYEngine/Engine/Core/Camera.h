@@ -24,6 +24,7 @@ public:
 	void Tick(float DeltaTime) override;
 	void OnResize(int Width, int Height) override;
 	void SetGameplayView(GCameraActor& SceneCamera);
+	bool UpdateGameplayFollow(GCameraActor& SceneCamera, const DirectX::XMFLOAT3& Target, float DeltaSeconds, bool bSnap);
 #if EDITOR_ENGINE
 	virtual void OnClickedScreen(int X, int Y);
 #endif

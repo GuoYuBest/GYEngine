@@ -70,12 +70,58 @@ void GCamera::OnResize(int Width, int Height)
 void GCamera::SetGameplayView(GCameraActor& SceneCamera)
 {
 	bFixedGameplayView = true;
+	bRightMouseDown = false;
 	SetPosition(SceneCamera.GetPosition());
 	GetForwardVector() = SceneCamera.GetForwardVector();
 	GetRightVector() = SceneCamera.GetRightVector();
 	GetUPVector() = SceneCamera.GetUPVector();
 	SetFrustum(XMConvertToRadians(SceneCamera.GetFieldOfViewDegrees()), GetAspect(), 1.f, 10000.f);
 	BuildViewMatrix(0.f);
+}
+
+bool GCamera::UpdateGameplayFollow(GCameraActor& SceneCamera, const XMFLOAT3& Target, float DeltaSeconds, bool bSnap)
+{
+	const auto& Settings = SceneCamera.GetFollowSettings();
+	if (!std::isfinite(Settings.Smoothing) || Settings.Smoothing < 0.f ||
+		!std::isfinite(DeltaSeconds) || DeltaSeconds < 0.f)
+	{
+		return false;
+	}
+	const XMFLOAT3 Desired{ Target.x + Settings.Offset.x, Target.y + Settings.Offset.y, Target.z + Settings.Offset.z };
+	if (!std::isfinite(Desired.x) || !std::isfinite(Desired.y) || !std::isfinite(Desired.z))
+	{
+		return false;
+	}
+
+	const auto Current = GetPosition();
+	const double Weight = bSnap || Settings.Smoothing == 0.f ? 1. :
+		-std::expm1(-static_cast<double>(Settings.Smoothing) * DeltaSeconds);
+	const auto Blend = [Weight](float From, float To)
+	{
+		return static_cast<float>((1. - Weight) * From + Weight * To);
+	};
+	const XMFLOAT3 Position{ Blend(Current.x, Desired.x), Blend(Current.y, Desired.y), Blend(Current.z, Desired.z) };
+	SetPosition(Position);
+
+	const double X = static_cast<double>(Target.x) - Position.x;
+	const double Y = static_cast<double>(Target.y) - Position.y;
+	const double Z = static_cast<double>(Target.z) - Position.z;
+	const double Length = std::hypot(X, Y, Z);
+	if (Length > .0001 && (Settings.Offset.x != 0.f || Settings.Offset.y != 0.f || Settings.Offset.z != 0.f))
+	{
+		const fvector_3d Forward(static_cast<float>(X / Length), static_cast<float>(Y / Length),
+			static_cast<float>(Z / Length));
+		const auto Up = std::abs(Y / Length) > .9999 ? fvector_3d(0.f, 0.f, 1.f) : fvector_3d(0.f, 1.f, 0.f);
+		FaceTarget(fvector_3d(0.f, 0.f, 0.f), Forward, Up);
+	}
+	else
+	{
+		GetForwardVector() = SceneCamera.GetForwardVector();
+		GetRightVector() = SceneCamera.GetRightVector();
+		GetUPVector() = SceneCamera.GetUPVector();
+	}
+	BuildViewMatrix(0.f);
+	return true;
 }
 
 void GCamera::Tick(float DeltaTime)
@@ -181,8 +227,19 @@ void GCamera::OnClickedScreen(int X, int Y)
 	FCollisionResult Hit;
 	FRaycastSystemLibrary::RaycastFromScreen(GetWorld(), X, Y, Hit);
 	GActorObject* Actor = Hit.bHit ? Hit.Actor : nullptr;
-	FOperationHandleSelectManage::Get()->SetSelectedActor(Actor);
-	if (Actor)
+	auto* Selection = FOperationHandleSelectManage::Get();
+	if ((GetKeyState(VK_CONTROL) & 0x8000) != 0)
+	{
+		if (Actor)
+		{
+			Selection->ToggleSelectedActor(Actor);
+		}
+	}
+	else
+	{
+		Selection->SetSelectedActor(Actor);
+	}
+	if (Actor && Selection->IsActorSelected(Actor))
 	{
 		Engine_Log("Selected scene actor: %s", Actor->GetName().c_str());
 	}

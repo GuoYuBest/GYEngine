@@ -2,9 +2,11 @@
 #include "../../EngineMinimal.h"
 #include "../../Component/BoxCollisionComponent.h"
 #include "CoreObject/CoreMinimalObject.h"
+#include <cstdint>
 #include "ActorObject.CodeReflection.h"
 
 class CTransformationComponent;
+using FActorId = std::uint64_t;
 //G -> Game
 class GActorObject :public CCoreMinimalObject
 {
@@ -23,6 +25,10 @@ public:
 	BoundingBox GetBoundingBox();
 	CBoxCollisionComponent& GetBoxCollision() { return BoxCollision; }
 	const CBoxCollisionComponent& GetBoxCollision() const { return BoxCollision; }
+	FActorId GetActorId() const { return ActorId; }
+	bool IsRuntimeActor() const { return bRuntimeActor; }
+	bool IsVisible() const { return bVisible; }
+	void SetVisible(bool bNewVisible) { bVisible = bNewVisible; }
 
 public:
 	virtual void OnInitialize();
@@ -71,5 +77,10 @@ public:
 	XMFLOAT3& GetUPVector();
 
 private:
+	friend class CWorld;
+	friend class CLevel;
 	CBoxCollisionComponent BoxCollision;
+	FActorId ActorId = 0;
+	bool bRuntimeActor = false;
+	bool bVisible = true;
 };

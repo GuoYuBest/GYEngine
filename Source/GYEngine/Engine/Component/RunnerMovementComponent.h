@@ -10,13 +10,14 @@ class CRunnerMovementComponent
 {
 public:
 	bool bEnabled = false;
+	bool bUseMoveInput = false;
 	float RunSpeed = 10.f;
 	float JumpSpeed = 8.f;
 	float Gravity = 20.f;
 
 	bool IsGrounded() const { return bGrounded; }
 	void Reset();
-	void Update(const CWorld& World, GPawn& Pawn, bool bJumpPressed, float DeltaSeconds,
+	void Update(const CWorld& World, GPawn& Pawn, float ForwardInput, float RightInput, bool bJumpPressed, float DeltaSeconds,
 		std::vector<DirectX::XMFLOAT3>& Path);
 
 private:

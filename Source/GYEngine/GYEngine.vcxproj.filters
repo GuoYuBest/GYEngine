@@ -837,6 +837,9 @@
         <ClCompile Include="Engine\GameplayFramework\InputActions.cpp">
             <Filter>Engine\GameplayFramework</Filter>
         </ClCompile>
+        <ClCompile Include="Engine\GameplayFramework\ProjectGameServices.cpp">
+            <Filter>Engine\GameplayFramework</Filter>
+        </ClCompile>
         <ClCompile Include="Engine\Interface\DirectXDeviceInterfece.cpp">
             <Filter>Engine\Interface</Filter>
         </ClCompile>
@@ -1615,6 +1618,9 @@
             <Filter>Engine\GameplayFramework</Filter>
         </ClInclude>
         <ClInclude Include="Engine\GameplayFramework\InputActions.h">
+            <Filter>Engine\GameplayFramework</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\GameplayFramework\ProjectGameServices.h">
             <Filter>Engine\GameplayFramework</Filter>
         </ClInclude>
         <ClInclude Include="Engine\Interface\DirectXDeviceInterfece.h">

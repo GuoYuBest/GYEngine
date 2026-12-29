@@ -65,10 +65,10 @@ namespace
 		}
 		else
 		{
-			int Mode = static_cast<int>(Collision.Mode);
-			if (ImGui::Combo("Mode", &Mode, "Disabled\0Block\0"))
+			const bool bBlocks = Collision.Mode == EBoxCollisionMode::Block;
+			if (ImGui::Button(bBlocks ? "Remove Blocking Collision" : "Add Blocking Collision"))
 			{
-				Collision.Mode = static_cast<EBoxCollisionMode>(Mode);
+				Collision.Mode = bBlocks ? EBoxCollisionMode::Disabled : EBoxCollisionMode::Block;
 			}
 		}
 		if (bRunner && Collision.Mode == EBoxCollisionMode::Disabled)
@@ -89,9 +89,17 @@ namespace
 		{
 			return;
 		}
-		ImGui::Checkbox("Enable Runner", &Runner.bEnabled);
+		if (ImGui::Button(Runner.bEnabled ? "Remove Movement Component" : "Add Movement Component"))
+		{
+			Runner.bEnabled = !Runner.bEnabled;
+		}
 		if (Runner.bEnabled)
 		{
+			int Mode = Runner.bUseMoveInput ? 0 : 1;
+			if (ImGui::Combo("Movement Mode", &Mode, "Character\0Auto-run\0"))
+			{
+				Runner.bUseMoveInput = Mode == 0;
+			}
 			constexpr float Maximum = 1.e8f;
 			DrawFloatValue("Run Speed", Runner.RunSpeed, .1f, 0.f, Maximum);
 			DrawFloatValue("Jump Speed", Runner.JumpSpeed, .1f, .001f, Maximum);
@@ -224,6 +232,11 @@ void FOutsideDetailsEditor::DrawEditor(float DeltaTime)
 					MaterialError.clear();
 				}
 				ImGui::PushID(ActorId.c_str());
+				bool bVisible = Actor->IsVisible();
+				if (ImGui::Checkbox("Visible", &bVisible))
+				{
+					Actor->SetVisible(bVisible);
+				}
 				if (auto* Pawn = dynamic_cast<GPawn*>(Actor))
 				{
 					bool bStartup = Pawn->IsAutoPossessed();
@@ -246,6 +259,16 @@ void FOutsideDetailsEditor::DrawEditor(float DeltaTime)
 						GCameraActor::MinimumFieldOfViewDegrees, GCameraActor::MaximumFieldOfViewDegrees, "%.0f deg"))
 					{
 						Camera->SetFieldOfViewDegrees(FieldOfView);
+					}
+					if (ImGui::CollapsingHeader("Camera Follow", ImGuiTreeNodeFlags_DefaultOpen))
+					{
+						auto& Follow = Camera->GetFollowSettings();
+						ImGui::Checkbox("Follow Controlled Pawn", &Follow.bEnabled);
+						if (Follow.bEnabled)
+						{
+							DrawBoxValue("World Offset", Follow.Offset, -1.e8f);
+							DrawFloatValue("Smoothing", Follow.Smoothing, .1f, 0.f, FGameplayCameraFollowSettings::MaximumSmoothing);
+						}
 					}
 				}
 				else if (auto* Light = dynamic_cast<GLight*>(Actor))

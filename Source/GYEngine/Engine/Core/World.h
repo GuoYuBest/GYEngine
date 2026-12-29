@@ -8,6 +8,7 @@
 #include "../GameplayFramework/PlayerController.h"
 #include "Level.h"
 #include "ProjectScript.h"
+#include <cstdint>
 #include <memory>
 #include "World.CodeReflection.h"
 
@@ -37,18 +38,27 @@ public:
 	bool RequestLevelRestart();
 	bool ConsumeLevelRestartRequest();
 	bool LoadGameplayRestartFrom(const CWorld& Previous, std::string& Error);
+	bool RequestGameplayLevel(std::string_view ContentPath);
+	std::string ConsumeGameplayLevelRequest();
+	bool LoadGameplayDestinationFrom(const CWorld& Previous, const std::filesystem::path& AbsoluteLevelPath,
+		std::string& Error);
+	bool IsGameplayPaused() const { return bGameplayPaused; }
+	void SetGameplayPaused(bool bPaused) { if (bGameplayStarted) { bGameplayPaused = bPaused; } }
 	FInputActionMap& GetInputActions() { return InputActions; }
 	const FInputActionMap& GetInputActions() const { return InputActions; }
 	FGameplayHud& GetGameplayHud() { return GameplayHud; }
 	const FGameplayHud& GetGameplayHud() const { return GameplayHud; }
 	FPlayerController& GetPlayerController() { return PlayerController; }
 	GActorObject* FindUniqueLevelActor(std::string_view Name) const;
+	GActorObject* FindLevelActorById(std::uint64_t ActorId) const;
+	GActorObject* SpawnRuntimeActor(std::string_view Name);
+	bool DestroyRuntimeActor(std::uint64_t ActorId);
 	bool StartProjectScript(const std::filesystem::path& ScriptPath, std::string& Error);
 	void TickProjectScript(float DeltaSeconds);
 #if EDITOR_ENGINE
 	bool LoadProjectStarter(std::string& Error);
 	bool CapturePlayLevel(CLevel& Snapshot, std::string& Error) const;
-	bool LoadPlayLevel(CLevel&& Snapshot, std::string& Error);
+	bool LoadPlayLevel(CLevel&& Snapshot, std::string& Error, const std::filesystem::path& SourcePath = {});
 	bool LoadEditingSnapshot(CLevel&& Snapshot, const CWorld& Previous, std::string& Error);
 	GActorObject* PlaceActor(EPlaceableActorType Type, const DirectX::XMFLOAT3& Position, std::string& Error);
 	void SetLevelInputEnabled(bool bEnabled);
@@ -62,13 +72,11 @@ public:
 		ParamType.Outer = this;
 		T* InArray = CreateObject<T>(ParamType, new T());
 
-		char ObjectName[128] = { 0 };
-		sprintf(ObjectName, "%s_%d",
-			InArray->GetName().c_str(),
-			ActorObjects.size());
-
-		InArray->Rename(ObjectName);
-
+		InArray->Rename(InArray->GetName() + "_" + std::to_string(ActorObjects.size()));
+		if (InArray->IsLevelActor() && NextActorId < CLevel::FirstRuntimeActorId)
+		{
+			InArray->ActorId = NextActorId++;
+		}
 		ActorObjects.push_back(InArray);
 
 		return InArray;
@@ -84,6 +92,8 @@ protected:
 	vector<GActorObject*> ActorObjects;
 
 private:
+	friend class CLevel;
+	std::uint64_t NextActorId = 1;
 	std::vector<CCoreMinimalObject*> CollectLevelObjects() const;
 	bool CaptureLevel(CLevel& Snapshot, std::string& Error) const;
 	bool PopulateLevel(CLevel&& Snapshot, const std::filesystem::path& Path, std::string& Error);
@@ -97,6 +107,9 @@ private:
 	std::unique_ptr<FProjectScript> ProjectScript;
 	std::filesystem::path LevelPath;
 	std::string SavedSceneState;
+	std::string GameplayLevelRequest;
 	bool bGameplayStarted = false;
 	bool bRestartRequested = false;
+	bool bGameplayPaused = false;
+	bool bLevelObjectsInitialized = false;
 };
