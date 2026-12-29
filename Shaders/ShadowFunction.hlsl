@@ -223,31 +223,89 @@ float GetCascadedShadow(Light L, float4 WorldPosition, float3 ReceiverNormal, bo
 	}
 	return Visibility;
 }
+#endif
 
-float FilterPointShadow(float3 Direction, int Slice, float Depth)
+float3 GetPointShadowTexelRay(float3 Direction, float FaceSize)
 {
+	const float3 Magnitude = abs(Direction);
+	const float Major = max(Magnitude.x, max(Magnitude.y, Magnitude.z));
+	const float3 FaceRay = Direction / Major;
+	const float3 Texel = clamp(floor((FaceRay * 0.5f + 0.5f) * FaceSize), 0.f, FaceSize - 1.f);
+	float3 CenterRay = 2.f * (Texel + 0.5f) / FaceSize - 1.f;
+	// Keep the selected face's major component intact; only its two texture axes are snapped.
+	if (Magnitude.x == Major)
+	{
+		CenterRay.x = FaceRay.x;
+	}
+	else if (Magnitude.y == Major)
+	{
+		CenterRay.y = FaceRay.y;
+	}
+	else
+	{
+		CenterRay.z = FaceRay.z;
+	}
+	return normalize(CenterRay);
+}
+
+float ComparePointShadow(float3 Direction, int Slice, float FaceSize, float3 ReceiverNormal,
+	float PlaneDepth, float CenterDepth, float Bias)
+{
+	const float3 TexelRay = GetPointShadowTexelRay(Direction, FaceSize);
+	const float Facing = dot(ReceiverNormal, TexelRay);
+	float Depth = CenterDepth;
+	// Compare the receiver plane and the occluder on the same ray. Near the horizon,
+	// keep the center reference if the neighboring ray cannot intersect the plane reliably.
+	if (abs(Facing) > 1.e-4f && PlaneDepth * Facing > 0.f)
+	{
+		Depth = min(PlaneDepth / Facing, 1.f);
+	}
+	const float Occluder = SimpleShadowCubeMap.SampleLevel(TextureSampler, float4(TexelRay, Slice), 0.f);
+	return Depth - Bias <= Occluder ? 1.f : 0.f;
+}
+
+float GetPointShadow(Light L, float3 Direction, float3 ReceiverNormal, bool UseFilter)
+{
+	const float Distance = length(Direction);
+	if (!(Distance > 1.e-4f && Distance < L.EndAttenuation))
+	{
+		return 1.f;
+	}
+
 	uint Width, Height, Cubes, Mips;
 	SimpleShadowCubeMap.GetDimensions(0, Width, Height, Cubes, Mips);
-	const float3 Axis = SafeNormalize(Direction, float3(0.f, 0.f, 1.f));
-	const float3 Reference = abs(Axis.y) < 0.99f ? float3(0.f, 1.f, 0.f) : float3(1.f, 0.f, 0.f);
-	const float3 Tangent = SafeNormalize(cross(Reference, Axis), float3(0.f, 0.f, 1.f));
-	const float3 Bitangent = cross(Axis, Tangent);
-	const float Radius = 2.5f / max(Width, 1u);
-	float Sum = 0.f;
-	[unroll]
-	for (int Row = -1; Row <= 1; ++Row)
+	const float FaceSize = max(Width, 1u);
+	const float3 PlaneNormal = ReceiverNormal * rsqrt(max(dot(ReceiverNormal, ReceiverNormal), 1.e-20f));
+	const float InverseRange = 1.f / L.EndAttenuation;
+	const float PlaneDepth = dot(PlaneNormal, Direction) * InverseRange;
+	const float CenterDepth = Distance * InverseRange;
+	const float Bias = max(0.02f, 0.002f * Distance) * InverseRange;
+
+#if defined(ADVANCED_SHADOWS)
+	[branch]
+	if (UseFilter)
 	{
+		const float3 Axis = Direction / Distance;
+		const float3 Reference = abs(Axis.y) < 0.99f ? float3(0.f, 1.f, 0.f) : float3(1.f, 0.f, 0.f);
+		const float3 Tangent = SafeNormalize(cross(Reference, Axis), float3(0.f, 0.f, 1.f));
+		const float3 Bitangent = cross(Axis, Tangent);
+		const float Radius = 2.5f / FaceSize;
+		float Sum = 0.f;
 		[unroll]
-		for (int Column = -1; Column <= 1; ++Column)
+		for (int Row = -1; Row <= 1; ++Row)
 		{
-			const float3 Offset = (Tangent * Column + Bitangent * Row) * Radius;
-			const float Occluder = SimpleShadowCubeMap.SampleLevel(TextureSampler, float4(Axis + Offset, Slice), 0.f);
-			Sum += Depth <= Occluder ? 1.f : 0.f;
+			[unroll]
+			for (int Column = -1; Column <= 1; ++Column)
+			{
+				const float3 Offset = (Tangent * Column + Bitangent * Row) * Radius;
+				Sum += ComparePointShadow(Axis + Offset, L.ShadowIndex, FaceSize, PlaneNormal, PlaneDepth, CenterDepth, Bias);
+			}
 		}
+		return Sum / 9.f;
 	}
-	return Sum / 9.f;
-}
 #endif
+	return ComparePointShadow(Direction, L.ShadowIndex, FaceSize, PlaneNormal, PlaneDepth, CenterDepth, Bias);
+}
 
 float GetLightShadowFactor(Light L, float4 WorldPosition, float3 ReceiverNormal)
 {
@@ -269,21 +327,11 @@ float GetLightShadowFactor(Light L, float4 WorldPosition, float3 ReceiverNormal)
 		if (L.LightType == 1)
 		{
 			const float3 Direction = WorldPosition.xyz - L.Position;
-			const float Range = L.EndAttenuation;
-			const float Distance = length(Direction);
-			if (!(Distance <= 1.e-4f || Distance >= Range))
-			{
-				// guoyu:立方图保存从光源到遮挡物的径向距离，比较时使用相同的范围和单位。
-				const float Occluder = SimpleShadowCubeMap.SampleLevel(TextureSampler, float4(Direction, L.ShadowIndex), 0.f);
-				const float Bias = max(0.02f, 0.002f * Distance);
-				Result = (Distance - Bias) / Range <= Occluder ? 1.f : 0.f;
 #if defined(ADVANCED_SHADOWS)
-				if ((ShadowFlags & 4u) != 0u)
-				{
-					Result = FilterPointShadow(Direction, L.ShadowIndex, (Distance - Bias) / Range);
-				}
+			Result = GetPointShadow(L, Direction, ReceiverNormal, (ShadowFlags & 4u) != 0u);
+#else
+			Result = GetPointShadow(L, Direction, ReceiverNormal, false);
 #endif
-			}
 		}
 		else
 		{
