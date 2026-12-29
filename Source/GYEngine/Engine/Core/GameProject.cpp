@@ -431,6 +431,12 @@ bool FGameProject::SetStartupLevel(const fs::path& Level, std::string& Error)
 		Error = "Choose a saved .gylevel inside the active project's Content folder.";
 		return false;
 	}
+	CLevel SavedLevel;
+	if (!SavedLevel.Load(Absolute, Error))
+	{
+		return false;
+	}
+
 	auto Updated = *ActiveProject;
 	Updated.StartupLevel = std::move(Absolute);
 	if (!WriteProject(Updated, true, Error))

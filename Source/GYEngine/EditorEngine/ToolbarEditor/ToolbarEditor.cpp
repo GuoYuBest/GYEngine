@@ -138,6 +138,14 @@ namespace
 			CLevel::FileExtension, Title ? Title : (bSave ? L"Save Level As" : L"Open Level"), bSave, true, Error);
 	}
 
+	void SaveStartupLevel(const std::filesystem::path& Path, std::string& Message)
+	{
+		if (FGameProject::SetStartupLevel(Path, Message))
+		{
+			Message = "Startup Level set to " + Path.filename().u8string() + ". Reopen the project to load it.";
+		}
+	}
+
 	void OpenProjectWindow(bool bCreate, std::string& Message)
 	{
 		const auto* ActiveProject = FGameProject::GetActive();
@@ -519,16 +527,25 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 					LevelMessage = "TypeScript is ready in Scripts/main.ts.";
 				}
 				ImGui::Separator();
-				ImGui::TextDisabled("Startup Level: %s", Project->StartupLevel.filename().u8string().c_str());
+				const auto StartupLevel = Project->StartupLevel.lexically_relative(Project->FilePath.parent_path()).generic_u8string();
+				ImGui::TextDisabled("Startup Level: %s", StartupLevel.c_str());
+				if (ImGui::MenuItem("Choose Startup Level..."))
+				{
+					const auto Path = ChooseLevelPath(Project->StartupLevel, false, LevelMessage, L"Choose Startup Level");
+					if (!Path.empty())
+					{
+						SaveStartupLevel(Path, LevelMessage);
+					}
+				}
 				if (ImGui::MenuItem("Set Current Level as Startup", nullptr, false, World && !World->GetLevelPath().empty()))
 				{
 					if (World->HasUnsavedLevelChanges())
 					{
 						LevelMessage = "Save the current Level before setting it as the startup Level.";
 					}
-					else if (FGameProject::SetStartupLevel(World->GetLevelPath(), LevelMessage))
+					else
 					{
-						LevelMessage = "Startup Level set to " + World->GetLevelPath().filename().u8string() + ".";
+						SaveStartupLevel(World->GetLevelPath(), LevelMessage);
 					}
 				}
 				if (ImGui::MenuItem(PackageProcess ? "Packaging Game..." : "Package Game...", nullptr, false, !PackageProcess))

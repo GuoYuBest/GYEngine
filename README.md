@@ -68,7 +68,7 @@ Debug x64 默认允许每个原生项目并行编译 8 个源文件。`-p:GYComp
 | `Content/` | 存放本项目的关卡、模型、材质和纹理。 |
 | `Saved/` | 存放本项目的日志、编辑器布局和游戏包。 |
 
-保存关卡后，可以用 **Project → Set Current Level as Startup** 指定开局关卡，再用 **Project → Package Game…** 构建独立的 Windows 游戏包。项目以单独的编辑器进程打开，可以同时编辑多个项目。命令行也可创建和打开项目。
+在 **Project → Choose Startup Level…** 中选择项目 `Content/` 下已保存的 `.gylevel`。编辑器会把选择写入 `.gyproject`，下次正常打开项目时加载该 Level。也可以用 **Project → Set Current Level as Startup** 将当前已保存的 Level 设为默认关卡。**Project → Package Game…** 同样使用这个关卡作为游戏入口。项目以单独的编辑器进程打开，可以同时编辑多个项目。命令行也可创建和打开项目。
 
 ```powershell
 .\Binaries\Win64\GYEngine.exe --create-project E:\GYProjects\FirstGame\FirstGame.gyproject
