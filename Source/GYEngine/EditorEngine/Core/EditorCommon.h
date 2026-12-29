@@ -4,8 +4,14 @@
 #include <filesystem>
 
 struct FMaterialAssetData;
+class GMesh;
 
 bool ValidateImportedAsset(ImportedAsset::EType Type, const std::vector<uint8_t>& Payload, std::string& Error);
+bool ValidateMaterialTextureKey(const char* Label, const std::string& Key, std::string& Error);
+bool ValidateMaterialTextures(const FMaterialAssetData& Data, std::string& Error);
+bool CanApplyMaterialAssetToMesh(GMesh& Mesh);
+bool ApplyMaterialAssetToMesh(GMesh& Mesh, size_t SlotIndex, const FMaterialAssetData& Data,
+	const std::filesystem::path& AssetPath, std::string& Error);
 bool ApplyMaterialAssetToSelection(const FMaterialAssetData& Data,
 	const std::filesystem::path& AssetPath, std::string& Error);
 

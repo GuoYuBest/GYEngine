@@ -1,5 +1,6 @@
 #include "OutsideDetailsEditor.h"
 #include "../BrowseEditor/Core/AssetFileDirectory.h"
+#include "../Core/EditorCommon.h"
 #include "../EditorEngine.h"
 #include "../../Common/OperationHandleSelectManage.h"
 #include "../../Engine/Actor/CameraActor.h"
@@ -9,9 +10,12 @@
 #include "../../Engine/Component/Light/RectLightComponent.h"
 #include "../../Engine/Core/World.h"
 #include "../../Engine/Mesh/Core/Mesh.h"
+#include "../../Engine/Mesh/Core/Material/Material.h"
 #include "../../Engine/Platform/Windows/WindowsEngine.h"
+#include "Core/MaterialAsset.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <string_view>
 #include <utility>
@@ -113,19 +117,20 @@ namespace
 		}
 	}
 
-	void CollectStaticMeshAssets(const FFileDirectory& Directory, const std::filesystem::path& Content,
-		std::vector<std::filesystem::path>& Assets)
+	template<class FAssetFilter>
+	void CollectContentAssets(const FFileDirectory& Directory, const std::filesystem::path& Content,
+		std::vector<std::filesystem::path>& Assets, const FAssetFilter& Matches)
 	{
 		for (const auto& Asset : Directory.Assets)
 		{
-			if (Asset.Type == ImportedAsset::EType::Obj || Asset.Type == ImportedAsset::EType::Fbx)
+			if (Matches(Asset.Type))
 			{
 				Assets.push_back(Asset.GetFilePath().lexically_relative(Content));
 			}
 		}
 		for (const auto& Child : Directory.Directorys)
 		{
-			CollectStaticMeshAssets(*Child, Content, Assets);
+			CollectContentAssets(*Child, Content, Assets, Matches);
 		}
 	}
 }
@@ -152,7 +157,13 @@ void FOutsideDetailsEditor::DrawEditor(float DeltaTime)
 			UpdateActorDetailsEditor(Actor);
 			if (auto* World = IDirectXDeviceInterfece{}.GetWorld(); World && Actor)
 			{
-				ImGui::PushID(Actor->GetGuidString().c_str());
+				const auto ActorId = Actor->GetGuidString();
+				if (MaterialActorId != ActorId)
+				{
+					MaterialActorId = ActorId;
+					MaterialError.clear();
+				}
+				ImGui::PushID(ActorId.c_str());
 				if (auto* Pawn = dynamic_cast<GPawn*>(Actor))
 				{
 					bool bStartup = Pawn->IsAutoPossessed();
@@ -182,6 +193,10 @@ void FOutsideDetailsEditor::DrawEditor(float DeltaTime)
 				else if (CLevel::CanReplaceStaticMesh(*Actor))
 				{
 					DrawStaticMeshDetails(*Actor);
+				}
+				if (auto* Mesh = dynamic_cast<GMesh*>(Actor); Mesh && CanApplyMaterialAssetToMesh(*Mesh))
+				{
+					DrawMeshMaterials(*Mesh);
 				}
 				ImGui::PopID();
 			}
@@ -233,7 +248,10 @@ void FOutsideDetailsEditor::DrawStaticMeshDetails(GActorObject& Actor)
 		StaticMeshAssets.clear();
 		if (const auto Directory = FFileDirectory::Scan(FEnginePathHelper::GetEngineContentPath()))
 		{
-			CollectStaticMeshAssets(*Directory, Content, StaticMeshAssets);
+			CollectContentAssets(*Directory, Content, StaticMeshAssets, [](ImportedAsset::EType Type)
+			{
+				return Type == ImportedAsset::EType::Obj || Type == ImportedAsset::EType::Fbx;
+			});
 		}
 	}
 
@@ -259,6 +277,88 @@ void FOutsideDetailsEditor::DrawStaticMeshDetails(GActorObject& Actor)
 		}
 	}
 	ImGui::EndCombo();
+}
+
+void FOutsideDetailsEditor::DrawMeshMaterials(GMesh& Mesh)
+{
+	if (!ImGui::CollapsingHeader("Materials", ImGuiTreeNodeFlags_DefaultOpen))
+	{
+		return;
+	}
+
+	const auto& Slots = *Mesh.GetMaterials();
+	if (Slots.empty())
+	{
+		ImGui::TextDisabled("This mesh has no material slots.");
+	}
+	for (size_t SlotIndex = 0; SlotIndex < Slots.size(); ++SlotIndex)
+	{
+		const auto* Material = Slots[SlotIndex];
+		ImGui::Text("Slot %zu", SlotIndex);
+		if (!Material)
+		{
+			ImGui::TextDisabled("Unavailable");
+			continue;
+		}
+
+		const auto& Source = Material->GetSourceAssetPath();
+		ImGui::PushID(static_cast<int>(SlotIndex));
+		ImGui::SetNextItemWidth(-FLT_MIN);
+		if (ImGui::BeginCombo("##MaterialAsset", Source.empty() ? "Mesh Material" : Source.c_str(),
+			ImGuiComboFlags_HeightLarge))
+		{
+			const auto ContentPath = FEnginePathHelper::GetEngineContentPath();
+			const std::filesystem::path Content(ContentPath);
+			if (ImGui::IsWindowAppearing())
+			{
+				MaterialAssets.clear();
+				if (const auto Directory = FFileDirectory::Scan(ContentPath))
+				{
+					CollectContentAssets(*Directory, Content, MaterialAssets, [](ImportedAsset::EType Type)
+					{
+						return Type == ImportedAsset::EType::Material;
+					});
+					std::sort(MaterialAssets.begin(), MaterialAssets.end());
+				}
+			}
+			if (MaterialAssets.empty())
+			{
+				ImGui::TextDisabled("Use New Material in Browse Editor to create a material.");
+			}
+			for (const auto& AssetPath : MaterialAssets)
+			{
+				const auto Label = AssetPath.generic_u8string();
+				const bool bSelected = Label == Source;
+				if (ImGui::Selectable(Label.c_str(), bSelected))
+				{
+					const auto AbsolutePath = Content / AssetPath;
+					FMaterialAssetData Data;
+					std::string Error;
+					if (!MaterialAsset::Load(AbsolutePath, Data, Error) ||
+						!ApplyMaterialAssetToMesh(Mesh, SlotIndex, Data, AbsolutePath, Error))
+					{
+						MaterialError = "Slot " + std::to_string(SlotIndex) + ": " + Error;
+					}
+					else
+					{
+						MaterialError.clear();
+					}
+				}
+				if (bSelected)
+				{
+					ImGui::SetItemDefaultFocus();
+				}
+			}
+			ImGui::EndCombo();
+		}
+		ImGui::PopID();
+	}
+	if (!MaterialError.empty())
+	{
+		ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(255, 175, 140, 255));
+		ImGui::TextWrapped("%s", MaterialError.c_str());
+		ImGui::PopStyleColor();
+	}
 }
 
 void FOutsideDetailsEditor::ShutdownEditor()

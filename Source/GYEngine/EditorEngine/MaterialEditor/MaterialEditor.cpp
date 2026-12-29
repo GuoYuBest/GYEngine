@@ -4,7 +4,6 @@
 #include "../BrowseEditor/Preview/MeshAssetPreviewRenderer.h"
 #include "../BrowseEditor/Preview/TextureAssetPreview.h"
 #include "../Core/EditorCommon.h"
-#include "../../Engine/Rendering/DirectX12/DDSTextureLoader.h"
 #include "Core/MaterialAsset.h"
 #include "imgui_internal.h"
 
@@ -116,34 +115,6 @@ namespace
 		return fs::path(FEnginePathHelper::GetEngineContentPath()) / fs::path(Key);
 	}
 
-	bool ValidateTextureKey(const char* Label, const std::string& Key, std::string& Error)
-	{
-		if (Key.empty())
-		{
-			return true;
-		}
-		std::vector<uint8_t> Payload;
-		bool bIsCube = false;
-		if (!ImportedAsset::Read(GetTexturePath(Key), ImportedAsset::EType::Dds, Payload) ||
-			!DirectX::ValidateDDSTextureData(Payload.data(), Payload.size(), bIsCube))
-		{
-			Error = std::string(Label) + ": the texture asset is missing or unreadable.";
-			return false;
-		}
-		if (bIsCube)
-		{
-			Error = std::string(Label) + ": choose a 2D texture.";
-			return false;
-		}
-		return true;
-	}
-
-	bool ValidateMaterialTextures(const FMaterialAssetData& Data, std::string& Error)
-	{
-		return ValidateTextureKey("Base Color Texture", Data.BaseColorTexture, Error) &&
-			ValidateTextureKey("Normal Texture", Data.NormalTexture, Error);
-	}
-
 	bool DrawTexturePicker(const char* Label, const char* WidgetId, std::string& Key, std::string& Error)
 	{
 		const auto PreviewLabel = Key.empty() ? std::string("None") : fs::path(Key).generic_u8string();
@@ -166,7 +137,8 @@ namespace
 		{
 			const auto LabelUtf8 = fs::path(Option).generic_u8string();
 			const bool bSelected = Key == Option;
-			if (ImGui::Selectable(LabelUtf8.c_str(), bSelected) && !bSelected && ValidateTextureKey(Label, Option, Error))
+			if (ImGui::Selectable(LabelUtf8.c_str(), bSelected) && !bSelected &&
+				ValidateMaterialTextureKey(Label, Option, Error))
 			{
 				Key = Option;
 				bChanged = true;
@@ -247,8 +219,7 @@ namespace
 		}
 		if (ImGui::Button("Apply to Selection"))
 		{
-			Document.bStatusError = !ValidateMaterialTextures(Data, Document.Status) ||
-				!ApplyMaterialAssetToSelection(Data, Document.Path, Document.Status);
+			Document.bStatusError = !ApplyMaterialAssetToSelection(Data, Document.Path, Document.Status);
 			if (!Document.bStatusError)
 			{
 				Document.Status = "Applied to the first material slot.";

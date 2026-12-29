@@ -166,7 +166,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageEdi
 | 对象 | 用途 |
 | --- | --- |
 | Actor | 空场景对象，可以在大纲中选中并调整变换。 |
-| Static Mesh | 默认以立方体显示。在 Details 的 **Static Mesh** 下拉框中可选择内置几何体或已导入的 OBJ、FBX 网格，通过材质编辑器应用材质。 |
+| Static Mesh | 默认以立方体显示。在 Details 的 **Static Mesh** 下拉框中可选择内置几何体或已导入的 OBJ、FBX 网格，在 **Materials** 中为各个槽选择材质。 |
 | Cube、Sphere、Cylinder、Cone、Plane | 引擎内置几何体。可以直接拖入场景，也可以替换已有的静态网格；关卡保存几何体类型与参数。 |
 | Pawn | 可控制的立方体。在详情中启用 **Control on Start** 后，进入 Play 或启动独立游戏时可用 `W`、`A`、`S`、`D` 水平移动。 |
 | Camera | 固定游戏视角。可以调整变换和垂直视野角，在详情中启用 **Use on Start** 后供 Play 和独立游戏使用。 |
@@ -253,6 +253,7 @@ foreach ($preset in 'material', 'outdoor', 'indoor') {
 - 在资源浏览器选中目标目录并点击 **Import Asset...**，可将三角网格 OBJ、当前引擎支持的静态或动画 FBX、以及单张 2D 或立方 DDS 纹理封装为带类型的 `.gy`。导入包可以独立读取，源文件可保存在项目外。同目录同名资产会提示冲突。
 - 双击已导入的资源可在 **Asset Preview** 中查看。纹理支持缩放和立方图选面。网格支持拖动旋转和滚轮缩放，骨骼网格还可以在层级树或关节上选中骨骼，并播放、暂停或拖动动画时间轴。
 - 在资源浏览器的目标目录选择 **New Material** 可创建 `.gy` 材质。双击材质打开 **Material Editor**，同一窗口内可预览材质球并调整底色、粗糙度、金属度及 2D 底色和法线贴图。修改会实时显示在预览球上，点击 **Save** 写入材质包。可将当前参数应用到场景中所选不透明网格的第一个材质槽。新导入的贴图在编辑器下次启动时登记到场景渲染。
+- 在场景或 OutLine 中选中不透明的 Static Mesh 或 Skeletal Mesh，打开 **DetailsEditor → Materials**，在对应的 **Slot** 下拉框中选择项目 Content 内已保存的材质。材质会立即应用到所选对象的对应槽。保存 Level 后，重新打开关卡会恢复分配。修改并保存材质资产后，可以在槽内重新选择它以应用最新参数。
 - 场景代码通过 `GCustomMesh::CreateMesh` 或 `GSkinnedMesh::CreateMesh` 读取 `.gy` 模型路径。纹理在编辑器启动时登记，材质使用类似 `Texture/Brick.gy` 的 Content 相对路径。FBX 的外部 DDS 贴图可单独导入到模型所在目录，保留原贴图文件名的主干。
 
 ### 对象反射与蓝图
