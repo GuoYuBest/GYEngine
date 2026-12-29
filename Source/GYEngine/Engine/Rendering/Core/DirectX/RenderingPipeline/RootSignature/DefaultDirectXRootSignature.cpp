@@ -58,7 +58,7 @@ void FDefaultDirectXRootSignature::BuildRootSignature(UINT InTextureNum)
     //SSAO
     RootParam[Signature_SSAO].InitAsDescriptorTable(1, &DescriptorSSAOMapSRV, D3D12_SHADER_VISIBILITY_PIXEL);
     RootParam[Signature_EnvironmentLighting].InitAsDescriptorTable(1, &EnvironmentLightingSRV, D3D12_SHADER_VISIBILITY_PIXEL);
-    RootParam[Signature_UsePrecomputedEnvironment].InitAsConstants(1, 0, 2, D3D12_SHADER_VISIBILITY_PIXEL);
+    RootParam[Signature_UsePrecomputedEnvironment].InitAsConstants(2, 0, 2, D3D12_SHADER_VISIBILITY_PIXEL);
     RootParam[Signature_UseIndoorBounce].InitAsConstants(7, 0, 3, D3D12_SHADER_VISIBILITY_PIXEL);
     RootParam[Signature_AdvancedShadows].InitAsConstantBufferView(1, 3, D3D12_SHADER_VISIBILITY_PIXEL);
     RootParam[Signature_UseVolumetricLighting].InitAsConstants(3, 2, 3, D3D12_SHADER_VISIBILITY_PIXEL);

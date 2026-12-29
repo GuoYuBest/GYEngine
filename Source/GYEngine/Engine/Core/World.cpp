@@ -39,6 +39,7 @@ namespace
 		Destination.bEnableScreenSpaceReflections = Source.bEnableScreenSpaceReflections;
 		Destination.bEnableScreenSpaceIndirectLighting = Source.bEnableScreenSpaceIndirectLighting;
 		Destination.bEnableLocalReflectionProbes = Source.bEnableLocalReflectionProbes;
+		Destination.SkyLightIntensity = Source.SkyLightIntensity;
 		Destination.SkyTextureKey = Source.SkyTextureKey;
 	}
 

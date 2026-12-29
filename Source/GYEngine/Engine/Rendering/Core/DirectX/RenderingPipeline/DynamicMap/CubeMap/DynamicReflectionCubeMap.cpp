@@ -126,7 +126,15 @@ void FDynamicReflectionCubeMap::PreDraw(float DeltaTime)
 
 			//更新CubeMap
 			GetGraphicsCommandList()->SetGraphicsRootDescriptorTable(Signature_CubeMapTexture, InRenderTarget->GetGPUSRVOffset());
-			GetGraphicsCommandList()->SetGraphicsRoot32BitConstant(Signature_UsePrecomputedEnvironment, 0, 0);
+			// The capture already includes the scene's skylight and direct lights.
+			const struct
+			{
+				UINT UsePrecomputed;
+				float SkyLightIntensity;
+			} EnvironmentConstants = { 0, 1.f };
+			static_assert(sizeof(EnvironmentConstants) == 2 * sizeof(UINT));
+			GetGraphicsCommandList()->SetGraphicsRoot32BitConstants(Signature_UsePrecomputedEnvironment, 2,
+				&EnvironmentConstants, 0);
 
 			Draw(DeltaTime);
 

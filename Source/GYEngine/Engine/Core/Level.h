@@ -33,6 +33,7 @@ struct FLevelSettings
 	bool bEnableScreenSpaceReflections = false;
 	bool bEnableScreenSpaceIndirectLighting = false;
 	bool bEnableLocalReflectionProbes = false;
+	float SkyLightIntensity = 1.f;
 	std::string SkyTextureKey;
 	std::filesystem::path IndoorBouncePath;
 };

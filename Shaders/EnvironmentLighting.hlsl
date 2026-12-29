@@ -47,25 +47,20 @@ float3 BlendLocalReflections(float3 WorldPosition, float3 Reflection, float Roug
 }
 #endif
 
-cbuffer EnvironmentSettings : register(b0, space2)
-{
-	uint UsePrecomputedEnvironment;
-};
-
 float3 EvaluatePrecomputedEnvironment(float3 WorldPosition, float3 Normal, float3 ViewDirection, float3 BaseColor,
 	float3 Metallic, float Roughness, float3 F0, float AmbientAccessibility)
 {
 	const float NoV = saturate(dot(Normal, ViewDirection));
 	const float3 Fresnel = FresnelSchlickRoughness(NoV, F0, Roughness);
 	// The irradiance cube stores the cosine integral divided by pi.
-	const float3 Irradiance = EnvironmentIrradiance.SampleLevel(DepthSampler, Normal, 0.f).rgb;
+	const float3 Irradiance = EnvironmentIrradiance.SampleLevel(DepthSampler, Normal, 0.f).rgb * SkyLightIntensity;
 	const float3 Diffuse = Irradiance * BaseColor * (1.f - Metallic) * (1.f - Fresnel);
 
 	uint Width, Height, MipCount;
 	EnvironmentSpecular.GetDimensions(0, Width, Height, MipCount);
 	const float3 Reflection = reflect(-ViewDirection, Normal);
 	float3 FilteredRadiance = EnvironmentSpecular.SampleLevel(
-		DepthSampler, Reflection, Roughness * float(MipCount - 1u)).rgb;
+		DepthSampler, Reflection, Roughness * float(MipCount - 1u)).rgb * SkyLightIntensity;
 #if defined(LOCAL_REFLECTION_PROBES)
 	FilteredRadiance = BlendLocalReflections(WorldPosition, Reflection, Roughness, FilteredRadiance);
 #endif

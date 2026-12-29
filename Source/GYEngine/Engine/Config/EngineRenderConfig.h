@@ -7,6 +7,8 @@ struct FEngineRenderConfig
 {
 	FEngineRenderConfig();
 
+	static constexpr float MaximumSkyLightIntensity = 8.f;
+
 	int ClientWidth;
 	int ClientHeight;
 	int RefreshRate;
@@ -24,6 +26,7 @@ struct FEngineRenderConfig
 	bool bEnableLocalReflectionProbes = false;
 	bool bUseAlternateIndoorLayout = false;
 	bool bEnableTestAreaLight = true;
+	float SkyLightIntensity = 1.f;
 	std::string SkyTextureKey;
 	std::filesystem::path IndoorBouncePath;
 	unsigned int IndoorBakeRevision = 0;

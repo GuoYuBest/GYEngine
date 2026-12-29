@@ -15,6 +15,7 @@
 #include "../Component/Light/SpotLightComponent.h"
 #include "../Component/Mesh/Core/MeshComponent.h"
 #include "../Component/Sky/FogComponent.h"
+#include "../Config/EngineRenderConfig.h"
 #include "../Mesh/BoxMesh.h"
 #include "../Mesh/ConeMesh.h"
 #include "../Mesh/CustomMesh.h"
@@ -49,7 +50,8 @@ namespace
 	constexpr size_t MaxLevelBytes = 16 * 1024 * 1024;
 	constexpr size_t MaxMaterials = 256;
 	constexpr size_t MaxText = 1024;
-	constexpr unsigned LevelVersion = 1;
+	constexpr unsigned LegacyLevelVersion = 1;
+	constexpr unsigned SkyLightLevelVersion = 2;
 
 	enum class ELevelActorType
 	{
@@ -484,6 +486,7 @@ namespace
 		const auto Forward = XMLoadFloat3(&Settings.CameraForward);
 		const auto Up = XMLoadFloat3(&Settings.CameraUp);
 		return XMVectorGetX(XMVector3LengthSq(XMVector3Cross(Forward, Up))) > 1.e-6f &&
+			Settings.SkyLightIntensity >= 0.f && Settings.SkyLightIntensity <= FEngineRenderConfig::MaximumSkyLightIntensity &&
 			(Settings.IndoorBouncePath.empty() || (IsRelativeProjectPath(Settings.IndoorBouncePath) &&
 				Settings.IndoorBouncePath.extension() == L".dds"));
 	}
@@ -667,12 +670,13 @@ namespace
 	};
 
 	template<class FArchive, class FSettings>
-	bool ExchangeSettings(FArchive& File, FSettings& S)
+	bool ExchangeSettings(FArchive& File, FSettings& S, unsigned Version)
 	{
 		return File.Fields(S.CameraPosition, S.CameraForward, S.CameraUp, S.bEnableSSAO, S.bIndoorLightingScene,
 			S.bEnableIndoorBounce, S.bUseAlternateIndoorLayout, S.bEnableCascadedShadows, S.bEnableSoftShadows,
 			S.bEnablePointShadowFiltering, S.bEnableVolumetricLighting, S.bEnableScreenSpaceReflections,
-			S.bEnableScreenSpaceIndirectLighting, S.bEnableLocalReflectionProbes, S.SkyTextureKey, S.IndoorBouncePath);
+			S.bEnableScreenSpaceIndirectLighting, S.bEnableLocalReflectionProbes, S.SkyTextureKey, S.IndoorBouncePath) &&
+			(Version == LegacyLevelVersion || File.Fields(S.SkyLightIntensity));
 	}
 
 	template<class FArchive, class FTransform>
@@ -1513,9 +1517,10 @@ bool CLevel::Serialize(std::string& Text, std::string& Error, bool bForChangeDet
 	}
 	std::ostringstream Stream;
 	Stream.imbue(std::locale::classic());
-	Stream << std::setprecision(std::numeric_limits<double>::max_digits10) << "GYLEVEL " << LevelVersion << '\n';
+	const unsigned Version = SavedSettings.SkyLightIntensity == 1.f ? LegacyLevelVersion : SkyLightLevelVersion;
+	Stream << std::setprecision(std::numeric_limits<double>::max_digits10) << "GYLEVEL " << Version << '\n';
 	FLevelWriter File{Stream};
-	if (!ExchangeSettings(File, SavedSettings))
+	if (!ExchangeSettings(File, SavedSettings, Version))
 	{
 		Error = "Could not write Level settings.";
 		return false;
@@ -1585,7 +1590,8 @@ bool CLevel::Load(const fs::path& Path, std::string& Error)
 	Stream.imbue(std::locale::classic());
 	std::string Magic;
 	unsigned Version = 0;
-	if (!(Stream >> Magic >> Version) || Magic != "GYLEVEL" || Version != LevelVersion)
+	if (!(Stream >> Magic >> Version) || Magic != "GYLEVEL" ||
+		(Version != LegacyLevelVersion && Version != SkyLightLevelVersion))
 	{
 		Error = "Invalid or unsupported Level file format.";
 		return false;
@@ -1593,7 +1599,8 @@ bool CLevel::Load(const fs::path& Path, std::string& Error)
 	FLevelReader File{Stream};
 	FLevelSettings LoadedSettings;
 	size_t Count = 0;
-	if (!ExchangeSettings(File, LoadedSettings) || !ValidSettings(LoadedSettings) || !File.Fields(Count) || Count > MaximumActorCount)
+	if (!ExchangeSettings(File, LoadedSettings, Version) || !ValidSettings(LoadedSettings) ||
+		!File.Fields(Count) || Count > MaximumActorCount)
 	{
 		Error = "Invalid Level settings or actor count.";
 		return false;

@@ -15,6 +15,7 @@
 #include "../../Engine/Debug/Log/SimpleLog.h"
 
 #include <algorithm>
+#include <cmath>
 #include <commdlg.h>
 #include <shellapi.h>
 #include <cstdint>
@@ -612,6 +613,17 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 				if (ImGui::Button("Use scene sky"))
 				{
 					Config->SkyTextureKey.clear();
+				}
+				float SkyLightIntensity = Config->SkyLightIntensity;
+				if (ImGui::SliderFloat("Sky Light Intensity", &SkyLightIntensity, 0.f,
+					FEngineRenderConfig::MaximumSkyLightIntensity, "%.2fx", ImGuiSliderFlags_AlwaysClamp) &&
+					std::isfinite(SkyLightIntensity))
+				{
+					Config->SkyLightIntensity = std::clamp(SkyLightIntensity, 0.f, FEngineRenderConfig::MaximumSkyLightIntensity);
+				}
+				if (ImGui::IsItemHovered())
+				{
+					ImGui::SetTooltip("Scales ambient sky lighting and PBR sky reflections. The sky background keeps its brightness.");
 				}
 				ImGui::MenuItem("Local Reflection Probes", nullptr, &Config->bEnableLocalReflectionProbes);
 				ImGui::MenuItem("Screen-Space Reflections", nullptr, &Config->bEnableScreenSpaceReflections);

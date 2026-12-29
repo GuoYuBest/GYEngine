@@ -2,6 +2,13 @@
 #include "PBR.hlsl"
 #include "SkyFunction.hlsl"
 #include "ShadowFunction.hlsl"
+
+cbuffer EnvironmentSettings : register(b0, space2)
+{
+	uint UsePrecomputedEnvironment;
+	float SkyLightIntensity;
+};
+
 #if defined(PRECOMPUTED_IBL)
 #include "EnvironmentLighting.hlsl"
 #endif
@@ -400,14 +407,14 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 #endif
 	{
 		const float SkyMaxMip = GetSkyMaxMip();
-		const float3 SkyDiffuse = SampleSkyDiffuse(ModelNormal, SkyMaxMip);
+		const float3 SkyDiffuse = SampleSkyDiffuse(ModelNormal, SkyMaxMip) * SkyLightIntensity;
 		if (IsPBR)
 		{
 			const float NoV = saturate(dot(ModelNormal, ViewDirection));
 			const float3 Fresnel = FresnelSchlickRoughness(NoV, F0, Roughness);
 			const float3 Diffuse = SkyDiffuse * BaseColor * (1.f - Metallic) * (1.f - Fresnel);
 			const float3 Reflection = reflect(-ViewDirection, ModelNormal);
-			float3 Reflected = SampleSkySpecular(Reflection, Roughness, SkyMaxMip);
+			float3 Reflected = SampleSkySpecular(Reflection, Roughness, SkyMaxMip) * SkyLightIntensity;
 #if defined(PRECOMPUTED_IBL) && defined(LOCAL_REFLECTION_PROBES)
 			Reflected = BlendLocalReflections(MVOut.WorldPosition.xyz, Reflection, Roughness, Reflected);
 #endif

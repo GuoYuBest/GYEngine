@@ -981,7 +981,13 @@ void FGeometryMap::DrawCubeMapTexture(float DeltaTime)
 	const CD3DX12_GPU_DESCRIPTOR_HANDLE EnvironmentHandle(GetHeap()->GetGPUDescriptorHandleForHeapStart(),
 		GetEnvironmentLightingDescriptorIndex() + SetOffset, DescriptorOffset);
 	CommandList->SetGraphicsRootDescriptorTable(Signature_EnvironmentLighting, EnvironmentHandle);
-	CommandList->SetGraphicsRoot32BitConstant(Signature_UsePrecomputedEnvironment, UsePrecomputedEnvironment, 0);
+	const struct
+	{
+		UINT UsePrecomputed;
+		float SkyLightIntensity;
+	} EnvironmentConstants = { UsePrecomputedEnvironment, RenderConfig->SkyLightIntensity };
+	static_assert(sizeof(EnvironmentConstants) == 2 * sizeof(UINT));
+	CommandList->SetGraphicsRoot32BitConstants(Signature_UsePrecomputedEnvironment, 2, &EnvironmentConstants, 0);
 	const struct
 	{
 		UINT Enabled;

@@ -214,6 +214,8 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageEdi
 
 **Lighting → Environment and Reflections** 可选天空、局部反射探针和屏幕空间反射。新天空用 `BakeEnvironment.py --input <cubemap.dds> --sky-key <资产键> --output Content/Lighting/Skies/<名称>` 烘焙。最多两个本地探针，输出到 `Content/Lighting/Probes/0` 或 `1`，烘焙时用 `--probe X Y Z RADIUS` 指定球形影响范围。屏幕空间反射和间接光使用当前帧屏幕内的深度、法线与颜色。
 
+在同一菜单中，用 **Sky Light Intensity** 调整天空给物体带来的间接照明和 PBR 材质中的天空反射。倍率范围为 `0–8`，`1` 保持原强度，`0` 关闭这部分贡献。天空球背景的亮度独立于该倍率。修改会即时生效，并随关卡保存。旧关卡默认使用倍率 `1`。
+
 **Lighting** 也可独立启用三级方向光阴影、平面软阴影、点光源多点阴影过滤和体积散射。**Scenes → Advanced Lighting Test** 提供矩形面光源、点光源、皮肤近似散射、Kajiya–Kay 头发、反射和体积光的固定测试布置。
 
 #### 光照基线
