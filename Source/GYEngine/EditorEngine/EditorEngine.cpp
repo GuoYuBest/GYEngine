@@ -643,6 +643,7 @@ void CEditorEngine::DrawEditor(float DeltaTime)
 	auto* Engine = IDirectXDeviceInterfece{}.GetEngine();
 	if (Engine && Engine->IsPlaying())
 	{
+		AssetPreviewEditor::StopAudio();
 		ToolbarEditor->DrawEditor(DeltaTime);
 		LogEditor->DrawEditor(DeltaTime);
 		DrawPausedPanel("OutLine", WindowVisibility.bOutLine);

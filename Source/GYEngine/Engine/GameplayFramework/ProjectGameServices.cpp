@@ -128,7 +128,86 @@ namespace
 			Format.nAvgBytesPerSec == Format.nSamplesPerSec * Format.nBlockAlign &&
 			Bytes % Format.nBlockAlign == 0;
 	}
+
+	bool LoadWaveFile(const fs::path& Path, std::vector<char>& File, WAVEFORMATEX& Format,
+		const char*& Samples, UINT32& Bytes, std::string* Error = nullptr)
+	{
+		if (!ReadBytes(Path, MaximumAudioBytes, File))
+		{
+			if (Error) { *Error = "Could not read the WAV file. Audio files are limited to 16 MiB."; }
+			return false;
+		}
+		if (!ReadWave(File, Format, Samples, Bytes))
+		{
+			if (Error) { *Error = "Expected a valid 8-, 16-, or 24-bit PCM WAV (mono or stereo, 8-48 kHz)."; }
+			return false;
+		}
+		return true;
+	}
+
+#if EDITOR_ENGINE
+	float GetNormalizedSample(const unsigned char* Sample, unsigned SampleBytes)
+	{
+		if (SampleBytes == 1)
+		{
+			return (static_cast<int>(Sample[0]) - 128) / 128.f;
+		}
+		int Value = Sample[0] | (Sample[1] << 8);
+		if (SampleBytes == 3)
+		{
+			Value |= Sample[2] << 16;
+		}
+		const int SignBit = 1 << (SampleBytes * 8 - 1);
+		if (Value & SignBit) { Value -= SignBit * 2; }
+		return Value / static_cast<float>(SignBit);
+	}
+#endif
 }
+
+#if EDITOR_ENGINE
+bool ReadGameWaveInfo(const fs::path& Path, FGameWaveInfo& Info, std::string& Error)
+{
+	Error.clear();
+	std::vector<char> File;
+	WAVEFORMATEX Format{};
+	const char* Samples = nullptr;
+	UINT32 Bytes = 0;
+	if (!LoadWaveFile(Path, File, Format, Samples, Bytes, &Error))
+	{
+		return false;
+	}
+
+	FGameWaveInfo Result;
+	Result.SampleRate = Format.nSamplesPerSec;
+	Result.ChannelCount = Format.nChannels;
+	Result.BitsPerSample = Format.wBitsPerSample;
+	Result.FrameCount = Bytes / Format.nBlockAlign;
+	constexpr size_t MaximumPeaks = 512;
+	const size_t FrameCount = Result.FrameCount;
+	const size_t PeakCount = (std::min)(FrameCount, MaximumPeaks);
+	const unsigned SampleBytes = Result.BitsPerSample / 8;
+	const auto* Pcm = reinterpret_cast<const unsigned char*>(Samples);
+	Result.Peaks.reserve(PeakCount);
+	for (size_t PeakIndex = 0; PeakIndex < PeakCount; ++PeakIndex)
+	{
+		const size_t FirstFrame = PeakIndex * FrameCount / PeakCount;
+		const size_t EndFrame = (PeakIndex + 1) * FrameCount / PeakCount;
+		FWaveformPeak Peak{ 1.f, -1.f };
+		for (size_t Frame = FirstFrame; Frame < EndFrame; ++Frame)
+		{
+			for (unsigned Channel = 0; Channel < Result.ChannelCount; ++Channel)
+			{
+				const float Value = GetNormalizedSample(Pcm + Frame * Format.nBlockAlign + Channel * SampleBytes, SampleBytes);
+				Peak.Minimum = (std::min)(Peak.Minimum, Value);
+				Peak.Maximum = (std::max)(Peak.Maximum, Value);
+			}
+		}
+		Result.Peaks.push_back(Peak);
+	}
+	Info = std::move(Result);
+	return true;
+}
+#endif
 
 fs::path ResolveGameplayContent(std::string_view RelativePath, std::wstring_view Extension)
 {
@@ -245,7 +324,7 @@ bool FGameAudio::Play(const fs::path& Path)
 	WAVEFORMATEX Format{};
 	const char* Samples = nullptr;
 	UINT32 Bytes = 0;
-	if (!ReadBytes(Path, MaximumAudioBytes, Sound->File) || !ReadWave(Sound->File, Format, Samples, Bytes))
+	if (!LoadWaveFile(Path, Sound->File, Format, Samples, Bytes))
 	{
 		return false;
 	}
@@ -298,3 +377,15 @@ void FGameAudio::Update()
 		}), Sounds.end());
 	}
 }
+
+#if EDITOR_ENGINE
+void FGameAudio::Stop()
+{
+	State.reset();
+}
+
+bool FGameAudio::IsPlaying() const
+{
+	return State && !State->Sounds.empty();
+}
+#endif

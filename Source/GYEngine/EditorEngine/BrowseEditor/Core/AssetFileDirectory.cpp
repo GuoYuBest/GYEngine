@@ -64,7 +64,15 @@ namespace
 			}
 			else if (_wcsicmp(Path.extension().c_str(), CLevel::FileExtension) == 0)
 			{
-				Directory->Assets.push_back({ Path.generic_u8string(), ImportedAsset::EType::NotImported, true });
+				Directory->Assets.push_back({ Path.generic_u8string(), ImportedAsset::EType::NotImported, EBrowserAssetKind::Level });
+			}
+			else if (_wcsicmp(Path.extension().c_str(), L".wav") == 0)
+			{
+				Directory->Assets.push_back({ Path.generic_u8string(), ImportedAsset::EType::NotImported, EBrowserAssetKind::Wave });
+			}
+			else if (_wcsicmp(Path.extension().c_str(), CLevel::PrefabExtension) == 0)
+			{
+				Directory->Assets.push_back({ Path.generic_u8string(), ImportedAsset::EType::NotImported, EBrowserAssetKind::Prefab });
 			}
 		}
 

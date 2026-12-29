@@ -12,9 +12,16 @@
 
 namespace
 {
-	const char* GetAssetTypeLabel(ImportedAsset::EType Type)
+	const char* GetAssetTypeLabel(const FBrowserAssetEntry& Asset)
 	{
-		switch (Type)
+		switch (Asset.Kind)
+		{
+		case EBrowserAssetKind::Level: return "Level";
+		case EBrowserAssetKind::Wave: return "Audio";
+		case EBrowserAssetKind::Prefab: return "Prefab";
+		default: break;
+		}
+		switch (Asset.Type)
 		{
 		case ImportedAsset::EType::Dds: return "Texture";
 		case ImportedAsset::EType::Obj: return "OBJ Mesh";
@@ -35,7 +42,7 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const FBrowserAssetEntry& Ass
 {
 	const auto AssetType = Asset.Type;
 	const char* AssetFileName = Asset.Path.c_str();
-	const char* TypeLabel = Asset.bIsLevel ? "Level" : GetAssetTypeLabel(AssetType);
+	const char* TypeLabel = GetAssetTypeLabel(Asset);
 	ImGui::BeginGroup();
 	{
 		//获取开始的位置
@@ -56,7 +63,7 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const FBrowserAssetEntry& Ass
 
 		ImGui::PushID(AssetFileName);
 
-		const bool bBlueprint = !Asset.bIsLevel && AssetType == ImportedAsset::EType::NotImported;
+		const bool bBlueprint = Asset.Kind == EBrowserAssetKind::Package && AssetType == ImportedAsset::EType::NotImported;
 		if (ImGui::ImageButton(
 			AssetTexture,
 			ImIconSize,
@@ -76,7 +83,7 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const FBrowserAssetEntry& Ass
 		const bool bIconHovered = ImGui::IsItemHovered();
 		if (bIconHovered && !bBlueprint && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 		{
-			if (Asset.bIsLevel)
+			if (Asset.Kind == EBrowserAssetKind::Level)
 			{
 				std::string Error;
 				if (!LevelEditor::OpenLevel(Asset.GetFilePath(), Error))
@@ -91,13 +98,13 @@ void FBrowseAssetIcon::Draw(const char* AssetName, const FBrowserAssetEntry& Ass
 			}
 			else
 			{
-				AssetPreviewEditor::Open(AssetFileName, AssetType);
+				AssetPreviewEditor::Open(Asset);
 			}
 		}
 		AssetMenu.DrawAssetActions(Asset.GetFilePath(), bBlueprint);
 		if (bIconHovered && !bBlueprint)
 		{
-			if (Asset.bIsLevel)
+			if (Asset.Kind == EBrowserAssetKind::Level)
 			{
 				ImGui::SetTooltip("%s\nLevel\nDouble-click to open.", AssetName);
 			}

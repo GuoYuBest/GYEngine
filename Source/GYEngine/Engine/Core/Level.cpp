@@ -1528,17 +1528,84 @@ bool CLevel::SavePrefab(const CWorld& World, const std::vector<GActorObject*>& S
 	return Prefab.Serialize(Text, Error, false, "GYPREFAB") && WriteAtomic(Path, Text, Error, false);
 }
 
-bool CLevel::AppendPrefab(const CWorld& World, const fs::path& Path, const XMFLOAT3& Position,
-	std::vector<std::uint64_t>& NewIds, std::string& Error)
+bool CLevel::ReadPrefab(const fs::path& Path, std::string& Error)
 {
-	NewIds.clear();
 	if (!IsProjectPrefabPath(Path, true))
 	{
 		Error = "Choose a .gyprefab file in the project's Content folder.";
 		return false;
 	}
+	return ReadAsset(Path, PrefabExtension, "GYPREFAB", Error);
+}
+
+bool CLevel::ReadPrefabDescription(const fs::path& Path, std::vector<FPrefabActorDescription>& Description,
+	std::string& Error)
+{
 	CLevel Prefab;
-	if (!Prefab.ReadAsset(Path, PrefabExtension, "GYPREFAB", Error) || !Capture(World, Error))
+	if (!Prefab.ReadPrefab(Path, Error))
+	{
+		return false;
+	}
+	std::vector<FPrefabActorDescription> Actors;
+	Actors.reserve(Prefab.Actors.size());
+	for (const auto& Record : Prefab.Actors)
+	{
+		auto& Actor = Actors.emplace_back();
+		Actor.Name = Record.Name;
+		Actor.Type = ActorTypes[static_cast<size_t>(Record.Type)];
+		Actor.Position = Record.Root.Position;
+		Actor.Scale = Record.Root.Scale;
+		Actor.bVisible = Record.bActorVisible && (!IsMesh(Record.Type) || Record.bVisible);
+		Actor.MeshAssetPath = Record.Mesh.AssetPath;
+		for (const auto& Material : Record.Materials)
+		{
+			Actor.MaterialAssetPaths.push_back(Material.AssetPath);
+		}
+		Actor.CollisionMode = static_cast<EBoxCollisionMode>(Record.CollisionMode);
+		if (Actor.CollisionMode != EBoxCollisionMode::Disabled)
+		{
+			const auto& Offset = Record.CollisionOffset;
+			const auto& Extents = Record.CollisionHalfExtents;
+			Actor.CollisionCenter = {
+				Actor.Position.x + Offset.x * Actor.Scale.x,
+				Actor.Position.y + Offset.y * Actor.Scale.y,
+				Actor.Position.z + Offset.z * Actor.Scale.z
+			};
+			Actor.CollisionHalfExtents = {
+				Extents.x * std::abs(Actor.Scale.x),
+				Extents.y * std::abs(Actor.Scale.y),
+				Extents.z * std::abs(Actor.Scale.z)
+			};
+		}
+		if (Record.Type == ELevelActorType::Box || Record.Type == ELevelActorType::Pawn)
+		{
+			Actor.bHasBoxGeometry = true;
+			const auto& Transform = Record.Component;
+			const auto& Size = Record.Mesh.Parameters; // Box geometry stores height, width, depth.
+			const float HalfWidth = static_cast<float>(Size[1]) * Transform.Scale.x * .5f;
+			const float HalfHeight = static_cast<float>(Size[0]) * Transform.Scale.y * .5f;
+			const float HalfDepth = static_cast<float>(Size[2]) * Transform.Scale.z * .5f;
+			const auto Origin = XMLoadFloat3(&Transform.Position);
+			const auto Right = XMLoadFloat3(&Transform.Right) * HalfWidth;
+			const auto Up = XMLoadFloat3(&Transform.Up) * HalfHeight;
+			const auto Forward = XMLoadFloat3(&Transform.Forward) * HalfDepth;
+			for (size_t Index = 0; Index < Actor.BoxGeometryCorners.size(); ++Index)
+			{
+				XMStoreFloat3(&Actor.BoxGeometryCorners[Index], Origin +
+					((Index & 1) ? Right : -Right) + ((Index & 2) ? Up : -Up) + ((Index & 4) ? Forward : -Forward));
+			}
+		}
+	}
+	Description = std::move(Actors);
+	return true;
+}
+
+bool CLevel::AppendPrefab(const CWorld& World, const fs::path& Path, const XMFLOAT3& Position,
+	std::vector<std::uint64_t>& NewIds, std::string& Error)
+{
+	NewIds.clear();
+	CLevel Prefab;
+	if (!Prefab.ReadPrefab(Path, Error) || !Capture(World, Error))
 	{
 		return false;
 	}

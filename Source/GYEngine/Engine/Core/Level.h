@@ -13,6 +13,26 @@ class CWorld;
 class GActorObject;
 struct FLevelActorRecord;
 
+#if EDITOR_ENGINE
+enum class EBoxCollisionMode;
+
+struct FPrefabActorDescription
+{
+	std::string Name;
+	std::string Type;
+	DirectX::XMFLOAT3 Position{};
+	DirectX::XMFLOAT3 Scale{};
+	std::string MeshAssetPath;
+	std::vector<std::string> MaterialAssetPaths;
+	EBoxCollisionMode CollisionMode{};
+	DirectX::XMFLOAT3 CollisionCenter{};
+	DirectX::XMFLOAT3 CollisionHalfExtents{};
+	std::array<DirectX::XMFLOAT3, 8> BoxGeometryCorners{};
+	bool bHasBoxGeometry = false;
+	bool bVisible = true;
+};
+#endif
+
 enum class EPlaceableActorType
 {
 	Actor, StaticMesh, Pawn, Camera, Cube, Sphere, Cylinder, Cone, Plane,
@@ -80,6 +100,8 @@ public:
 		const DirectX::XMFLOAT3& Offset, std::vector<std::uint64_t>& NewIds, std::string& Error);
 	static bool SavePrefab(const CWorld& World, const std::vector<GActorObject*>& Selected,
 		const std::filesystem::path& Path, std::string& Error);
+	static bool ReadPrefabDescription(const std::filesystem::path& Path,
+		std::vector<FPrefabActorDescription>& Description, std::string& Error);
 	bool AppendPrefab(const CWorld& World, const std::filesystem::path& Path,
 		const DirectX::XMFLOAT3& Position, std::vector<std::uint64_t>& NewIds, std::string& Error);
 	bool ReplaceStaticMesh(const CWorld& World, const GActorObject& Actor, const std::filesystem::path& Path,
@@ -96,6 +118,7 @@ private:
 #if EDITOR_ENGINE
 	bool AppendActorRecords(std::vector<FLevelActorRecord> Records, const DirectX::XMFLOAT3& Offset,
 		std::vector<std::uint64_t>& NewIds, std::string& Error);
+	bool ReadPrefab(const std::filesystem::path& Path, std::string& Error);
 #endif
 	bool Serialize(std::string& Text, std::string& Error, bool bForChangeDetection,
 		std::string_view Magic = "GYLEVEL") const;

@@ -534,6 +534,12 @@
         <ClCompile Include="EditorEngine\BrowseEditor\Preview\AssetPreviewEditor.cpp">
             <Filter>EditorEngine\BrowseEditor\Preview</Filter>
         </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Preview\PrefabAssetPreview.cpp">
+            <Filter>EditorEngine\BrowseEditor\Preview</Filter>
+        </ClCompile>
+        <ClCompile Include="EditorEngine\BrowseEditor\Preview\WaveAssetPreview.cpp">
+            <Filter>EditorEngine\BrowseEditor\Preview</Filter>
+        </ClCompile>
         <ClCompile Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewData.cpp">
             <Filter>EditorEngine\BrowseEditor\Preview</Filter>
         </ClCompile>
@@ -1276,6 +1282,12 @@
             <Filter>EditorEngine\BrowseEditor</Filter>
         </ClInclude>
         <ClInclude Include="EditorEngine\BrowseEditor\Preview\AssetPreviewEditor.h">
+            <Filter>EditorEngine\BrowseEditor\Preview</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Preview\PrefabAssetPreview.h">
+            <Filter>EditorEngine\BrowseEditor\Preview</Filter>
+        </ClInclude>
+        <ClInclude Include="EditorEngine\BrowseEditor\Preview\WaveAssetPreview.h">
             <Filter>EditorEngine\BrowseEditor\Preview</Filter>
         </ClInclude>
         <ClInclude Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewData.h">

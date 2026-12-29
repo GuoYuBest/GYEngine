@@ -4,21 +4,23 @@
 
 #include <filesystem>
 
+enum class EBrowserAssetKind { Package, Level, Wave, Prefab };
+
 struct FBrowserAssetEntry
 {
 	std::string Path;
 	ImportedAsset::EType Type = ImportedAsset::EType::NotImported;
-	bool bIsLevel = false;
+	EBrowserAssetKind Kind = EBrowserAssetKind::Package;
 
 	std::filesystem::path GetFilePath() const
 	{
-		return bIsLevel ? std::filesystem::u8path(Path) : std::filesystem::path(Path);
+		return Kind == EBrowserAssetKind::Package ? std::filesystem::path(Path) : std::filesystem::u8path(Path);
 	}
 };
 
 struct FFileDirectory : public std::enable_shared_from_this<FFileDirectory>
 {
-	// Package paths use native narrow encoding. Level paths use UTF-8 for the path-based launcher.
+	// Package paths use native narrow encoding for existing package readers. Loose paths use UTF-8.
 	std::vector<FBrowserAssetEntry> Assets;
 	std::string FileDirectory;
 

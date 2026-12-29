@@ -68,6 +68,8 @@
         <ClCompile Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\ToolButton\ObjectBlueprintToolButtonEditor.cpp" />
         <ClCompile Include="EditorEngine\BrowseEditor\BrowseEditor.cpp" />
         <ClCompile Include="EditorEngine\BrowseEditor\Preview\AssetPreviewEditor.cpp" />
+        <ClCompile Include="EditorEngine\BrowseEditor\Preview\PrefabAssetPreview.cpp" />
+        <ClCompile Include="EditorEngine\BrowseEditor\Preview\WaveAssetPreview.cpp" />
         <ClCompile Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewData.cpp" />
         <ClCompile Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewRenderer.cpp" />
         <ClCompile Include="EditorEngine\BrowseEditor\Preview\TextureAssetPreview.cpp" />
@@ -340,6 +342,8 @@
         <ClInclude Include="EditorEngine\BlueprintEditor\ObjectBlueprintEditor\ToolButton\ObjectBlueprintToolButtonEditor.h" />
         <ClInclude Include="EditorEngine\BrowseEditor\BrowseEditor.h" />
         <ClInclude Include="EditorEngine\BrowseEditor\Preview\AssetPreviewEditor.h" />
+        <ClInclude Include="EditorEngine\BrowseEditor\Preview\PrefabAssetPreview.h" />
+        <ClInclude Include="EditorEngine\BrowseEditor\Preview\WaveAssetPreview.h" />
         <ClInclude Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewData.h" />
         <ClInclude Include="EditorEngine\BrowseEditor\Preview\MeshAssetPreviewRenderer.h" />
         <ClInclude Include="EditorEngine\BrowseEditor\Preview\TextureAssetPreview.h" />

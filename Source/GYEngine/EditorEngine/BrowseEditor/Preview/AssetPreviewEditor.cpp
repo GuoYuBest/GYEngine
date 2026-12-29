@@ -1,7 +1,10 @@
 #include "AssetPreviewEditor.h"
 #include "MeshAssetPreviewData.h"
 #include "MeshAssetPreviewRenderer.h"
+#include "PrefabAssetPreview.h"
 #include "TextureAssetPreview.h"
+#include "WaveAssetPreview.h"
+#include "../Core/AssetFileDirectory.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,12 +16,13 @@ namespace
 {
 	struct FAssetPreviewTab
 	{
-		std::string Path;
+		FBrowserAssetEntry Asset;
 		std::wstring PathKey;
 		std::string Label;
-		ImportedAsset::EType Type;
 		std::unique_ptr<FTextureAssetPreview> Texture;
 		std::unique_ptr<FMeshAssetPreviewData> Mesh;
+		std::unique_ptr<FWaveAssetPreview> Wave;
+		std::unique_ptr<FPrefabAssetPreview> Prefab;
 		std::string LoadError;
 		std::string DrawError;
 		bool bOpen = true;
@@ -68,10 +72,26 @@ namespace
 		Tab.bTriedLoad = true;
 		try
 		{
-			if (Tab.Type == ImportedAsset::EType::Dds)
+			if (Tab.Asset.Kind == EBrowserAssetKind::Wave)
+			{
+				auto Wave = std::make_unique<FWaveAssetPreview>();
+				if (Wave->Load(Tab.Asset.GetFilePath(), Tab.LoadError))
+				{
+					Tab.Wave = std::move(Wave);
+				}
+			}
+			else if (Tab.Asset.Kind == EBrowserAssetKind::Prefab)
+			{
+				auto Prefab = std::make_unique<FPrefabAssetPreview>();
+				if (Prefab->Load(Tab.Asset.GetFilePath(), Tab.LoadError))
+				{
+					Tab.Prefab = std::move(Prefab);
+				}
+			}
+			else if (Tab.Asset.Type == ImportedAsset::EType::Dds)
 			{
 				auto Texture = std::make_unique<FTextureAssetPreview>();
-				if (Texture->Load(Tab.Path, Tab.LoadError))
+				if (Texture->Load(Tab.Asset.Path, Tab.LoadError))
 				{
 					Tab.Texture = std::move(Texture);
 				}
@@ -79,7 +99,7 @@ namespace
 			else
 			{
 				auto Mesh = std::make_unique<FMeshAssetPreviewData>();
-				if (Mesh->Load(Tab.Path, Tab.Type, Tab.LoadError) && !Mesh->GetVertices().empty())
+				if (Mesh->Load(Tab.Asset.Path, Tab.Asset.Type, Tab.LoadError) && !Mesh->GetVertices().empty())
 				{
 					Tab.Mesh = std::move(Mesh);
 					if (!FrameMesh(Tab))
@@ -94,7 +114,7 @@ namespace
 		{
 			Tab.LoadError = "Could not load preview data.";
 		}
-		if (!Tab.Texture && !Tab.Mesh && Tab.LoadError.empty())
+		if (!Tab.Texture && !Tab.Mesh && !Tab.Wave && !Tab.Prefab && Tab.LoadError.empty())
 		{
 			Tab.LoadError = "Could not open this asset for preview.";
 		}
@@ -406,14 +426,18 @@ void AssetPreviewEditor::Configure(D3D12_CPU_DESCRIPTOR_HANDLE CpuSrv, D3D12_GPU
 	PreviewGpuSrv = GpuSrv;
 }
 
-void AssetPreviewEditor::Open(const std::string& Path, ImportedAsset::EType Type)
+void AssetPreviewEditor::Open(const FBrowserAssetEntry& Asset)
 {
-	if (Type != ImportedAsset::EType::Dds && Type != ImportedAsset::EType::Obj && Type != ImportedAsset::EType::Fbx)
+	const bool bLoosePreview = Asset.Kind == EBrowserAssetKind::Wave || Asset.Kind == EBrowserAssetKind::Prefab;
+	const bool bPackagedPreview = Asset.Kind == EBrowserAssetKind::Package &&
+		(Asset.Type == ImportedAsset::EType::Dds || Asset.Type == ImportedAsset::EType::Obj ||
+			Asset.Type == ImportedAsset::EType::Fbx);
+	if (!bLoosePreview && !bPackagedPreview)
 	{
 		return;
 	}
 
-	const auto NativePath = std::filesystem::path(Path).lexically_normal();
+	const auto NativePath = Asset.GetFilePath().lexically_normal();
 	const auto Tab = std::find_if(Tabs.begin(), Tabs.end(), [&NativePath](const FAssetPreviewTab& Entry)
 	{
 		return Entry.bOpen && CompareStringOrdinal(Entry.PathKey.c_str(), -1, NativePath.c_str(), -1, TRUE) == CSTR_EQUAL;
@@ -429,10 +453,9 @@ void AssetPreviewEditor::Open(const std::string& Path, ImportedAsset::EType Type
 	else
 	{
 		auto& Entry = Tabs.emplace_back();
-		Entry.Path = Path;
+		Entry.Asset = Asset;
 		Entry.PathKey = NativePath.native();
 		Entry.Label = NativePath.filename().u8string() + "###Asset_" + std::to_string(++NextTabId);
-		Entry.Type = Type;
 	}
 	bWindowOpen = true;
 	bFocusRequested = true;
@@ -455,6 +478,7 @@ void AssetPreviewEditor::Draw(float DeltaTime)
 		ImGui::SetNextWindowFocus();
 		bFocusRequested = false;
 	}
+	FWaveAssetPreview* ActiveWave = nullptr;
 	if (ImGui::Begin("Asset Preview", &bWindowOpen) && ImGui::BeginTabBar("Open assets"))
 	{
 		for (auto& Tab : Tabs)
@@ -482,11 +506,38 @@ void AssetPreviewEditor::Draw(float DeltaTime)
 			{
 				DrawMesh(Tab, DeltaTime);
 			}
+			else if (Tab.Wave && Tab.bOpen && bWindowOpen)
+			{
+				ActiveWave = Tab.Wave.get();
+				Tab.Wave->Draw();
+			}
+			else if (Tab.Prefab)
+			{
+				Tab.Prefab->Draw();
+			}
 			ImGui::EndTabItem();
 		}
 		ImGui::EndTabBar();
 	}
 	ImGui::End();
+	for (auto& Tab : Tabs)
+	{
+		if (Tab.Wave && Tab.Wave.get() != ActiveWave)
+		{
+			Tab.Wave->Stop();
+		}
+	}
+}
+
+void AssetPreviewEditor::StopAudio()
+{
+	for (auto& Tab : Tabs)
+	{
+		if (Tab.Wave)
+		{
+			Tab.Wave->Stop();
+		}
+	}
 }
 
 void AssetPreviewEditor::Shutdown()
