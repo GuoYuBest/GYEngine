@@ -14,6 +14,7 @@
 #include <climits>
 #include <cmath>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <string_view>
 
@@ -186,6 +187,13 @@ struct FProjectScript::FState
 			!BindFunction(EngineObject, L"getPlayerMoveInput", &GetPlayerMoveInput) ||
 			!BindFunction(EngineObject, L"setDefaultPlayerMovementEnabled", &SetDefaultPlayerMovementEnabled) ||
 			!BindFunction(EngineObject, L"setPlayerCamera", &SetPlayerCamera) ||
+			!BindFunction(EngineObject, L"getPlayerPosition", &GetPlayerPosition) ||
+			!BindFunction(EngineObject, L"isRunnerGrounded", &IsRunnerGrounded) ||
+			!BindFunction(EngineObject, L"jumpRunner", &JumpRunner) ||
+			!BindFunction(EngineObject, L"resetRunner", &ResetRunner) ||
+			!BindFunction(EngineObject, L"setRunnerPaused", &SetRunnerPaused) ||
+			!BindFunction(EngineObject, L"hasEnteredTrigger", &HasEnteredTrigger) ||
+			!BindFunction(EngineObject, L"isOverlappingTrigger", &IsOverlappingTrigger) ||
 			!SetProperty(Global, L"GYEngine", EngineObject))
 		{
 			Error = "Could not bind the game script API.";
@@ -633,6 +641,116 @@ struct FProjectScript::FState
 			}
 			return Self.MakeBoolean(Self.World.GetPlayerController().SetCamera(Name));
 		});
+	}
+
+	static JsValueRef CALLBACK GetPlayerPosition(JsValueRef, bool bConstruct, JsValueRef*,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 0, L"getPlayerPosition expects no arguments.", [&]
+		{
+			JsValueRef Object = JS_INVALID_REFERENCE;
+			auto* Pawn = Self.World.GetPlayerController().GetControlledPawn();
+			if (!Pawn)
+			{
+				Self.Api.JsGetNullValue(&Object);
+				return Object;
+			}
+			if (Self.Api.JsCreateObject(&Object) != JsNoError)
+			{
+				return JS_INVALID_REFERENCE;
+			}
+			const auto& Position = Pawn->GetPosition();
+			const wchar_t* Names[] = { L"x", L"y", L"z" };
+			const float Values[] = { Position.x, Position.y, Position.z };
+			for (size_t Index = 0; Index < std::size(Names); ++Index)
+			{
+				JsValueRef Value = JS_INVALID_REFERENCE;
+				if (Self.Api.JsDoubleToNumber(Values[Index], &Value) != JsNoError ||
+					!Self.SetProperty(Object, Names[Index], Value))
+				{
+					return JS_INVALID_REFERENCE;
+				}
+			}
+			return Object;
+		});
+	}
+
+	static JsValueRef CALLBACK IsRunnerGrounded(JsValueRef, bool bConstruct, JsValueRef*,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 0, L"isRunnerGrounded expects no arguments.", [&]
+		{
+			const auto* Pawn = Self.World.GetPlayerController().GetControlledPawn();
+			return Self.MakeBoolean(Pawn && Pawn->GetRunnerMovement().bEnabled && Pawn->GetRunnerMovement().IsGrounded());
+		});
+	}
+
+	static JsValueRef CALLBACK JumpRunner(JsValueRef, bool bConstruct, JsValueRef*,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 0, L"jumpRunner expects no arguments.", [&]
+		{
+			return Self.MakeBoolean(Self.World.GetPlayerController().RequestRunnerJump());
+		});
+	}
+
+	static JsValueRef CALLBACK ResetRunner(JsValueRef, bool bConstruct, JsValueRef*,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 0, L"resetRunner expects no arguments.", [&]
+		{
+			return Self.MakeBoolean(Self.World.GetPlayerController().ResetRunner());
+		});
+	}
+
+	static JsValueRef CALLBACK SetRunnerPaused(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		auto& Self = *static_cast<FState*>(State);
+		constexpr auto SignatureError = L"setRunnerPaused expects a boolean.";
+		return Self.CallEngineFunction(bConstruct, ArgumentCount, 1, SignatureError, [&]
+		{
+			bool bPaused = false;
+			if (Self.Api.JsBooleanToBool(Arguments[1], &bPaused) != JsNoError)
+			{
+				Self.Raise(SignatureError);
+				return JS_INVALID_REFERENCE;
+			}
+			return Self.MakeBoolean(Self.World.GetPlayerController().SetRunnerPaused(bPaused));
+		});
+	}
+
+	JsValueRef QueryTrigger(bool bConstruct, JsValueRef* Arguments, unsigned short ArgumentCount,
+		std::wstring_view SignatureError, bool (FPlayerController::*Query)(std::string_view) const)
+	{
+		return CallEngineFunction(bConstruct, ArgumentCount, 1, SignatureError, [&]
+		{
+			const auto Name = GetString(Arguments[1]);
+			if (Name.empty())
+			{
+				Raise(SignatureError);
+				return JS_INVALID_REFERENCE;
+			}
+			return MakeBoolean((World.GetPlayerController().*Query)(Name));
+		});
+	}
+
+	static JsValueRef CALLBACK HasEnteredTrigger(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		return static_cast<FState*>(State)->QueryTrigger(bConstruct, Arguments, ArgumentCount,
+			L"hasEnteredTrigger expects a nonempty trigger name.", &FPlayerController::HasEnteredTrigger);
+	}
+
+	static JsValueRef CALLBACK IsOverlappingTrigger(JsValueRef, bool bConstruct, JsValueRef* Arguments,
+		unsigned short ArgumentCount, void* State)
+	{
+		return static_cast<FState*>(State)->QueryTrigger(bConstruct, Arguments, ArgumentCount,
+			L"isOverlappingTrigger expects a nonempty trigger name.", &FPlayerController::IsOverlappingTrigger);
 	}
 
 	CWorld& World;

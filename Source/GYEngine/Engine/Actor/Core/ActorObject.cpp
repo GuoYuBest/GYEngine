@@ -116,6 +116,11 @@ XMFLOAT3& GActorObject::GetPosition()
 	return RootComponent->GetPosition();
 }
 
+const XMFLOAT3& GActorObject::GetPosition() const
+{
+	return RootComponent->GetPosition();
+}
+
 XMFLOAT3& GActorObject::GetForwardVector()
 {
 	return RootComponent->GetForwardVector();

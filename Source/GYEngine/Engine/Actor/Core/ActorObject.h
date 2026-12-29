@@ -1,5 +1,6 @@
 #pragma once
 #include "../../EngineMinimal.h"
+#include "../../Component/BoxCollisionComponent.h"
 #include "CoreObject/CoreMinimalObject.h"
 #include "ActorObject.CodeReflection.h"
 
@@ -20,6 +21,8 @@ public:
 
 	void GetBoundingBox(BoundingBox &OutBoundingBox);
 	BoundingBox GetBoundingBox();
+	CBoxCollisionComponent& GetBoxCollision() { return BoxCollision; }
+	const CBoxCollisionComponent& GetBoxCollision() const { return BoxCollision; }
 
 public:
 	virtual void OnInitialize();
@@ -55,6 +58,7 @@ public:
 
 public:
 	XMFLOAT3& GetPosition();
+	const XMFLOAT3& GetPosition() const;
 	frotator GetRotation()const;
 
 	CDIAPER(CodeType = PureFunction, Category = "Actor")
@@ -66,4 +70,6 @@ public:
 	XMFLOAT3& GetRightVector();
 	XMFLOAT3& GetUPVector();
 
+private:
+	CBoxCollisionComponent BoxCollision;
 };

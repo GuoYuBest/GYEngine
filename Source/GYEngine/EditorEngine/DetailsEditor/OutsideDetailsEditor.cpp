@@ -8,6 +8,7 @@
 #include "../../Engine/Actor/Light/RectLight.h"
 #include "../../Engine/Actor/Light/SpotLight.h"
 #include "../../Engine/Actor/Pawn.h"
+#include "../../Engine/Actor/TriggerVolume.h"
 #include "../../Engine/Component/Light/RectLightComponent.h"
 #include "../../Engine/Core/World.h"
 #include "../../Engine/Mesh/Core/Mesh.h"
@@ -27,7 +28,7 @@ namespace
 	constexpr float MaximumLightValue = 1.e8f;
 	constexpr float MaximumConeAngle = 89.f;
 
-	bool DrawLightValue(const char* Label, float& Value, float Step, float Minimum, float Maximum,
+	bool DrawFloatValue(const char* Label, float& Value, float Step, float Minimum, float Maximum,
 		const char* Format = "%.6g")
 	{
 		float EditedValue = Value;
@@ -38,6 +39,64 @@ namespace
 		}
 		Value = std::clamp(EditedValue, Minimum, Maximum);
 		return true;
+	}
+
+	void DrawBoxValue(const char* Label, XMFLOAT3& Value, float Minimum)
+	{
+		float Edited[] = { Value.x, Value.y, Value.z };
+		constexpr float Maximum = 1.e8f;
+		if (ImGui::DragFloat3(Label, Edited, .05f, Minimum, Maximum, "%.6g", ImGuiSliderFlags_AlwaysClamp) &&
+			std::isfinite(Edited[0]) && std::isfinite(Edited[1]) && std::isfinite(Edited[2]))
+		{
+			Value = { std::clamp(Edited[0], Minimum, Maximum), std::clamp(Edited[1], Minimum, Maximum),
+				std::clamp(Edited[2], Minimum, Maximum) };
+		}
+	}
+
+	void DrawBoxCollisionDetails(CBoxCollisionComponent& Collision, bool bTrigger, bool bRunner)
+	{
+		if (!ImGui::CollapsingHeader("Box Collision", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			return;
+		}
+		if (bTrigger)
+		{
+			ImGui::TextUnformatted("Mode: Overlap");
+		}
+		else
+		{
+			int Mode = static_cast<int>(Collision.Mode);
+			if (ImGui::Combo("Mode", &Mode, "Disabled\0Block\0"))
+			{
+				Collision.Mode = static_cast<EBoxCollisionMode>(Mode);
+			}
+		}
+		if (bRunner && Collision.Mode == EBoxCollisionMode::Disabled)
+		{
+			ImGui::TextDisabled("Runner still uses this box for movement and triggers.");
+		}
+		if (Collision.Mode != EBoxCollisionMode::Disabled || bRunner)
+		{
+			DrawBoxValue("Half Extents", Collision.HalfExtents, .001f);
+			DrawBoxValue("Center Offset", Collision.Offset, -1.e8f);
+			ImGui::TextDisabled("Axis-aligned. Extents and offset follow actor scale.");
+		}
+	}
+
+	void DrawRunnerDetails(CRunnerMovementComponent& Runner)
+	{
+		if (!ImGui::CollapsingHeader("Runner Movement", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			return;
+		}
+		ImGui::Checkbox("Enable Runner", &Runner.bEnabled);
+		if (Runner.bEnabled)
+		{
+			constexpr float Maximum = 1.e8f;
+			DrawFloatValue("Run Speed", Runner.RunSpeed, .1f, 0.f, Maximum);
+			DrawFloatValue("Jump Speed", Runner.JumpSpeed, .1f, .001f, Maximum);
+			DrawFloatValue("Gravity", Runner.Gravity, .1f, .001f, Maximum);
+		}
 	}
 
 	void DrawLightDetails(GLight& Light)
@@ -65,7 +124,7 @@ namespace
 		}
 		auto* Rect = dynamic_cast<GRectLight*>(&Light);
 		float Distance = Range->GetEndAttenuation();
-		if (DrawLightValue("Range", Distance, .1f, 0.f, MaximumLightValue))
+		if (DrawFloatValue("Range", Distance, .1f, 0.f, MaximumLightValue))
 		{
 			Range->SetEndAttenuation(Distance);
 			if (!Rect)
@@ -82,7 +141,7 @@ namespace
 		{
 			float FalloffStart = Range->GetStartAttenuation();
 			const float Limit = std::isfinite(Distance) ? std::clamp(Distance, 0.f, MaximumLightValue) : 0.f;
-			if (DrawLightValue("Falloff Start", FalloffStart, .1f, 0.f, Limit))
+			if (DrawFloatValue("Falloff Start", FalloffStart, .1f, 0.f, Limit))
 			{
 				Range->SetStartAttenuation(FalloffStart);
 			}
@@ -93,13 +152,13 @@ namespace
 			float Inner = Spot->GetConicalInnerCorner();
 			float Outer = Spot->GetConicalOuterCorner();
 			const float InnerLimit = std::isfinite(Outer) ? std::clamp(Outer, 0.f, MaximumConeAngle) : MaximumConeAngle;
-			if (DrawLightValue("Inner Cone Angle", Inner, .25f, 0.f, InnerLimit, "%.2f deg"))
+			if (DrawFloatValue("Inner Cone Angle", Inner, .25f, 0.f, InnerLimit, "%.2f deg"))
 			{
 				Spot->SetConicalInnerCorner(Inner);
 			}
 			const float CurrentInner = Spot->GetConicalInnerCorner();
 			const float OuterLimit = std::isfinite(CurrentInner) ? std::clamp(CurrentInner, 0.f, MaximumConeAngle) : 0.f;
-			if (DrawLightValue("Outer Cone Angle", Outer, .25f, OuterLimit, MaximumConeAngle, "%.2f deg"))
+			if (DrawFloatValue("Outer Cone Angle", Outer, .25f, OuterLimit, MaximumConeAngle, "%.2f deg"))
 			{
 				Spot->SetConicalOuterCorner(Outer);
 			}
@@ -109,8 +168,8 @@ namespace
 			const auto* RectComponent = static_cast<const CRectLightComponent*>(Component);
 			float Width = 2.f * RectComponent->GetHalfWidth();
 			float Height = 2.f * RectComponent->GetHalfHeight();
-			const bool bWidthChanged = DrawLightValue("Width", Width, .1f, .01f, 1000.f);
-			const bool bHeightChanged = DrawLightValue("Height", Height, .1f, .01f, 1000.f);
+			const bool bWidthChanged = DrawFloatValue("Width", Width, .1f, .01f, 1000.f);
+			const bool bHeightChanged = DrawFloatValue("Height", Height, .1f, .01f, 1000.f);
 			if (bWidthChanged || bHeightChanged)
 			{
 				Rect->SetDimensions(Width, Height);
@@ -172,6 +231,8 @@ void FOutsideDetailsEditor::DrawEditor(float DeltaTime)
 					{
 						World->SetStartupActor(Pawn, bStartup);
 					}
+					DrawRunnerDetails(Pawn->GetRunnerMovement());
+					DrawBoxCollisionDetails(Pawn->GetBoxCollision(), false, Pawn->GetRunnerMovement().bEnabled);
 				}
 				else if (auto* Camera = dynamic_cast<GCameraActor*>(Actor))
 				{
@@ -194,6 +255,11 @@ void FOutsideDetailsEditor::DrawEditor(float DeltaTime)
 				else if (CLevel::CanReplaceStaticMesh(*Actor))
 				{
 					DrawStaticMeshDetails(*Actor);
+					DrawBoxCollisionDetails(Actor->GetBoxCollision(), false, false);
+				}
+				else if (auto* Trigger = dynamic_cast<GTriggerVolume*>(Actor))
+				{
+					DrawBoxCollisionDetails(Trigger->GetBoxCollision(), true, false);
 				}
 				if (auto* Mesh = dynamic_cast<GMesh*>(Actor); Mesh && CanApplyMaterialAssetToMesh(*Mesh))
 				{

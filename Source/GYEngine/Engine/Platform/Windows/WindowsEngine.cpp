@@ -1120,6 +1120,7 @@ bool CWindowsEngine::VerifyPlayBaseline(std::string& Error)
 		PlayPosition.x += 10.f;
 		(*PlayActor)->SetPosition(PlayPosition);
 		constexpr float FrameDelta = 1.f / 60.f;
+		World->GetPlayerController().UpdateRunner(false, FrameDelta);
 		TickSceneObjects(FrameDelta);
 		UpdateLevelBaselineViewport();
 		RenderingEngine->UpdateCalculations(FrameDelta, LightingBaselineViewport);
@@ -1309,6 +1310,7 @@ void CWindowsEngine::Tick(float DeltaTime)
 	{
 		constexpr float FixedDelta = 1.f / 60.f;
 #if !EDITOR_ENGINE
+		World->GetPlayerController().UpdateRunner(false, FixedDelta);
 		World->TickProjectScript(FixedDelta);
 #endif
 		RenderingEngine->UpdateCalculations(FixedDelta, LightingBaselineViewport);
@@ -1340,7 +1342,9 @@ void CWindowsEngine::Tick(float DeltaTime)
 	{
 		const float ForwardInput = static_cast<float>(ViewportInput::IsKeyDown('W')) - ViewportInput::IsKeyDown('S');
 		const float RightInput = static_cast<float>(ViewportInput::IsKeyDown('D')) - ViewportInput::IsKeyDown('A');
-		World->GetPlayerController().SetMoveInput(ForwardInput, RightInput, DeltaTime);
+		auto& Player = World->GetPlayerController();
+		Player.SetMoveInput(ForwardInput, RightInput, DeltaTime);
+		Player.UpdateRunner(ViewportInput::IsKeyDown(VK_SPACE), DeltaTime);
 	}
 	TickSceneObjects(DeltaTime);
 

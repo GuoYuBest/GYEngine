@@ -660,6 +660,9 @@
         <ClCompile Include="Engine\Actor\Pawn.cpp">
             <Filter>Engine\Actor</Filter>
         </ClCompile>
+        <ClCompile Include="Engine\Actor\TriggerVolume.cpp">
+            <Filter>Engine\Actor</Filter>
+        </ClCompile>
         <ClCompile Include="Engine\Actor\Light\Core\Light.cpp">
             <Filter>Engine\Actor\Light\Core</Filter>
         </ClCompile>
@@ -709,6 +712,12 @@
             <Filter>Engine\Component\Input</Filter>
         </ClCompile>
         <ClCompile Include="Engine\Component\InputComponent.cpp">
+            <Filter>Engine\Component</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\RunnerMovementComponent.cpp">
+            <Filter>Engine\Component</Filter>
+        </ClCompile>
+        <ClCompile Include="Engine\Component\BoxCollisionComponent.cpp">
             <Filter>Engine\Component</Filter>
         </ClCompile>
         <ClCompile Include="Engine\Component\Light\Core\LightComponent.cpp">
@@ -1398,6 +1407,9 @@
         <ClInclude Include="Engine\Actor\Pawn.h">
             <Filter>Engine\Actor</Filter>
         </ClInclude>
+        <ClInclude Include="Engine\Actor\TriggerVolume.h">
+            <Filter>Engine\Actor</Filter>
+        </ClInclude>
         <ClInclude Include="Engine\Actor\Light\Core\Light.h">
             <Filter>Engine\Actor\Light\Core</Filter>
         </ClInclude>
@@ -1447,6 +1459,12 @@
             <Filter>Engine\Component\Input</Filter>
         </ClInclude>
         <ClInclude Include="Engine\Component\InputComponent.h">
+            <Filter>Engine\Component</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\RunnerMovementComponent.h">
+            <Filter>Engine\Component</Filter>
+        </ClInclude>
+        <ClInclude Include="Engine\Component\BoxCollisionComponent.h">
             <Filter>Engine\Component</Filter>
         </ClInclude>
         <ClInclude Include="Engine\Component\Light\Core\LightComponent.h">

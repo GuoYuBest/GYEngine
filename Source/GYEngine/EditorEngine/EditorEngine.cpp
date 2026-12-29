@@ -13,6 +13,8 @@
 #if EDITOR_ENGINE
 #include "../Common/OperationHandleSelectManage.h"
 #include "../Engine/Actor/Light/Core/Light.h"
+#include "../Engine/Actor/Pawn.h"
+#include "../Engine/Actor/TriggerVolume.h"
 #include "../Engine/Collision/CollisionSceneQuery.h"
 #include "../Engine/Component/Light/Core/LightComponent.h"
 #include "../Engine/Core/Camera.h"
@@ -66,7 +68,8 @@ namespace
 			{ "Actor", EPlaceableActorType::Actor },
 			{ "Static Mesh", EPlaceableActorType::StaticMesh },
 			{ "Pawn", EPlaceableActorType::Pawn },
-			{ "Camera", EPlaceableActorType::Camera }
+			{ "Camera", EPlaceableActorType::Camera },
+			{ "Trigger Volume", EPlaceableActorType::TriggerVolume }
 		}, Lights[] = {
 			{ "Directional Light", EPlaceableActorType::DirectionalLight },
 			{ "Point Light", EPlaceableActorType::PointLight },
@@ -171,6 +174,72 @@ namespace
 			ImGui::Begin(Name);
 			ImGui::End();
 		}
+	}
+
+	void DrawViewportCollisionBoxes(const CWorld& World, const ImVec2& ClipMin, const ImVec2& ClipMax)
+	{
+		const auto* Camera = World.GetCamera();
+		if (!Camera || Camera->GetWidth() <= 0 || Camera->GetHeight() <= 0)
+		{
+			return;
+		}
+		const auto ViewProjection = XMLoadFloat4x4(&Camera->ViewMatrix) * XMLoadFloat4x4(&Camera->ProjectMatrix);
+		const auto Origin = ImGui::GetMainViewport()->Pos;
+		const auto* Selected = FOperationHandleSelectManage::Get()->GetSelectedActor();
+		auto* Draw = ImGui::GetWindowDrawList();
+		Draw->PushClipRect(ClipMin, ClipMax, true);
+		for (const auto* Actor : World.GetActors())
+		{
+			if (!Actor || !Actor->IsLevelActor() || Actor->IsPeriodOfDestruction())
+			{
+				continue;
+			}
+			const bool bTrigger = dynamic_cast<const GTriggerVolume*>(Actor) != nullptr;
+			const auto* Pawn = dynamic_cast<const GPawn*>(Actor);
+			const auto& Collision = Actor->GetBoxCollision();
+			if (!bTrigger && (Actor != Selected ||
+				(Collision.Mode == EBoxCollisionMode::Disabled && !(Pawn && Pawn->GetRunnerMovement().bEnabled))))
+			{
+				continue;
+			}
+			const auto Bounds = Collision.GetBounds(*Actor);
+			if (!CBoxCollisionComponent::HasVolume(Bounds))
+			{
+				continue;
+			}
+			XMFLOAT4 Corners[8];
+			for (unsigned Index = 0; Index < 8; ++Index)
+			{
+				const XMFLOAT3 Point{
+					Bounds.Center.x + (Index & 1 ? Bounds.Extents.x : -Bounds.Extents.x),
+					Bounds.Center.y + (Index & 2 ? Bounds.Extents.y : -Bounds.Extents.y),
+					Bounds.Center.z + (Index & 4 ? Bounds.Extents.z : -Bounds.Extents.z)
+				};
+				XMStoreFloat4(&Corners[Index], XMVector3Transform(XMLoadFloat3(&Point), ViewProjection));
+			}
+			const auto Project = [&](const XMFLOAT4& Point)
+			{
+				return ImVec2(Origin.x + (0.5f + 0.5f * Point.x / Point.w) * Camera->GetWidth(),
+					Origin.y + (0.5f - 0.5f * Point.y / Point.w) * Camera->GetHeight());
+			};
+			const auto IsVisible = [](const XMFLOAT4& Point)
+			{
+				return Point.w > 0.f && Point.z >= 0.f && Point.z <= Point.w;
+			};
+			const ImU32 Color = bTrigger ? IM_COL32(80, 230, 180, 195) : IM_COL32(255, 195, 80, 235);
+			for (unsigned Index = 0; Index < 8; ++Index)
+			{
+				for (unsigned Axis = 1; Axis < 8; Axis <<= 1)
+				{
+					if ((Index & Axis) == 0 && IsVisible(Corners[Index]) && IsVisible(Corners[Index | Axis]))
+					{
+						Draw->AddLine(Project(Corners[Index]), Project(Corners[Index | Axis]), Color,
+							Actor == Selected ? 2.f : 1.f);
+					}
+				}
+			}
+		}
+		Draw->PopClipRect();
 	}
 
 	void DrawLightGlyph(ImDrawList& Draw, ELightType Type, ImVec2 Center, float Scale, ImU32 Color)
@@ -673,7 +742,9 @@ void CEditorEngine::DrawWorkspace()
 				HandleActorPlacementDrop(*SceneNode, *Engine);
 				if (const auto* World = Engine->GetWorld(); World && SceneNode->IsEmpty())
 				{
-					DrawViewportLightBadges(*World, ScenePosition, ImVec2(ScenePosition.x + SceneSize.x, ScenePosition.y + SceneSize.y));
+					const ImVec2 SceneEnd(ScenePosition.x + SceneSize.x, ScenePosition.y + SceneSize.y);
+					DrawViewportCollisionBoxes(*World, ScenePosition, SceneEnd);
+					DrawViewportLightBadges(*World, ScenePosition, SceneEnd);
 				}
 			}
 		}

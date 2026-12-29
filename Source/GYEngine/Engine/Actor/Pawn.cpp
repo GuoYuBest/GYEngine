@@ -3,6 +3,11 @@
 #include <algorithm>
 #include <cmath>
 
+GPawn::GPawn()
+{
+	GetBoxCollision().HalfExtents = DefaultCollisionHalfExtents;
+}
+
 bool GPawn::Move(float ForwardInput, float RightInput, float DeltaTime)
 {
 	if (!std::isfinite(ForwardInput) || !std::isfinite(RightInput) || !std::isfinite(DeltaTime) ||

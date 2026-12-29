@@ -3,6 +3,7 @@
 #include "World.h"
 #include "../Actor/CameraActor.h"
 #include "../Actor/Pawn.h"
+#include "../Actor/TriggerVolume.h"
 #include "Core/ImportedAsset.h"
 #include "Core/Path/EnginePath.h"
 #include "../Actor/Light/ParallelLight.h"
@@ -52,15 +53,16 @@ namespace
 	constexpr size_t MaxText = 1024;
 	constexpr unsigned LegacyLevelVersion = 1;
 	constexpr unsigned SkyLightLevelVersion = 2;
+	constexpr unsigned GameplayLevelVersion = 3;
 
 	enum class ELevelActorType
 	{
 		Box, Plane, Sphere, Cylinder, Cone, Pyramid, Torus, Pipe, StaticMesh, SkinnedMesh, Sky,
-		DirectionalLight, PointLight, SpotLight, RectLight, Fog, Actor, Pawn, Camera, Unsupported
+		DirectionalLight, PointLight, SpotLight, RectLight, Fog, Actor, Pawn, Camera, TriggerVolume, Unsupported
 	};
 	constexpr std::array<std::string_view, static_cast<size_t>(ELevelActorType::Unsupported)> ActorTypes{
 		"box", "plane", "sphere", "cylinder", "cone", "pyramid", "torus", "pipe", "static-mesh", "skinned-mesh", "sky",
-		"directional-light", "point-light", "spot-light", "rect-light", "fog", "actor", "pawn", "camera"
+		"directional-light", "point-light", "spot-light", "rect-light", "fog", "actor", "pawn", "camera", "trigger-volume"
 	};
 
 #if EDITOR_ENGINE
@@ -158,6 +160,13 @@ struct FLevelActorRecord
 	bool bLightMesh = false;
 	bool bStartup = false;
 	float FieldOfViewDegrees = 45.f;
+	int CollisionMode = static_cast<int>(EBoxCollisionMode::Disabled);
+	XMFLOAT3 CollisionHalfExtents{1.f, 1.f, 1.f};
+	XMFLOAT3 CollisionOffset{};
+	bool bRunnerEnabled = false;
+	float RunSpeed = CRunnerMovementComponent{}.RunSpeed;
+	float JumpSpeed = CRunnerMovementComponent{}.JumpSpeed;
+	float Gravity = CRunnerMovementComponent{}.Gravity;
 #if EDITOR_ENGINE
 	bool bReplacingStaticMesh = false;
 #endif
@@ -595,7 +604,21 @@ namespace
 	bool ValidActor(const FLevelActorRecord& Actor)
 	{
 		if (Actor.Type == ELevelActorType::Unsupported || Actor.Name.empty() || !ValidText(Actor.Name) ||
-			!ValidTransform(Actor.Root))
+			!ValidTransform(Actor.Root) ||
+			Actor.CollisionMode < static_cast<int>(EBoxCollisionMode::Disabled) ||
+			Actor.CollisionMode > static_cast<int>(EBoxCollisionMode::Overlap) ||
+			!ValidVector(Actor.CollisionHalfExtents) || !ValidVector(Actor.CollisionOffset) ||
+			Actor.CollisionHalfExtents.x <= 0.f || Actor.CollisionHalfExtents.y <= 0.f || Actor.CollisionHalfExtents.z <= 0.f ||
+			!ValidNumbers(Actor.RunSpeed, Actor.JumpSpeed, Actor.Gravity) ||
+			Actor.RunSpeed < 0.f || Actor.JumpSpeed <= 0.f || Actor.Gravity <= 0.f)
+		{
+			return false;
+		}
+		if (Actor.Type == ELevelActorType::TriggerVolume)
+		{
+			return Actor.CollisionMode == static_cast<int>(EBoxCollisionMode::Overlap);
+		}
+		if (Actor.CollisionMode == static_cast<int>(EBoxCollisionMode::Overlap))
 		{
 			return false;
 		}
@@ -629,6 +652,20 @@ namespace
 		}
 		return ValidNumbers(Actor.FogColor.r, Actor.FogColor.g, Actor.FogColor.b, Actor.FogColor.a,
 			Actor.FogStart, Actor.FogRange, Actor.FogHeight, Actor.FogTransparency);
+	}
+
+	bool HasGameplayData(const FLevelActorRecord& Actor)
+	{
+		const FLevelActorRecord Defaults;
+		const auto& DefaultExtents = Actor.Type == ELevelActorType::Pawn ?
+			GPawn::DefaultCollisionHalfExtents : Defaults.CollisionHalfExtents;
+		return Actor.CollisionMode != Defaults.CollisionMode ||
+			Actor.CollisionHalfExtents.x != DefaultExtents.x ||
+			Actor.CollisionHalfExtents.y != DefaultExtents.y ||
+			Actor.CollisionHalfExtents.z != DefaultExtents.z ||
+			Actor.CollisionOffset.x != 0.f || Actor.CollisionOffset.y != 0.f || Actor.CollisionOffset.z != 0.f ||
+			Actor.bRunnerEnabled || Actor.RunSpeed != Defaults.RunSpeed ||
+			Actor.JumpSpeed != Defaults.JumpSpeed || Actor.Gravity != Defaults.Gravity;
 	}
 
 	struct FLevelWriter
@@ -725,7 +762,7 @@ namespace
 				A.Start, A.End, A.InnerAngle, A.OuterAngle, A.Width, A.Height, A.bAnimatePosition, A.PointPhase, A.bLightMesh) &&
 				(!A.bLightMesh || ExchangeTransform(File, A.LightMesh));
 		}
-		if (A.Type == ELevelActorType::Actor)
+		if (A.Type == ELevelActorType::Actor || A.Type == ELevelActorType::TriggerVolume)
 		{
 			return true;
 		}
@@ -737,7 +774,14 @@ namespace
 			A.FogStart, A.FogRange, A.FogHeight, A.FogTransparency);
 	}
 
-	bool ReadActor(FLevelReader& File, FLevelActorRecord& Actor)
+	template<class FArchive, class FActor>
+	bool ExchangeGameplay(FArchive& File, FActor& A)
+	{
+		return File.Fields(A.CollisionMode, A.CollisionHalfExtents, A.CollisionOffset) &&
+			(A.Type != ELevelActorType::Pawn || File.Fields(A.bRunnerEnabled, A.RunSpeed, A.JumpSpeed, A.Gravity));
+	}
+
+	bool ReadActor(FLevelReader& File, FLevelActorRecord& Actor, unsigned Version)
 	{
 		std::string Kind;
 		if (!(File.Stream >> Kind))
@@ -750,7 +794,12 @@ namespace
 			return false;
 		}
 		Actor.Type = static_cast<ELevelActorType>(Found - ActorTypes.begin());
-		if (!ExchangeActor(File, Actor))
+		if (Version < GameplayLevelVersion && Actor.Type == ELevelActorType::Pawn)
+		{
+			Actor.CollisionHalfExtents = GPawn::DefaultCollisionHalfExtents;
+		}
+		if ((Actor.Type == ELevelActorType::TriggerVolume && Version < GameplayLevelVersion) ||
+			!ExchangeActor(File, Actor) || (Version == GameplayLevelVersion && !ExchangeGameplay(File, Actor)))
 		{
 			return false;
 		}
@@ -851,7 +900,7 @@ namespace
 			typeid(GBoxMesh), typeid(GPlaneMesh), typeid(GSphereMesh), typeid(GCylinderMesh), typeid(GConeMesh),
 			typeid(GPyramidMesh), typeid(GTorusMesh), typeid(GPipeMesh), typeid(GCustomMesh), typeid(GSkinnedMesh),
 			typeid(GSky), typeid(GParallelLight), typeid(GPointLight), typeid(GSpotLight), typeid(GRectLight), typeid(GFog),
-			typeid(GActorObject), typeid(GPawn), typeid(GCameraActor)
+			typeid(GActorObject), typeid(GPawn), typeid(GCameraActor), typeid(GTriggerVolume)
 		};
 		return static_cast<ELevelActorType>(std::find(NativeTypes.begin(), NativeTypes.end(), std::type_index(typeid(Actor))) -
 			NativeTypes.begin());
@@ -1445,6 +1494,18 @@ bool CLevel::Capture(const CWorld& World, std::string& Error)
 		A.Type = GetActorType(*Instance);
 		A.Name = Instance->GetName();
 		A.Root = CaptureTransform(*Instance->GetRootComponent());
+		const auto& Collision = Instance->GetBoxCollision();
+		A.CollisionMode = static_cast<int>(Collision.Mode);
+		A.CollisionHalfExtents = Collision.HalfExtents;
+		A.CollisionOffset = Collision.Offset;
+		if (A.Type == ELevelActorType::Pawn)
+		{
+			const auto& Runner = static_cast<const GPawn&>(*Instance).GetRunnerMovement();
+			A.bRunnerEnabled = Runner.bEnabled;
+			A.RunSpeed = Runner.RunSpeed;
+			A.JumpSpeed = Runner.JumpSpeed;
+			A.Gravity = Runner.Gravity;
+		}
 		if (IsMesh(A.Type))
 		{
 			if (!CaptureMesh(static_cast<GMesh&>(*Instance), A, Error))
@@ -1466,7 +1527,7 @@ bool CLevel::Capture(const CWorld& World, std::string& Error)
 			A.bStartup = Camera.IsStartupCamera();
 			A.FieldOfViewDegrees = Camera.GetFieldOfViewDegrees();
 		}
-		else if (A.Type != ELevelActorType::Actor)
+		else if (A.Type != ELevelActorType::Actor && A.Type != ELevelActorType::TriggerVolume)
 		{
 			Error = "This actor type cannot yet be saved in a Level: " + A.Name;
 			return false;
@@ -1517,7 +1578,8 @@ bool CLevel::Serialize(std::string& Text, std::string& Error, bool bForChangeDet
 	}
 	std::ostringstream Stream;
 	Stream.imbue(std::locale::classic());
-	const unsigned Version = SavedSettings.SkyLightIntensity == 1.f ? LegacyLevelVersion : SkyLightLevelVersion;
+	const unsigned Version = std::any_of(Actors.begin(), Actors.end(), HasGameplayData) ? GameplayLevelVersion :
+		SavedSettings.SkyLightIntensity == 1.f ? LegacyLevelVersion : SkyLightLevelVersion;
 	Stream << std::setprecision(std::numeric_limits<double>::max_digits10) << "GYLEVEL " << Version << '\n';
 	FLevelWriter File{Stream};
 	if (!ExchangeSettings(File, SavedSettings, Version))
@@ -1540,7 +1602,7 @@ bool CLevel::Serialize(std::string& Text, std::string& Error, bool bForChangeDet
 			Record = &Stationary;
 		}
 		Stream << ActorTypes[static_cast<size_t>(A.Type)];
-		if (!ExchangeActor(File, *Record))
+		if (!ExchangeActor(File, *Record) || (Version == GameplayLevelVersion && !ExchangeGameplay(File, *Record)))
 		{
 			Error = "Could not write Level actor: " + A.Name;
 			return false;
@@ -1591,7 +1653,7 @@ bool CLevel::Load(const fs::path& Path, std::string& Error)
 	std::string Magic;
 	unsigned Version = 0;
 	if (!(Stream >> Magic >> Version) || Magic != "GYLEVEL" ||
-		(Version != LegacyLevelVersion && Version != SkyLightLevelVersion))
+		(Version != LegacyLevelVersion && Version != SkyLightLevelVersion && Version != GameplayLevelVersion))
 	{
 		Error = "Invalid or unsupported Level file format.";
 		return false;
@@ -1611,7 +1673,7 @@ bool CLevel::Load(const fs::path& Path, std::string& Error)
 	for (size_t Index = 0; Index < Count; ++Index)
 	{
 		auto& Actor = LoadedActors[Index];
-		if (!ReadActor(File, Actor))
+		if (!ReadActor(File, Actor, Version))
 		{
 			Error = "Invalid or unsupported Level actor record " + std::to_string(Index + 1) + ".";
 			return false;
@@ -1675,9 +1737,10 @@ bool CLevel::Populate(CWorld& World, std::string& Error) const
 		{
 			Instance = PopulateFog(World, A);
 		}
-		else if (A.Type == ELevelActorType::Actor)
+		else if (A.Type == ELevelActorType::Actor || A.Type == ELevelActorType::TriggerVolume)
 		{
-			Instance = World.CreateActorObject<GActorObject>();
+			Instance = A.Type == ELevelActorType::TriggerVolume ?
+				World.CreateActorObject<GTriggerVolume>() : World.CreateActorObject<GActorObject>();
 			ApplyTransform(*Instance->GetRootComponent(), A.Root);
 		}
 		else if (A.Type == ELevelActorType::Camera)
@@ -1697,6 +1760,18 @@ bool CLevel::Populate(CWorld& World, std::string& Error) const
 			return false;
 		}
 		Instance->Rename(A.Name);
+		auto& Collision = Instance->GetBoxCollision();
+		Collision.Mode = static_cast<EBoxCollisionMode>(A.CollisionMode);
+		Collision.HalfExtents = A.CollisionHalfExtents;
+		Collision.Offset = A.CollisionOffset;
+		if (A.Type == ELevelActorType::Pawn)
+		{
+			auto& Runner = static_cast<GPawn&>(*Instance).GetRunnerMovement();
+			Runner.bEnabled = A.bRunnerEnabled;
+			Runner.RunSpeed = A.RunSpeed;
+			Runner.JumpSpeed = A.JumpSpeed;
+			Runner.Gravity = A.Gravity;
+		}
 	}
 	return true;
 }

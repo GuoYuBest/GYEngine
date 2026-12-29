@@ -1,6 +1,8 @@
 #pragma once
 
+#include <DirectXMath.h>
 #include <string_view>
+#include <vector>
 
 class CWorld;
 class GCameraActor;
@@ -19,7 +21,7 @@ public:
 
 	void Initialize();
 	bool Possess(std::string_view PawnName);
-	void Unpossess() { ControlledPawn = nullptr; }
+	void Unpossess();
 	GPawn* GetControlledPawn() const;
 
 	FPlayerMoveInput GetMoveInput() const { return MoveInput; }
@@ -27,12 +29,21 @@ public:
 	void SetDefaultMovementEnabled(bool bEnabled) { bDefaultMovementEnabled = bEnabled; }
 	bool Move(float Forward, float Right, float DeltaSeconds);
 	bool SetRotation(float Pitch, float Yaw, float Roll);
+	void UpdateRunner(bool bJumpDown, float DeltaSeconds);
+	bool RequestRunnerJump();
+	bool ResetRunner();
+	bool SetRunnerPaused(bool bPaused);
+	bool HasEnteredTrigger(std::string_view Name) const;
+	bool IsOverlappingTrigger(std::string_view Name) const;
 
 	bool SetCamera(std::string_view CameraName);
 	bool IsActiveCamera(const GCameraActor& Camera) const;
 
 private:
 	void ActivateCamera(GCameraActor& Camera);
+	void AssignPawn(GPawn* Pawn);
+	void ClearTriggers();
+	void RecordPlayerPosition(const GPawn& Pawn);
 
 	CWorld& World;
 	// Actors are owned by World and the controller's choices live only in this world.
@@ -40,4 +51,10 @@ private:
 	GCameraActor* ActiveCamera = nullptr;
 	FPlayerMoveInput MoveInput;
 	bool bDefaultMovementEnabled = true;
+	bool bJumpWasDown = false;
+	bool bJumpRequested = false;
+	bool bRunnerPaused = false;
+	DirectX::XMFLOAT3 RunnerStartPosition{};
+	DirectX::XMFLOAT4 RunnerStartRotation{};
+	std::vector<DirectX::XMFLOAT3> PlayerPath;
 };

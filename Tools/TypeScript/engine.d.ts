@@ -8,6 +8,12 @@ interface GYPlayerMoveInput {
     right: number;
 }
 
+interface GYPosition {
+    x: number;
+    y: number;
+    z: number;
+}
+
 declare const GYEngine: {
     registerGame(game: GYGameScript): void;
     setActorRotation(name: string, pitch: number, yaw: number, roll: number): boolean;
@@ -25,4 +31,17 @@ declare const GYEngine: {
     setDefaultPlayerMovementEnabled(enabled: boolean): void;
     /** Select a uniquely named Camera in the current level as the player's view. */
     setPlayerCamera(name: string): boolean;
+    /** Read the controlled Pawn's world position, or null when no Pawn is controlled. */
+    getPlayerPosition(): GYPosition | null;
+    isRunnerGrounded(): boolean;
+    /** Request a grounded jump on the next gameplay update. */
+    jumpRunner(): boolean;
+    /** Restore the runner's starting transform and clear transient running state. */
+    resetRunner(): boolean;
+    /** Pause or resume the controlled runner. */
+    setRunnerPaused(paused: boolean): boolean;
+    /** True during the gameplay update in which the Pawn entered the named trigger. */
+    hasEnteredTrigger(name: string): boolean;
+    /** True while the controlled Pawn overlaps the named trigger. */
+    isOverlappingTrigger(name: string): boolean;
 };

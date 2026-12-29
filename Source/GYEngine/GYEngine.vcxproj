@@ -110,6 +110,7 @@
         <ClCompile Include="EditorEngine\ToolbarEditor\ToolbarEditor.cpp" />
         <ClCompile Include="Engine\Actor\Core\ActorObject.cpp" />
         <ClCompile Include="Engine\Actor\Pawn.cpp" />
+        <ClCompile Include="Engine\Actor\TriggerVolume.cpp" />
         <ClCompile Include="Engine\Actor\Light\Core\Light.cpp" />
         <ClCompile Include="Engine\Actor\Light\Core\RangeLight.cpp" />
         <ClCompile Include="Engine\Actor\Light\ParallelLight.cpp" />
@@ -127,6 +128,8 @@
         <ClCompile Include="Engine\Component\Input\Input.cpp" />
         <ClCompile Include="Engine\Component\Input\InputType.cpp" />
         <ClCompile Include="Engine\Component\InputComponent.cpp" />
+        <ClCompile Include="Engine\Component\RunnerMovementComponent.cpp" />
+        <ClCompile Include="Engine\Component\BoxCollisionComponent.cpp" />
         <ClCompile Include="Engine\Component\Light\Core\LightComponent.cpp" />
         <ClCompile Include="Engine\Component\Light\Core\LightConstantBuffer.cpp" />
         <ClCompile Include="Engine\Component\Light\Core\RangeLightComponent.cpp" />
@@ -380,6 +383,7 @@
         <ClInclude Include="Engine\Actor\Core\ActorObject.h" />
         <ClInclude Include="Engine\Actor\CameraActor.h" />
         <ClInclude Include="Engine\Actor\Pawn.h" />
+        <ClInclude Include="Engine\Actor\TriggerVolume.h" />
         <ClInclude Include="Engine\Actor\Light\Core\Light.h" />
         <ClInclude Include="Engine\Actor\Light\Core\RangeLight.h" />
         <ClInclude Include="Engine\Actor\Light\ParallelLight.h" />
@@ -397,6 +401,8 @@
         <ClInclude Include="Engine\Component\Input\Input.h" />
         <ClInclude Include="Engine\Component\Input\InputType.h" />
         <ClInclude Include="Engine\Component\InputComponent.h" />
+        <ClInclude Include="Engine\Component\RunnerMovementComponent.h" />
+        <ClInclude Include="Engine\Component\BoxCollisionComponent.h" />
         <ClInclude Include="Engine\Component\Light\Core\LightComponent.h" />
         <ClInclude Include="Engine\Component\Light\Core\LightConstantBuffer.h" />
         <ClInclude Include="Engine\Component\Light\Core\LightType.h" />

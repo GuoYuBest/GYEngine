@@ -10,6 +10,7 @@
 #include "../Debug/Log/SimpleLog.h"
 #include "Core/Path/EnginePath.h"
 #if EDITOR_ENGINE
+#include "../Actor/TriggerVolume.h"
 #include "../Actor/Light/ParallelLight.h"
 #include "../Actor/Light/PointLight.h"
 #include "../Actor/Light/RectLight.h"
@@ -380,6 +381,11 @@ GActorObject* CWorld::PlaceActor(EPlaceableActorType Type, const DirectX::XMFLOA
 		ActorPosition = {0.f, 0.f, 0.f};
 		break;
 	}
+	case EPlaceableActorType::TriggerVolume:
+		Actor = CreateActorObject<GTriggerVolume>();
+		Label = "Trigger Volume";
+		ActorPosition.y += Actor->GetBoxCollision().HalfExtents.y;
+		break;
 	}
 	if (!Actor)
 	{

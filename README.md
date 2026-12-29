@@ -139,6 +139,17 @@ GYEngine.registerGame({
 });
 ```
 
+### 搭建跑酷赛道
+
+1. 在 **Windows → Place Actors** 中放置数个 Cube。选中平台，在 **DetailsEditor → Box Collision** 中把 **Mode** 设为 **Block**，调整 **Half Extents** 和 **Center Offset**。相邻平台之间留出缺口。
+2. 放置 Pawn，将它摆在第一个平台上，朝向赛道，启用 **Control on Start** 和 **Runner Movement → Enable Runner**。在 Details 调整 **Run Speed**、**Jump Speed** 和 **Gravity**，让玩家的碰撞盒底面位于起跑平台上表面。
+3. 在赛道末端放置 **Trigger Volume** 并设置范围。记下它在 **OutLine** 中的实际名称，供脚本查找。用普通网格摆放游戏内可见的终点标记。放置 Camera 并启用 **Use on Start**，使赛道处于画面内。
+4. 保存关卡，进入 **Play**。跑酷 Pawn 自动前进，按空格跳跃。关卡也可作为项目启动关卡打包。
+
+编辑视口以线框显示触发区和选中的碰撞体。可以从 **OutLine** 选中触发区。盒子的尺寸和偏移随 Actor 缩放，碰撞盒保持世界坐标轴对齐。
+
+项目脚本可以用 `getPlayerPosition()` 判断掉落，用 `hasEnteredTrigger("Trigger Volume")` 查询第一个触发区的进入事件，再用 `setRunnerPaused(true)` 暂停角色。调用 `resetRunner()` 可把受控跑酷 Pawn 恢复到接管时的起始位置和朝向并恢复跑动。脚本还可以调用 `isOverlappingTrigger(name)` 查询当前重叠、`isRunnerGrounded()` 查询落地，以及 `jumpRunner()` 请求跳跃。通关、失败后的操作和显示由游戏项目定义。
+
 ## 打包 Windows 编辑器
 
 在安装了 C++ 桌面开发工作负载、Windows SDK 和 Git LFS 的 Windows 开发机上，使用 MSBuild 17.8 或更新版本执行以下命令。
