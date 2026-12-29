@@ -201,6 +201,8 @@ GYEngine.registerGame({
 
 [Samples/TwoLevelRunner](Samples/TwoLevelRunner/) 是一份可编辑、可打包的完整示例。第一关 **Auto Run** 使用自动跑和固定相机，第二关 **Free Run** 使用 WASD 移动和跟随相机。每关限时 30 秒。按空格跳跃，掉落或超时后按 R 重开。Esc 暂停，菜单使用 Tab 和 Enter。第一关通关后选择 **Continue to Free Run**。进度写入游戏的 `Saved/GameSaves`，下次打开游戏仍可从第一关的暂停菜单选择 **Free Run**。
 
+黄色线标出各缺口的建议起跳位置。第二关先沿白色箭头靠右，再在黄色线附近按空格。小视口中，路线提示显示在左下角，按键说明和计时显示在左上角。
+
 | 文件或目录 | 用途 |
 | --- | --- |
 | `Content/Levels/AutoRun.gylevel`、`FreeRun.gylevel` | 两条赛道、玩家、相机和终点触发区。 |

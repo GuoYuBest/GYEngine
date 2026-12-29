@@ -14,12 +14,12 @@ interface MenuButton {
 const autoRun: Course = {
     path: "Levels/AutoRun.gylevel",
     title: "1 / 2   Auto Run",
-    controls: "Auto-run  |  Space jump  |  Esc pause  |  R restart"
+    controls: "Space jump | Esc pause | R restart"
 };
 const freeRun: Course = {
     path: "Levels/FreeRun.gylevel",
     title: "2 / 2   Free Run",
-    controls: "WASD move  |  Space jump  |  Esc pause  |  R restart"
+    controls: "WASD move | Space jump | Esc pause | R restart"
 };
 const timeLimitSeconds = 30;
 const fallHeight = -4;
@@ -38,8 +38,8 @@ function showTime(): void {
         return;
     }
     shownSeconds = wholeSeconds;
-    GYEngine.setHudText("timer", "Time  " + wholeSeconds + " s", "topLeft", 18, 84, 18);
-    GYEngine.setHudProgress("time-bar", wholeSeconds / timeLimitSeconds, "topLeft", 18, 115, 166, 8);
+    GYEngine.setHudText("timer", "Time  " + wholeSeconds + " s", "topLeft", 18, 93, 18);
+    GYEngine.setHudProgress("time-bar", wholeSeconds / timeLimitSeconds, "topLeft", 18, 128, 166, 8);
 }
 
 function showRun(): void {
@@ -48,27 +48,27 @@ function showRun(): void {
     if (course === null) {
         return;
     }
-    GYEngine.setHudText("course", course.title, "topLeft", 18, 15, 24);
-    GYEngine.setHudText("controls", course.controls, "topLeft", 18, 53, 17);
+    GYEngine.setHudText("course", course.title, "topLeft", 18, 14, 24);
+    GYEngine.setHudText("controls", course.controls, "topLeft", 18, 58, 17);
     if (course === freeRun) {
-        GYEngine.setHudText("route", "Follow the arrows to the right lane.", "topRight", -18, 15, 17);
+        GYEngine.setHudText("route", "Follow the arrows to the right lane.", "bottomLeft", 18, -16, 17);
     }
     showTime();
 }
 
 function showMenu(title: string, detail: string, buttons: MenuButton[]): void {
     GYEngine.clearHud();
-    GYEngine.setHudText("status", title, "center", 0, -128, 36);
-    GYEngine.setHudText("detail", detail, "center", 0, -81, 18);
+    GYEngine.setHudText("status", title, "center", 0, -105, 34);
+    GYEngine.setHudText("detail", detail, "center", 0, -62, 17);
     for (let index = 0; index < buttons.length; ++index) {
         const button = buttons[index];
-        GYEngine.setHudButton(button.id, button.label, "center", 0, -31 + index * 40, 22);
+        GYEngine.setHudButton(button.id, button.label, "center", 0, -21 + index * 38, 22);
     }
-    GYEngine.setHudText("menu-controls", "Tab select  |  Enter confirm  |  R restart", "center", 0, 119, 16);
+    GYEngine.setHudText("menu-controls", "Tab select | Enter confirm | R restart", "center", 0, 93, 16);
 }
 
 function showError(message: string): void {
-    GYEngine.setHudText("notice", message, "center", 0, 153, 18);
+    GYEngine.setHudText("notice", message, "center", 0, 126, 16);
 }
 
 function pauseRun(): void {
@@ -110,7 +110,7 @@ function clearRun(): void {
             { id: "retry", label: "Replay Auto Run" }
         ]);
         if (!saved) {
-            showError("Progress could not be saved. You can still continue.");
+            showError("Save failed. You can still continue.");
         }
     } else {
         showMenu("Free Run Clear", "You reached the end of Free Run.", [
