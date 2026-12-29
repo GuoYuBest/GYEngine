@@ -1,5 +1,6 @@
 #include "ActorObjectDetailsMapping.h"
 #include "../../../Engine/Actor/Core/ActorObject.h"
+#include "../../../Engine/Component/Light/RectLightComponent.h"
 #include "../../../Engine/Component/TransformationComponent.h"
 #include "../Core/RegisterDetailsMapping.h"
 
@@ -27,7 +28,8 @@ void FActorObjectDetailsMapping::DrawComponentTree(CComponent* InComponent, int 
 
 	if (bNodeOpen)
 	{
-		FRegisterDetailsMapping::UpdatePropertyWidget(InComponent->GetNativeClass().Property);
+		const char* HiddenCategory = dynamic_cast<CRectLightComponent*>(InComponent) ? "Lighting" : "";
+		FRegisterDetailsMapping::UpdatePropertyWidget(InComponent->GetNativeClass().Property, HiddenCategory);
 
 		for (auto* Child : InComponent->GetChildrens())
 		{

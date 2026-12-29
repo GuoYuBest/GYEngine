@@ -15,7 +15,7 @@ public:
 
 	static bool UpdateClassWidget(CCoreMinimalObject* InObject);
 	static bool HasEditableProperties(CPropertyObject* InProperty);
-	static bool UpdatePropertyWidget(CPropertyObject* InProperty);
+	static bool UpdatePropertyWidget(CPropertyObject* InProperty, const char* HiddenCategory = "");
 	static bool UpdatePropertyWidgetNoCategory(CPropertyObject* InProperty);
 	static bool UpdatePropertyWidgetKeyValue(CPropertyObject* InProperty);
 	static CPropertyObject* UpdatePropertyWidgetElement(CPropertyObject* InProperty);

@@ -3,19 +3,116 @@
 #include "../EditorEngine.h"
 #include "../../Common/OperationHandleSelectManage.h"
 #include "../../Engine/Actor/CameraActor.h"
-#include "../../Engine/Actor/Light/Core/Light.h"
+#include "../../Engine/Actor/Light/RectLight.h"
+#include "../../Engine/Actor/Light/SpotLight.h"
 #include "../../Engine/Actor/Pawn.h"
-#include "../../Engine/Component/Light/Core/LightComponent.h"
+#include "../../Engine/Component/Light/RectLightComponent.h"
 #include "../../Engine/Core/World.h"
 #include "../../Engine/Mesh/Core/Mesh.h"
 #include "../../Engine/Platform/Windows/WindowsEngine.h"
 
+#include <algorithm>
 #include <cmath>
 #include <string_view>
 #include <utility>
 
 namespace
 {
+	// Match the finite numeric limit accepted by Level files.
+	constexpr float MaximumLightValue = 1.e8f;
+	constexpr float MaximumConeAngle = 89.f;
+
+	bool DrawLightValue(const char* Label, float& Value, float Step, float Minimum, float Maximum,
+		const char* Format = "%.6g")
+	{
+		float EditedValue = Value;
+		if (!ImGui::DragFloat(Label, &EditedValue, Step, Minimum, Maximum, Format, ImGuiSliderFlags_AlwaysClamp) ||
+			!std::isfinite(EditedValue))
+		{
+			return false;
+		}
+		Value = std::clamp(EditedValue, Minimum, Maximum);
+		return true;
+	}
+
+	void DrawLightDetails(GLight& Light)
+	{
+		auto* Component = const_cast<CLightComponent*>(Light.GetLightComponent());
+		if (!Component || !ImGui::CollapsingHeader("Lighting", ImGuiTreeNodeFlags_DefaultOpen))
+		{
+			return;
+		}
+
+		const auto& Current = Component->GetLightIntensity();
+		float Intensity[] = { Current.x, Current.y, Current.z };
+		if (ImGui::DragFloat3("Light Intensity (RGB)", Intensity, .05f, 0.f, MaximumLightValue, "%.6g",
+			ImGuiSliderFlags_AlwaysClamp) && std::isfinite(Intensity[0]) && std::isfinite(Intensity[1]) &&
+			std::isfinite(Intensity[2]))
+		{
+			Light.SetLightIntensity(fvector_3d(std::clamp(Intensity[0], 0.f, MaximumLightValue),
+				std::clamp(Intensity[1], 0.f, MaximumLightValue), std::clamp(Intensity[2], 0.f, MaximumLightValue)));
+		}
+
+		auto* Range = dynamic_cast<GRangeLight*>(&Light);
+		if (!Range)
+		{
+			return;
+		}
+		auto* Rect = dynamic_cast<GRectLight*>(&Light);
+		float Distance = Range->GetEndAttenuation();
+		if (DrawLightValue("Range", Distance, .1f, 0.f, MaximumLightValue))
+		{
+			Range->SetEndAttenuation(Distance);
+			if (!Rect)
+			{
+				const float Start = Range->GetStartAttenuation();
+				const float ClampedStart = std::isfinite(Start) ? std::clamp(Start, 0.f, Distance) : 0.f;
+				if (ClampedStart != Start)
+				{
+					Range->SetStartAttenuation(ClampedStart);
+				}
+			}
+		}
+		if (!Rect)
+		{
+			float FalloffStart = Range->GetStartAttenuation();
+			const float Limit = std::isfinite(Distance) ? std::clamp(Distance, 0.f, MaximumLightValue) : 0.f;
+			if (DrawLightValue("Falloff Start", FalloffStart, .1f, 0.f, Limit))
+			{
+				Range->SetStartAttenuation(FalloffStart);
+			}
+		}
+
+		if (auto* Spot = dynamic_cast<GSpotLight*>(&Light))
+		{
+			float Inner = Spot->GetConicalInnerCorner();
+			float Outer = Spot->GetConicalOuterCorner();
+			const float InnerLimit = std::isfinite(Outer) ? std::clamp(Outer, 0.f, MaximumConeAngle) : MaximumConeAngle;
+			if (DrawLightValue("Inner Cone Angle", Inner, .25f, 0.f, InnerLimit, "%.2f deg"))
+			{
+				Spot->SetConicalInnerCorner(Inner);
+			}
+			const float CurrentInner = Spot->GetConicalInnerCorner();
+			const float OuterLimit = std::isfinite(CurrentInner) ? std::clamp(CurrentInner, 0.f, MaximumConeAngle) : 0.f;
+			if (DrawLightValue("Outer Cone Angle", Outer, .25f, OuterLimit, MaximumConeAngle, "%.2f deg"))
+			{
+				Spot->SetConicalOuterCorner(Outer);
+			}
+		}
+		else if (Rect)
+		{
+			const auto* RectComponent = static_cast<const CRectLightComponent*>(Component);
+			float Width = 2.f * RectComponent->GetHalfWidth();
+			float Height = 2.f * RectComponent->GetHalfHeight();
+			const bool bWidthChanged = DrawLightValue("Width", Width, .1f, .01f, 1000.f);
+			const bool bHeightChanged = DrawLightValue("Height", Height, .1f, .01f, 1000.f);
+			if (bWidthChanged || bHeightChanged)
+			{
+				Rect->SetDimensions(Width, Height);
+			}
+		}
+	}
+
 	void CollectStaticMeshAssets(const FFileDirectory& Directory, const std::filesystem::path& Content,
 		std::vector<std::filesystem::path>& Assets)
 	{
@@ -78,22 +175,13 @@ void FOutsideDetailsEditor::DrawEditor(float DeltaTime)
 						Camera->SetFieldOfViewDegrees(FieldOfView);
 					}
 				}
+				else if (auto* Light = dynamic_cast<GLight*>(Actor))
+				{
+					DrawLightDetails(*Light);
+				}
 				else if (CLevel::CanReplaceStaticMesh(*Actor))
 				{
 					DrawStaticMeshDetails(*Actor);
-				}
-				ImGui::PopID();
-			}
-			if (auto* Light = dynamic_cast<GLight*>(Actor); Light && Light->GetLightComponent())
-			{
-				const auto& Current = const_cast<CLightComponent*>(Light->GetLightComponent())->GetLightIntensity();
-				float Intensity[] = { Current.x, Current.y, Current.z };
-				ImGui::PushID(Light->GetGuidString().c_str());
-				if (ImGui::InputFloat3("Light Intensity (RGB)", Intensity, "%.6g") &&
-					std::isfinite(Intensity[0]) && std::isfinite(Intensity[1]) && std::isfinite(Intensity[2]))
-				{
-					Light->SetLightIntensity(fvector_3d(std::fmax(Intensity[0], 0.f),
-						std::fmax(Intensity[1], 0.f), std::fmax(Intensity[2], 0.f)));
 				}
 				ImGui::PopID();
 			}

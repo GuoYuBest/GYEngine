@@ -175,7 +175,15 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageEdi
 | Spot Light | 聚光灯，适合手电筒、舞台射灯等锥形光束。 |
 | Rect Light | 矩形面光源，适合窗光、灯板和柔光箱。 |
 
-灯光在 **Place Actors → Lights** 下。可直接点击视口中的灯光图标选中对应 Actor，再调整位置、朝向和 **Light Intensity (RGB)**。图标在 Play 时隐藏，灯光随关卡保存。
+灯光在 **Place Actors → Lights** 下。点击视口中的灯光图标或大纲中的灯光，进入 **DetailsEditor → Lighting**。拖动数值可调整，按住 Ctrl 单击可直接输入。编辑会即时更新照明，保存关卡时一并保存。视口图标在 Play 时隐藏。
+
+| 灯光属性 | 适用对象和含义 |
+| --- | --- |
+| Light Intensity (RGB) | 四种灯光都可调。三个非负通道共同控制光强和颜色。 |
+| Range | 点光源、聚光灯、矩形面光源的最大照射距离，单位为场景单位。 |
+| Falloff Start | 点光源和聚光灯的衰减起点，单位为场景单位，不能大于 Range。 |
+| Inner / Outer Cone Angle | 聚光灯从中心轴量起的内外锥角，单位为度。两个角之间为光束边缘的过渡区。 |
+| Width / Height | 矩形面光源的发光面宽高，单位为场景单位。 |
 
 已有场景可以从 **Place Actors → Environment → Sky Sphere** 拖入一个天空球。天空球使用引擎自带的默认天空，可随关卡保存并在 Play 和独立游戏中显示。
 

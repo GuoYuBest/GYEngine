@@ -88,12 +88,12 @@ bool FRegisterDetailsMapping::HasEditableProperties(CPropertyObject* InProperty)
 	return false;
 }
 
-bool FRegisterDetailsMapping::UpdatePropertyWidget(CPropertyObject* InProperty)
+bool FRegisterDetailsMapping::UpdatePropertyWidget(CPropertyObject* InProperty, const char* HiddenCategory)
 {
 	std::map<std::string, std::vector<CPropertyObject*>> Categories;
 	for (auto* Property = InProperty; Property; Property = dynamic_cast<CPropertyObject*>(Property->Nest))
 	{
-		if (const auto* Category = FindEditableCategory(*Property))
+		if (const auto* Category = FindEditableCategory(*Property); Category && *Category != HiddenCategory)
 		{
 			Categories[*Category].push_back(Property);
 		}
