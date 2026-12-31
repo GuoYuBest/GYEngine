@@ -145,6 +145,7 @@ if (-not $CrtFiles.Count) {
 }
 
 $ShaderAssets = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+$GameRenderPipeline = 'forward'
 if ($bGamePackage) {
     $CookOptions = $ReleaseOptions + '-p:GYPackageCook=true'
     $CookProperties = Get-BuildProperties $CookOptions
@@ -169,12 +170,15 @@ if ($bGamePackage) {
         }
     }
     if ($ProjectFile) {
-        $Startup = @(Invoke-ProjectCooker 'Resolving the project startup level' {
+        $Launch = @(Invoke-ProjectCooker 'Reading project startup settings' {
             param($Receipt)
-            '--get-project-startup "{0}" "{1}"' -f $ProjectFile.FullName, $Receipt
+            '--get-project-launch "{0}" "{1}"' -f $ProjectFile.FullName, $Receipt
         })
-        if ($Startup.Count -ne 1) { throw 'Expected one project startup level.' }
-        $GameAssetPath = Get-LevelAssetPath $Startup[0]
+        if ($Launch.Count -ne 2 -or $Launch[1] -cnotin @('forward', 'deferred')) {
+            throw 'Expected a project startup level and a supported render pipeline.'
+        }
+        $GameAssetPath = Get-LevelAssetPath $Launch[0]
+        $GameRenderPipeline = $Launch[1]
     }
     $GameAssetManifest = Join-Path $AssetProjectRoot 'GameAssets.txt'
     $Manifests = @()
@@ -283,13 +287,8 @@ try {
             if ($null -ne $GameInputBytes) {
                 Add-PackageBytes $Archive 'InputActions.txt' $GameInputBytes
             }
-            $Startup = $Archive.CreateEntry('GameStartup.txt').Open()
-            try {
-                $StartupBytes = [Text.Encoding]::UTF8.GetBytes($GameAssetPath + "`n")
-                $Startup.Write($StartupBytes, 0, $StartupBytes.Length)
-            } finally {
-                $Startup.Dispose()
-            }
+            $StartupBytes = [Text.Encoding]::UTF8.GetBytes("$GameAssetPath`n$GameRenderPipeline`n")
+            Add-PackageBytes $Archive 'GameStartup.txt' $StartupBytes
         } else {
             $EditorTools = @('Tools/BakeIndoorCorner.py', 'Tools/BuildGameScripts.ps1', 'Tools/GenerateGameSolution.ps1',
                 'Tools/TypeScript/tsconfig.json', 'Tools/TypeScript/engine.d.ts', 'Tools/TypeScript/main.ts')

@@ -164,6 +164,18 @@ void FRenderLayer::DrawObject(float DeltaTime,std::weak_ptr<FRenderingData>& InW
 
 			for (auto& Tmp : InRenderingData->Sections)
 			{
+				if (RC == RC_ForwardOpaque || RC == RC_DeferredOpaque)
+				{
+					const auto* Materials = InRenderingData->Mesh->GetMaterials();
+					const auto MaterialIndex = static_cast<size_t>(Tmp.MatrealIndex);
+					const auto* Material = Materials && MaterialIndex < Materials->size() ? (*Materials)[MaterialIndex] : nullptr;
+					const bool bDeferred = DisplayStatus == TriangleDisplay && Material && Material->GetMaterialType() == EMaterialType::PBR;
+					if (bDeferred != (RC == RC_DeferredOpaque))
+					{
+						continue;
+					}
+				}
+
 				//每个对象相对首地址的偏移
 				D3D12_GPU_VIRTUAL_ADDRESS VAddress =
 					FirstVirtualMeshAddress + Tmp.MeshObjectIndex * MeshOffset;
@@ -172,6 +184,10 @@ void FRenderLayer::DrawObject(float DeltaTime,std::weak_ptr<FRenderingData>& InW
 
 				//真正的绘制
 				RecordDrawCall(DisplayStatus == TriangleDisplay ? Tmp.IndexSize / 3 : 0);
+				if (RC == RC_DeferredOpaque)
+				{
+					++RenderLayerManage->DeferredGeometryDrawCalls;
+				}
 				GetGraphicsCommandList()->DrawIndexedInstanced(
 					Tmp.IndexSize,//顶点数量
 					1,//绘制实例数量
@@ -282,6 +298,12 @@ void FRenderLayer::DrawMesh(float DeltaTime, ERenderingConditions RC)
 	{
 		DrawObject(DeltaTime, InRenderingData, RC);
 	}
+}
+
+void FRenderLayer::BindGeometryShader(D3D12_GRAPHICS_PIPELINE_STATE_DESC& Pipeline) const
+{
+	Pipeline.VS = { VertexShader.GetBufferPointer(), VertexShader.GetBufferSize() };
+	Pipeline.InputLayout = { InputElementDesc.data(), static_cast<UINT>(InputElementDesc.size()) };
 }
 
 std::wstring FRenderLayer::BuildShadersPaths(const std::wstring& InShadersHLSLName)

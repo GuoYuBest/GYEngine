@@ -51,6 +51,7 @@ public:
 
 	//渲染 不包含设置PSO
 	virtual void DrawMesh(float DeltaTime,ERenderingConditions RC = ERenderingConditions::RC_None);
+	void BindGeometryShader(D3D12_GRAPHICS_PIPELINE_STATE_DESC& Pipeline) const;
 public:
 	std::wstring BuildShadersPaths(const std::wstring& InShadersHLSLName);
 public:

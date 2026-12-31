@@ -232,6 +232,10 @@ bool CDirectXRenderingEngine::BeginSceneUpload()
 int CDirectXRenderingEngine::PostInitialize()
 {
 	MeshManage->BuildMesh();
+	if (!CheckRenderResult(MeshManage->GetRenderingPipeline()->GetDeferredBuildResult(), "Build deferred render pipeline"))
+	{
+		return 1;
+	}
 
 #if EDITOR_ENGINE
 	if (bEditorRenderingEnabled && !CheckRenderResult(EditorPipeline.Initialize(), "Initialize editor rendering"))
@@ -334,6 +338,10 @@ bool CDirectXRenderingEngine::FinishSceneReplacement()
 	if (FAILED(Result))
 	{
 		Engine_Log_Error("Could not record Level rendering resources (HRESULT 0x%08X).", static_cast<unsigned int>(Result));
+		return false;
+	}
+	if (FAILED(MeshManage->GetRenderingPipeline()->GetDeferredBuildResult()))
+	{
 		return false;
 	}
 	ID3D12CommandList* CommandList[] = { GraphicsCommandList.Get() };
@@ -593,9 +601,10 @@ void CDirectXRenderingEngine::Tick(float DeltaTime)
 	else if (bEditorRenderingEnabled && PresentResult == S_OK)
 	{
 		const auto& DrawStatistics = Pipeline->GetSceneDrawStatistics();
-		// 加上色调映射使用的单次全屏三角形绘制，编辑器 UI 不计入场景提交量。
-		FramePerformance.SceneDrawCalls = DrawStatistics.DrawCalls + 1;
-		FramePerformance.SceneTriangles = DrawStatistics.Triangles + 1;
+		// Include scene lighting and tone mapping fullscreen triangles. Editor UI is counted separately.
+		const UINT FullscreenDraws = Pipeline->HasDrawnDeferredLighting() ? 2 : 1;
+		FramePerformance.SceneDrawCalls = DrawStatistics.DrawCalls + FullscreenDraws;
+		FramePerformance.SceneTriangles = DrawStatistics.Triangles + FullscreenDraws;
 		UpdateFramePerformance(CpuRenderMilliseconds);
 	}
 }
@@ -880,9 +889,12 @@ bool CDirectXRenderingEngine::WriteLightingBaselineResults()
 	const auto SummaryPath = LightingBaselineOutputDirectory / "summary.tmp";
 	std::ofstream Summary(SummaryPath);
 	Summary.imbue(std::locale::classic());
+	const auto* RenderingPipeline = MeshManage->GetRenderingPipeline();
 	Summary << std::fixed << std::setprecision(6)
 		<< "width=" << Footprint.Width << "\nheight=" << Footprint.Height
 		<< "\nexposure_ev=" << LightingBaselineExposureEV
+		<< "\nrender_pipeline=" << (RenderingPipeline->HasDrawnDeferredLighting() ? "deferred" : "forward")
+		<< "\ndeferred_draw_calls=" << RenderingPipeline->GetRenderLayer()->GetDeferredGeometryDrawCalls()
 		<< "\nssao=" << (FEngineRenderConfig::GetRenderConfig()->bEnableSSAO ? "on" : "off")
 		<< "\nssr=" << (FEngineRenderConfig::GetRenderConfig()->bEnableScreenSpaceReflections ? "on" : "off")
 		<< "\nssgi=" << (FEngineRenderConfig::GetRenderConfig()->bEnableScreenSpaceIndirectLighting ? "on" : "off")

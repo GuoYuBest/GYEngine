@@ -84,6 +84,12 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\PackageGam
 .\Binaries\Win64\GYEngine.exe --generate-project-solution E:\GYProjects\FirstGame\FirstGame.gyproject
 ```
 
+### 选择渲染管线
+
+打开游戏项目后，在 **Project → Render Pipeline** 选择 **Forward** 或 **Deferred**。设置保存在 `.gyproject`，重新打开项目后生效。**Play** 使用当前编辑器实际运行的管线，**Package Game…** 使用项目已保存的管线。
+
+**Forward** 是新项目和旧项目的默认值。**Deferred** 将普通不透明 PBR 写入 G-buffer，再集中计算光照。透明材质和其他着色模型继续走前向通道，两种模式共用现有场景颜色合成，主光照最多处理 16 盏灯。线框预览使用前向通道。后台基线的 `summary.txt` 会记录实际绘制的管线和延迟几何绘制次数。
+
 ## 打包 Windows 游戏关卡
 
 使用引擎内置工作区时，先将关卡保存到 `Content/`，再在源码版编辑器的 **Scenes → Package Game...** 中选择该关卡。也可以在开发机上运行以下命令。

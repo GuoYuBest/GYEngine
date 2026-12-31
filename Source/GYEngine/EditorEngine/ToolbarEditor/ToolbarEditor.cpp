@@ -505,6 +505,30 @@ void FToolbarEditor::DrawEditor(float DeltaTime)
 			if (Project)
 			{
 				ImGui::Separator();
+				if (ImGui::BeginMenu("Render Pipeline"))
+				{
+					const auto RunningPipeline = FEngineRenderConfig::GetRenderConfig()->RenderPipeline;
+					if (RunningPipeline != Project->RenderPipeline)
+					{
+						ImGui::TextDisabled("Reopen to apply. Currently running: %s",
+							RunningPipeline == ERenderPipeline::Forward ? "Forward" : "Deferred");
+					}
+					const struct { ERenderPipeline Pipeline; const char* Label; } Options[] = {
+						{ ERenderPipeline::Forward, "Forward" },
+						{ ERenderPipeline::Deferred, "Deferred" }
+					};
+					for (const auto& Option : Options)
+					{
+						const bool bSelected = Project->RenderPipeline == Option.Pipeline;
+						if (ImGui::MenuItem(Option.Label, nullptr, bSelected, !bSelected) &&
+							FGameProject::SetRenderPipeline(Option.Pipeline, LevelMessage))
+						{
+							LevelMessage = std::string("Render pipeline saved: ") + Option.Label +
+								(Option.Pipeline == RunningPipeline ? "." : ". Reopen the project to apply it.");
+						}
+					}
+					ImGui::EndMenu();
+				}
 				if (ImGui::MenuItem("Generate IDE Solution") &&
 					FGameProject::GenerateSolution(Project->FilePath, LevelMessage))
 				{

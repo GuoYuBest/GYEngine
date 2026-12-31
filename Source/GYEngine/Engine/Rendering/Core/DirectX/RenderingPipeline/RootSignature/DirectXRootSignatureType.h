@@ -20,6 +20,7 @@ enum EDefaultDirectXRootSignatureType
 	Signature_AdvancedShadows = 14,
 	Signature_UseVolumetricLighting = 15,
 	Signature_LocalReflectionProbes = 16,
+	Signature_DeferredTextures,
 	Signature_DefaultCount,
 };
 

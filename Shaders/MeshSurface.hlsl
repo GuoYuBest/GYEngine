@@ -111,6 +111,87 @@ MeshVertexOut VertexShaderMain(MeshVertexIn MV)
 	return Out;
 }
 
+static const int StandardPBRMaterial = 20;
+
+float3 GetSurfaceShadingNormal(MaterialConstBuffer Material, float2 TexCoord, float3 Normal, float3 Tangent)
+{
+	const float3 GeometricNormal = SafeNormalize(Normal, float3(0.f, 1.f, 0.f));
+	return SafeNormalize(GetMaterialNormals(Material, TexCoord, GeometricNormal, Tangent), GeometricNormal);
+}
+
+bool GetAnalyticLightAtSurface(Light SceneLight, float3 WorldPosition, out float3 Direction, out float3 Radiance)
+{
+	const float3 LightVector = GetLightDirection(SceneLight, WorldPosition);
+	const float DistanceSquared = dot(LightVector, LightVector);
+	const bool ValidDistance = DistanceSquared > 1.e-8f;
+	Direction = LightVector * rsqrt(max(DistanceSquared, 1.e-8f));
+	Radiance = ValidDistance ? ComputeLightRadiance(SceneLight, DistanceSquared, Direction) : 0.f;
+	return any(Radiance > 0.f);
+}
+
+float3 EvaluateShadowedPBRLight(Light SceneLight, float4 WorldPosition, float3 ReceiverNormal,
+	float3 ModelNormal, float3 ViewDirection, float3 LightDirection, float3 Radiance,
+	float3 BaseColor, float3 Metallic, float Roughness, float3 F0)
+{
+	const float3 Direct = EvaluatePBRDirectLight(ModelNormal, ViewDirection, LightDirection,
+		BaseColor, Metallic, Roughness, F0);
+	float3 Result = 0.f;
+	if (any(Direct > 0.f))
+	{
+		Result = Direct * Radiance * GetLightShadowFactor(SceneLight, WorldPosition, ReceiverNormal);
+	}
+	return Result;
+}
+
+float3 EvaluatePBRIndirectLight(float3 WorldPosition, float3 ModelNormal, float3 ViewDirection,
+	float3 BaseColor, float3 Metallic, float Roughness, float3 F0, float AmbientAccessibility)
+{
+	float3 Indirect;
+#if defined(PRECOMPUTED_IBL)
+	if (UsePrecomputedEnvironment != 0)
+	{
+		Indirect = EvaluatePrecomputedEnvironment(WorldPosition, ModelNormal, ViewDirection,
+			BaseColor, Metallic, Roughness, F0, AmbientAccessibility);
+	}
+	else
+#endif
+	{
+		const float SkyMaxMip = GetSkyMaxMip();
+		const float3 SkyDiffuse = SampleSkyDiffuse(ModelNormal, SkyMaxMip) * SkyLightIntensity;
+		const float NoV = saturate(dot(ModelNormal, ViewDirection));
+		const float3 Fresnel = FresnelSchlickRoughness(NoV, F0, Roughness);
+		const float3 Diffuse = SkyDiffuse * BaseColor * (1.f - Metallic) * (1.f - Fresnel);
+		const float3 Reflection = reflect(-ViewDirection, ModelNormal);
+		float3 Reflected = SampleSkySpecular(Reflection, Roughness, SkyMaxMip) * SkyLightIntensity;
+#if defined(PRECOMPUTED_IBL) && defined(LOCAL_REFLECTION_PROBES)
+		Reflected = BlendLocalReflections(WorldPosition, Reflection, Roughness, Reflected);
+#endif
+		Indirect = Diffuse * AmbientAccessibility + Reflected * Fresnel * lerp(1.f, AmbientAccessibility, Roughness);
+	}
+
+#if defined(INDOOR_BOUNCE)
+	if (UseIndoorBounce != 0 && any(Metallic < 1.f))
+	{
+		const float NoV = saturate(dot(ModelNormal, ViewDirection));
+		const float3 Fresnel = FresnelSchlickRoughness(NoV, F0, Roughness);
+		const float3 Bounce = SampleIndoorBounce(WorldPosition, ModelNormal);
+		// The volume already accounts for static visibility. Keep SSAO as a local contact correction.
+		const float BounceAccessibility = lerp(1.f, AmbientAccessibility, 0.35f);
+		Indirect += Bounce * BaseColor * (1.f - Metallic) * (1.f - Fresnel) * BounceAccessibility;
+	}
+#endif
+	return Indirect;
+}
+
+float4 ShadeSurfaceFog(float4 Color, float3 WorldPosition)
+{
+	Color = GetFogValue(Color, WorldPosition);
+#if defined(EXTENDED_LIGHTING)
+	Color.rgb = IntegrateVolumetricLighting(Color.rgb, WorldPosition);
+#endif
+	return Color;
+}
+
 float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 {
 	// Compute the triangle plane before branching, independent of the shading normals.
@@ -145,11 +226,9 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 		return float4(MVOut.Normal,1.f);
 	}
 
-	const float3 GeometricNormal = SafeNormalize(MVOut.Normal, float3(0.f, 1.f, 0.f));
-	const float3 ModelNormal = SafeNormalize(
-		GetMaterialNormals(MatConstBuffer, MVOut.TexCoord, GeometricNormal, MVOut.UTangent), GeometricNormal);
+	const float3 ModelNormal = GetSurfaceShadingNormal(MatConstBuffer, MVOut.TexCoord, MVOut.Normal, MVOut.UTangent);
 	const float3 ViewDirection = SafeNormalize(ViewportPosition.xyz - MVOut.WorldPosition.xyz, ModelNormal);
-	const bool IsPBR = MatConstBuffer.MaterialType == 20
+	const bool IsPBR = MatConstBuffer.MaterialType == StandardPBRMaterial
 #if defined(EXTENDED_LIGHTING)
 		|| MatConstBuffer.MaterialType == SubsurfaceSkinMaterial
 #endif
@@ -175,15 +254,8 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 				continue;
 			}
 #endif
-			const float3 LightVector = GetLightDirection(SceneLight, MVOut.WorldPosition.xyz);
-			const float DistanceSquared = dot(LightVector, LightVector);
-			if (DistanceSquared <= 1.e-8f)
-			{
-				continue;
-			}
-			const float3 NormalizeLightDirection = LightVector * rsqrt(DistanceSquared);
-			const float3 Radiance = ComputeLightRadiance(SceneLight, DistanceSquared, NormalizeLightDirection);
-			if (!any(Radiance > 0.f))
+			float3 NormalizeLightDirection, Radiance;
+			if (!GetAnalyticLightAtSurface(SceneLight, MVOut.WorldPosition.xyz, NormalizeLightDirection, Radiance))
 			{
 				continue;
 			}
@@ -203,13 +275,8 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 #endif
 			if (IsPBR)
 			{
-				const float3 Direct = EvaluatePBRDirectLight(
-					ModelNormal, ViewDirection, NormalizeLightDirection, BaseColor, Metallic, Roughness, F0);
-				if (any(Direct > 0.f))
-				{
-					// guoyu:逐灯累积线性能量，阴影只衰减自己对应的直射光。
-					FinalColor += Direct * Radiance * GetLightShadowFactor(SceneLight, MVOut.WorldPosition, ReceiverNormal);
-				}
+				FinalColor += EvaluateShadowedPBRLight(SceneLight, MVOut.WorldPosition, ReceiverNormal,
+					ModelNormal, ViewDirection, NormalizeLightDirection, Radiance, BaseColor, Metallic, Roughness, F0);
 				continue;
 			}
 
@@ -397,46 +464,16 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 	}
 
 	// 直射光使用各自的阴影，屏幕空间遮蔽衰减间接光。
-#if defined(PRECOMPUTED_IBL)
-	if (IsPBR && UsePrecomputedEnvironment != 0)
+	if (IsPBR)
 	{
-		FinalColor += EvaluatePrecomputedEnvironment(MVOut.WorldPosition.xyz,
-			ModelNormal, ViewDirection, BaseColor, Metallic, Roughness, F0, AmbientAccessibility);
+		FinalColor += EvaluatePBRIndirectLight(MVOut.WorldPosition.xyz, ModelNormal, ViewDirection,
+			BaseColor, Metallic, Roughness, F0, AmbientAccessibility);
 	}
 	else
-#endif
 	{
-		const float SkyMaxMip = GetSkyMaxMip();
-		const float3 SkyDiffuse = SampleSkyDiffuse(ModelNormal, SkyMaxMip) * SkyLightIntensity;
-		if (IsPBR)
-		{
-			const float NoV = saturate(dot(ModelNormal, ViewDirection));
-			const float3 Fresnel = FresnelSchlickRoughness(NoV, F0, Roughness);
-			const float3 Diffuse = SkyDiffuse * BaseColor * (1.f - Metallic) * (1.f - Fresnel);
-			const float3 Reflection = reflect(-ViewDirection, ModelNormal);
-			float3 Reflected = SampleSkySpecular(Reflection, Roughness, SkyMaxMip) * SkyLightIntensity;
-#if defined(PRECOMPUTED_IBL) && defined(LOCAL_REFLECTION_PROBES)
-			Reflected = BlendLocalReflections(MVOut.WorldPosition.xyz, Reflection, Roughness, Reflected);
-#endif
-			FinalColor += Diffuse * AmbientAccessibility +
-				Reflected * Fresnel * lerp(1.f, AmbientAccessibility, Roughness);
-		}
-		else
-		{
-			FinalColor += Material.BaseColor.rgb * SkyDiffuse * AmbientAccessibility;
-		}
+		const float3 SkyDiffuse = SampleSkyDiffuse(ModelNormal, GetSkyMaxMip()) * SkyLightIntensity;
+		FinalColor += Material.BaseColor.rgb * SkyDiffuse * AmbientAccessibility;
 	}
-#if defined(INDOOR_BOUNCE)
-	if (IsPBR && UseIndoorBounce != 0 && any(Metallic < 1.f))
-	{
-		const float NoV = saturate(dot(ModelNormal, ViewDirection));
-		const float3 Fresnel = FresnelSchlickRoughness(NoV, F0, Roughness);
-		const float3 Bounce = SampleIndoorBounce(MVOut.WorldPosition.xyz, ModelNormal);
-		// The volume already accounts for static visibility. Keep SSAO as a local contact correction.
-		const float BounceAccessibility = lerp(1.f, AmbientAccessibility, 0.35f);
-		FinalColor += Bounce * BaseColor * (1.f - Metallic) * (1.f - Fresnel) * BounceAccessibility;
-	}
-#endif
 	MVOut.Color = float4(FinalColor, Material.BaseColor.a);
 
 	switch (MatConstBuffer.MaterialType)
@@ -482,11 +519,7 @@ float4 PixelShaderMain(MeshVertexOut MVOut) :SV_TARGET
 		MVOut.Color.a = Material.BaseColor.a;
 	}
 	
-	//计算雾
-	MVOut.Color = GetFogValue(MVOut.Color, MVOut.WorldPosition.xyz);
-#if defined(EXTENDED_LIGHTING)
-	MVOut.Color.rgb = IntegrateVolumetricLighting(MVOut.Color.rgb, MVOut.WorldPosition.xyz);
-#endif
-
-	return MVOut.Color;
+	return ShadeSurfaceFog(MVOut.Color, MVOut.WorldPosition.xyz);
 }
+
+#include "DeferredLighting.hlsl"

@@ -1,6 +1,16 @@
 #include "RenderingPipeline.h"
 #include "../../../../Component/Mesh/Core/MeshComponentType.h"
 #include "../../../../Config/EngineRenderConfig.h"
+#include "../../../../Platform/Windows/WindowsEngine.h"
+#include "../../../Enigne/DirectX/Core/DirectXRenderingEngine.h"
+#include "RootSignature/DirectXRootSignatureType.h"
+
+namespace
+{
+	constexpr std::array<DXGI_FORMAT, DeferredRenderTargetCount> DeferredTargetFormats = {
+		DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT,
+		DXGI_FORMAT_R32G32B32A32_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT };
+}
 
 FRenderingPipeline::FRenderingPipeline()
 	: GeometryMap(RenderLayer)
@@ -94,7 +104,8 @@ void FRenderingPipeline::BuildPipeline()
 	GeometryMap.BuildDynamicReflectionMesh();
 
 	//构建常量描述堆
-	GeometryMap.BuildDescriptorHeap();
+	const bool bDeferred = FEngineRenderConfig::GetRenderConfig()->RenderPipeline == ERenderPipeline::Deferred;
+	GeometryMap.BuildDescriptorHeap(bDeferred ? DeferredRenderTargetCount : 0);
 
 	SSAO.BuildDescriptors();
 
@@ -142,6 +153,172 @@ void FRenderingPipeline::BuildPipeline()
 
 	//通过层级来构建PSO
 	RenderLayer.BuildPSO();
+	if (bDeferred)
+	{
+		DeferredBuildResult = BuildDeferredPipeline();
+	}
+}
+
+HRESULT FRenderingPipeline::BuildDeferredPipeline()
+{
+	const auto* Renderer = GetEngine()->GetRenderingEngine();
+	if (Renderer->GetDXGISampleCount() != 1)
+	{
+		Engine_Log_Error("The deferred render pipeline requires single-sample scene targets.");
+		return E_NOTIMPL;
+	}
+
+	const auto StaticLayer = RenderLayer.FindByRenderLayer(RENDERLAYER_OPAQUE);
+	const auto SkinnedLayer = RenderLayer.FindByRenderLayer(RENDERLAYER_SKINNED_OPAQUE);
+	std::vector<ShaderType::FShaderMacro> Macros;
+	StaticLayer->BuildShaderMacro(Macros);
+	std::vector<D3D_SHADER_MACRO> ShaderMacros;
+	ShaderType::ToD3DShaderMacro(Macros, ShaderMacros);
+	const auto ShaderPath = StaticLayer->BuildShadersPaths(L"MeshSurface");
+	FShader GeometryPixelShader, LightingVertexShader, LightingPixelShader;
+	if (FAILED(GeometryPixelShader.CompileShaders(ShaderPath, "PixelShaderGBuffer", "ps_5_1", ShaderMacros.data())) ||
+		FAILED(LightingVertexShader.CompileShaders(ShaderPath, "VertexShaderDeferredLighting", "vs_5_1", ShaderMacros.data())) ||
+		FAILED(LightingPixelShader.CompileShaders(ShaderPath, "PixelShaderDeferredLighting", "ps_5_1", ShaderMacros.data())))
+	{
+		Engine_Log_Error("Could not compile the deferred render pipeline shaders.");
+		return E_FAIL;
+	}
+
+	DirectXPipelineState.BuildParam();
+	auto Geometry = DirectXPipelineState.GetGPSDesc();
+	Geometry.NumRenderTargets = DeferredRenderTargetCount;
+	std::copy(DeferredTargetFormats.begin(), DeferredTargetFormats.end(), Geometry.RTVFormats);
+	Geometry.PS = { GeometryPixelShader.GetBufferPointer(), GeometryPixelShader.GetBufferSize() };
+	StaticLayer->BindGeometryShader(Geometry);
+	const auto Device = GetD3D12Device();
+	HRESULT Result = Device->CreateGraphicsPipelineState(&Geometry, IID_PPV_ARGS(&DeferredStaticGeometry));
+	if (FAILED(Result))
+	{
+		Engine_Log_Error("Could not create the static deferred geometry pipeline state.");
+		return Result;
+	}
+	SkinnedLayer->BindGeometryShader(Geometry);
+	Result = Device->CreateGraphicsPipelineState(&Geometry, IID_PPV_ARGS(&DeferredSkinnedGeometry));
+	if (FAILED(Result))
+	{
+		Engine_Log_Error("Could not create the skinned deferred geometry pipeline state.");
+		return Result;
+	}
+
+	auto Lighting = DirectXPipelineState.GetGPSDesc();
+	Lighting.VS = { LightingVertexShader.GetBufferPointer(), LightingVertexShader.GetBufferSize() };
+	Lighting.PS = { LightingPixelShader.GetBufferPointer(), LightingPixelShader.GetBufferSize() };
+	Lighting.InputLayout = {};
+	Lighting.DepthStencilState.DepthEnable = FALSE;
+	Lighting.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+	Lighting.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+	Result = Device->CreateGraphicsPipelineState(&Lighting, IID_PPV_ARGS(&DeferredLighting));
+	if (FAILED(Result))
+	{
+		Engine_Log_Error("Could not create the deferred lighting pipeline state.");
+		return Result;
+	}
+
+	const D3D12_DESCRIPTOR_HEAP_DESC Heap = { D3D12_DESCRIPTOR_HEAP_TYPE_RTV, DeferredRenderTargetCount };
+	Result = Device->CreateDescriptorHeap(&Heap, IID_PPV_ARGS(&DeferredRTVHeap));
+	if (FAILED(Result))
+	{
+		Engine_Log_Error("Could not allocate deferred render target descriptors.");
+	}
+	return Result;
+}
+
+HRESULT FRenderingPipeline::PrepareDeferredTargets()
+{
+	const auto Scene = GetEngine()->GetRenderingEngine()->GetSceneColorBuffer()->GetDesc();
+	if (DeferredTargets.front())
+	{
+		const auto Existing = DeferredTargets.front()->GetDesc();
+		if (Existing.Width == Scene.Width && Existing.Height == Scene.Height)
+		{
+			return S_OK;
+		}
+	}
+
+	// Rendering and resize wait for prior GPU work. Swap after creating every new image.
+	const auto Device = GetD3D12Device();
+	const CD3DX12_HEAP_PROPERTIES Heap(D3D12_HEAP_TYPE_DEFAULT);
+	std::array<ComPtr<ID3D12Resource>, DeferredRenderTargetCount> NewTargets;
+	for (UINT Index = 0; Index < DeferredRenderTargetCount; ++Index)
+	{
+		const auto Format = DeferredTargetFormats[Index];
+		const auto Description = CD3DX12_RESOURCE_DESC::Tex2D(Format, Scene.Width, Scene.Height, 1, 1, 1, 0,
+			D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+		D3D12_CLEAR_VALUE Clear{};
+		Clear.Format = Format;
+		const HRESULT Result = Device->CreateCommittedResource(&Heap, D3D12_HEAP_FLAG_NONE, &Description,
+			D3D12_RESOURCE_STATE_RENDER_TARGET, &Clear, IID_PPV_ARGS(&NewTargets[Index]));
+		if (FAILED(Result))
+		{
+			Engine_Log_Error("Could not allocate a deferred render target.");
+			return Result;
+		}
+	}
+
+	const UINT RTVStride = GetDescriptorHandleIncrementSizeByRTV();
+	const UINT SRVStride = GetDescriptorHandleIncrementSizeByCBV_SRV_UAV();
+	CD3DX12_CPU_DESCRIPTOR_HANDLE RTV(DeferredRTVHeap->GetCPUDescriptorHandleForHeapStart());
+	CD3DX12_CPU_DESCRIPTOR_HANDLE SRV(GeometryMap.GetHeap()->GetCPUDescriptorHandleForHeapStart(),
+		GeometryMap.GetDeferredDescriptorIndex(), SRVStride);
+	for (const auto& Target : NewTargets)
+	{
+		Device->CreateRenderTargetView(Target.Get(), nullptr, RTV);
+		Device->CreateShaderResourceView(Target.Get(), nullptr, SRV);
+		RTV.Offset(1, RTVStride);
+		SRV.Offset(1, SRVStride);
+	}
+	DeferredTargets = std::move(NewTargets);
+	return S_OK;
+}
+
+void FRenderingPipeline::DrawDeferredOpaque(float DeltaTime)
+{
+	// Keep existing shading for material models outside the G-buffer contract.
+	RenderLayer.ResetPSO(RENDERLAYER_OPAQUE);
+	RenderLayer.DrawMesh(DeltaTime, RENDERLAYER_OPAQUE, RC_ForwardOpaque);
+	RenderLayer.ResetPSO(RENDERLAYER_SKINNED_OPAQUE);
+	RenderLayer.DrawMesh(DeltaTime, RENDERLAYER_SKINNED_OPAQUE, RC_ForwardOpaque);
+
+	const auto CommandList = GetGraphicsCommandList();
+	const auto FirstTarget = DeferredRTVHeap->GetCPUDescriptorHandleForHeapStart();
+	const auto Depth = GetEngine()->GetRenderingEngine()->GetCurrentDepthStencilView();
+	const UINT RTVStride = GetDescriptorHandleIncrementSizeByRTV();
+	const float Clear[4] = {};
+	for (UINT Index = 0; Index < DeferredRenderTargetCount; ++Index)
+	{
+		CommandList->ClearRenderTargetView(CD3DX12_CPU_DESCRIPTOR_HANDLE(FirstTarget, Index, RTVStride), Clear, 0, nullptr);
+	}
+	CommandList->OMSetRenderTargets(DeferredRenderTargetCount, &FirstTarget, TRUE, &Depth);
+	CommandList->SetPipelineState(DeferredStaticGeometry.Get());
+	RenderLayer.DrawMesh(DeltaTime, RENDERLAYER_OPAQUE, RC_DeferredOpaque);
+	CommandList->SetPipelineState(DeferredSkinnedGeometry.Get());
+	RenderLayer.DrawMesh(DeltaTime, RENDERLAYER_SKINNED_OPAQUE, RC_DeferredOpaque);
+
+	StartSetMainViewportRenderTarget();
+	std::array<D3D12_RESOURCE_BARRIER, DeferredRenderTargetCount> Barriers;
+	for (UINT Index = 0; Index < DeferredRenderTargetCount; ++Index)
+	{
+		Barriers[Index] = CD3DX12_RESOURCE_BARRIER::Transition(DeferredTargets[Index].Get(),
+			D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+	}
+	CommandList->ResourceBarrier(DeferredRenderTargetCount, Barriers.data());
+	const CD3DX12_GPU_DESCRIPTOR_HANDLE Tables(GeometryMap.GetHeap()->GetGPUDescriptorHandleForHeapStart(),
+		GeometryMap.GetDeferredDescriptorIndex(), GetDescriptorHandleIncrementSizeByCBV_SRV_UAV());
+	CommandList->SetGraphicsRootDescriptorTable(Signature_DeferredTextures, Tables);
+	CommandList->SetPipelineState(DeferredLighting.Get());
+	CommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	CommandList->DrawInstanced(3, 1, 0, 0);
+	bDrewDeferredLighting = true;
+	for (auto& Barrier : Barriers)
+	{
+		std::swap(Barrier.Transition.StateBefore, Barrier.Transition.StateAfter);
+	}
+	CommandList->ResourceBarrier(DeferredRenderTargetCount, Barriers.data());
 }
 
 void FRenderingPipeline::PreDraw(float DeltaTime)
@@ -152,6 +329,19 @@ void FRenderingPipeline::PreDraw(float DeltaTime)
 HRESULT FRenderingPipeline::PreDraw(float DeltaTime, ID3D12QueryHeap* TimestampHeap, UINT StartQuery,
 	bool bRecordFrameDetails)
 {
+	bDrewDeferredLighting = false;
+	if (FAILED(DeferredBuildResult))
+	{
+		return DeferredBuildResult;
+	}
+	if (DeferredLighting && !DirectXPipelineState.IsWireframe())
+	{
+		const HRESULT Targets = PrepareDeferredTargets();
+		if (FAILED(Targets))
+		{
+			return Targets;
+		}
+	}
 	RenderLayer.BeginSceneDrawStatistics(bRecordFrameDetails);
 	const HRESULT Result = DirectXPipelineState.PreDraw(DeltaTime);
 	if (FAILED(Result))
@@ -224,8 +414,15 @@ void FRenderingPipeline::DrawScene(float DeltaTime, bool bDrawEditorLayers)
 
 	//各类层级
 	RenderLayer.Draw(RENDERLAYER_BACKGROUND,DeltaTime);
-	RenderLayer.Draw(RENDERLAYER_OPAQUE, DeltaTime);
-	RenderLayer.Draw(RENDERLAYER_SKINNED_OPAQUE, DeltaTime);//渲染动画层
+	if (DeferredLighting && !DirectXPipelineState.IsWireframe())
+	{
+		DrawDeferredOpaque(DeltaTime);
+	}
+	else
+	{
+		RenderLayer.Draw(RENDERLAYER_OPAQUE, DeltaTime);
+		RenderLayer.Draw(RENDERLAYER_SKINNED_OPAQUE, DeltaTime);
+	}
 	RenderLayer.Draw(RENDERLAYER_TRANSPARENT, DeltaTime);
 
 	if (bDrawEditorLayers)

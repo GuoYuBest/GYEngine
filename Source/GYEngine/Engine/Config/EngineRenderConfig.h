@@ -2,6 +2,12 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
+
+enum class ERenderPipeline { Forward, Deferred };
+
+const char* GetRenderPipelineName(ERenderPipeline Pipeline);
+bool ParseRenderPipeline(std::string_view Name, ERenderPipeline& Pipeline);
 
 struct FEngineRenderConfig
 {
@@ -13,6 +19,7 @@ struct FEngineRenderConfig
 	int ClientHeight;
 	int RefreshRate;
 	int SwapChainCount;
+	ERenderPipeline RenderPipeline = ERenderPipeline::Forward;
 	bool bEnableSSAO;
 	bool bIndoorLightingScene = false;
 	bool bEnableIndoorBounce = false;

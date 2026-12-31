@@ -1,4 +1,5 @@
 #include "DefaultDirectXRootSignature.h"
+#include "../RenderingPipelineType.h"
 
 FDefaultDirectXRootSignature::FDefaultDirectXRootSignature()
 {
@@ -34,6 +35,9 @@ void FDefaultDirectXRootSignature::BuildRootSignature(UINT InTextureNum)
     CD3DX12_DESCRIPTOR_RANGE EnvironmentLightingSRV;
     EnvironmentLightingSRV.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 6, 0, 2);
 
+    CD3DX12_DESCRIPTOR_RANGE DeferredTextures;
+    DeferredTextures.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, DeferredRenderTargetCount, 0, 4);
+
     RootParam[Signature_Object].InitAsConstantBufferView(0);//对象
     RootParam[Signature_ObjectSkinned].InitAsConstantBufferView(1);//蒙皮
     RootParam[Signature_Viewport].InitAsConstantBufferView(2);//视口
@@ -63,6 +67,7 @@ void FDefaultDirectXRootSignature::BuildRootSignature(UINT InTextureNum)
     RootParam[Signature_AdvancedShadows].InitAsConstantBufferView(1, 3, D3D12_SHADER_VISIBILITY_PIXEL);
     RootParam[Signature_UseVolumetricLighting].InitAsConstants(3, 2, 3, D3D12_SHADER_VISIBILITY_PIXEL);
     RootParam[Signature_LocalReflectionProbes].InitAsConstants(8, 3, 3, D3D12_SHADER_VISIBILITY_PIXEL);
+    RootParam[Signature_DeferredTextures].InitAsDescriptorTable(1, &DeferredTextures, D3D12_SHADER_VISIBILITY_PIXEL);
     
     //构建静态采样
     StaticSamplerObject.BuildStaticSampler();

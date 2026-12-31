@@ -56,6 +56,7 @@ void FRenderLayerManage::Initialize(FGeometryMap* InGeometryMap, FDirectXPipelin
 void FRenderLayerManage::BeginSceneDrawStatistics(bool bEnabled)
 {
 	SceneDrawStatistics = {};
+	DeferredGeometryDrawCalls = 0;
 	bRecordSceneDrawStatistics = bEnabled;
 }
 

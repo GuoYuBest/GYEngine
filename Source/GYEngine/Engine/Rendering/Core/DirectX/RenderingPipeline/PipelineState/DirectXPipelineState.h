@@ -36,6 +36,7 @@ public:
 
 	//只提供不透明层使用
 	void ResetPSO();
+	bool IsWireframe() const { return PipelineState == EPipelineState::Wireframe; }
 public:
 	FORCEINLINE D3D12_GRAPHICS_PIPELINE_STATE_DESC &GetGPSDesc() { return GPSDesc; }
 

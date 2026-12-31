@@ -2,6 +2,31 @@
 
 FEngineRenderConfig* FEngineRenderConfig::RenderConfig = nullptr;
 
+const char* GetRenderPipelineName(ERenderPipeline Pipeline)
+{
+	switch (Pipeline)
+	{
+	case ERenderPipeline::Forward: return "forward";
+	case ERenderPipeline::Deferred: return "deferred";
+	}
+	return "";
+}
+
+bool ParseRenderPipeline(std::string_view Name, ERenderPipeline& Pipeline)
+{
+	if (Name == GetRenderPipelineName(ERenderPipeline::Forward))
+	{
+		Pipeline = ERenderPipeline::Forward;
+		return true;
+	}
+	if (Name == GetRenderPipelineName(ERenderPipeline::Deferred))
+	{
+		Pipeline = ERenderPipeline::Deferred;
+		return true;
+	}
+	return false;
+}
+
 FEngineRenderConfig::FEngineRenderConfig()
 	:ClientWidth(1920)
 	,ClientHeight(1080)

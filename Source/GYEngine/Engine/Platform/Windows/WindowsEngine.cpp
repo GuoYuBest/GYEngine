@@ -71,11 +71,12 @@ namespace
 	}
 #if !EDITOR_ENGINE
 	constexpr size_t MaximumStartupPathBytes = 4096;
+	constexpr size_t MaximumStartupManifestBytes = MaximumStartupPathBytes + sizeof("\xEF\xBB\xBF\r\ndeferred\r\n") - 1;
 
-	bool ReadGameStartupLevel(const std::filesystem::path& Root, std::filesystem::path& Level)
+	bool ReadGameStartup(const std::filesystem::path& Root, std::filesystem::path& Level, ERenderPipeline& Pipeline)
 	{
 		std::ifstream Manifest(Root / L"GameStartup.txt", std::ios::binary);
-		char Bytes[MaximumStartupPathBytes + 1]{};
+		char Bytes[MaximumStartupManifestBytes + 1]{};
 		Manifest.read(Bytes, sizeof(Bytes));
 		if (!Manifest.eof() || Manifest.bad() || Manifest.gcount() == 0)
 		{
@@ -95,7 +96,24 @@ namespace
 				Text.pop_back();
 			}
 		}
-		if (Text.empty() || std::any_of(Text.begin(), Text.end(), [](unsigned char Byte)
+		if (const size_t Separator = Text.find('\n'); Separator != std::string::npos)
+		{
+			if (!ParseRenderPipeline(std::string_view(Text).substr(Separator + 1), Pipeline))
+			{
+				return false;
+			}
+			Text.resize(Separator);
+			if (!Text.empty() && Text.back() == '\r')
+			{
+				Text.pop_back();
+			}
+		}
+		else
+		{
+			Pipeline = ERenderPipeline::Forward;
+		}
+		if (Text.empty() || Text.size() > MaximumStartupPathBytes ||
+			std::any_of(Text.begin(), Text.end(), [](unsigned char Byte)
 			{ return Byte < 32 || Byte == 127 || Byte == ':'; }))
 		{
 			return false;
@@ -296,6 +314,7 @@ int CWindowsEngine::PreInitialize(FWinMainCommandParameters InParameters)
 	if (const auto* Project = FGameProject::GetActive())
 	{
 		Engine_Log("Active game project: %s", Project->FilePath.u8string().c_str());
+		FEngineRenderConfig::GetRenderConfig()->RenderPipeline = Project->RenderPipeline;
 	}
 	if (!ConfigureStartupScene(Count, Args))
 	{
@@ -308,6 +327,7 @@ int CWindowsEngine::PreInitialize(FWinMainCommandParameters InParameters)
 		return 1;
 	}
 #endif
+	Engine_Log("Requested render pipeline: %s", GetRenderPipelineName(FEngineRenderConfig::GetRenderConfig()->RenderPipeline));
 	Engine_Log("Engine pre initialization complete.");
 
 	//渲染引擎初始化
@@ -344,9 +364,9 @@ bool CWindowsEngine::ConfigureGameStartup()
 		Engine_Log_Error("The game package is missing its Shaders directory.");
 		return false;
 	}
-	if (!ReadGameStartupLevel(Shaders.parent_path(), StartupLevelPath))
+	if (!ReadGameStartup(Shaders.parent_path(), StartupLevelPath, FEngineRenderConfig::GetRenderConfig()->RenderPipeline))
 	{
-		Engine_Log_Error("GameStartup.txt must name one existing .gylevel under the package Content directory.");
+		Engine_Log_Error("GameStartup.txt must name an existing .gylevel under Content, optionally followed by forward or deferred.");
 		return false;
 	}
 	Engine_Log("Game startup level: %s", StartupLevelPath.filename().u8string().c_str());

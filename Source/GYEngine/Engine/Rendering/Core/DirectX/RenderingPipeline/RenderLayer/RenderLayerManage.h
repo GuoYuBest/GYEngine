@@ -32,6 +32,7 @@ public:
 	void BeginSceneDrawStatistics(bool bEnabled);
 	void EndSceneDrawStatistics();
 	const FSceneDrawStatistics& GetSceneDrawStatistics() const { return SceneDrawStatistics; }
+	UINT64 GetDeferredGeometryDrawCalls() const { return DeferredGeometryDrawCalls; }
 
 	//需要渲染哪个层
 	virtual void Draw(int InLayer,float DeltaTime);
@@ -75,5 +76,6 @@ private:
 	}
 
 	FSceneDrawStatistics SceneDrawStatistics;
+	UINT64 DeferredGeometryDrawCalls = 0;
 	bool bRecordSceneDrawStatistics = false;
 };

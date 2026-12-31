@@ -113,11 +113,13 @@ namespace
 		const bool bEnableTypeScript = Mode == L"--enable-typescript";
 		const bool bGenerateSolution = Mode == L"--generate-project-solution";
 		const bool bSetStartup = Mode == L"--set-project-startup";
+		const bool bGetLaunch = Mode == L"--get-project-launch";
 		if (Count != (bCreate || bEnableTypeScript || bGenerateSolution ? 3 : 4))
 		{
 			std::fprintf(stderr,
 				"Usage: --create-project <project> | --enable-typescript <project> | --generate-project-solution <project> | "
-				"--get-project-startup <project> <new-receipt> | --set-project-startup <project> <level>\n");
+				"--get-project-startup <project> <new-receipt> | --set-project-startup <project> <level> | "
+				"--get-project-launch <project> <new-receipt>\n");
 			return 1;
 		}
 		try
@@ -150,8 +152,17 @@ namespace
 				std::fprintf(stderr, "%s\n", Error.c_str());
 				return 1;
 			}
-			return bCreate || bEnableTypeScript || bGenerateSolution || bSetStartup ||
-				WriteCommandReceipt(Arguments[3], Project.StartupLevel.generic_u8string() + '\n') ? 0 : 1;
+			if (bCreate || bEnableTypeScript || bGenerateSolution || bSetStartup)
+			{
+				return 0;
+			}
+			std::string Receipt = Project.StartupLevel.generic_u8string() + '\n';
+			if (bGetLaunch)
+			{
+				Receipt += GetRenderPipelineName(Project.RenderPipeline);
+				Receipt += '\n';
+			}
+			return WriteCommandReceipt(Arguments[3], Receipt) ? 0 : 1;
 		}
 		catch (const std::exception& Error)
 		{
@@ -264,7 +275,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE prevInstance, PSTR cmdLine, in
 		const std::wstring_view Mode = ArgumentCount > 1 ? Arguments[1] : L"";
 		const bool bDependencyCommand = Mode == L"--list-game-dependencies";
 		const bool bInputCommand = Mode == L"--validate-input-actions";
-		const bool bProjectCommand = Mode == L"--create-project" || Mode == L"--get-project-startup" ||
+		const bool bProjectCommand = Mode == L"--create-project" || Mode == L"--get-project-startup" || Mode == L"--get-project-launch" ||
 			Mode == L"--enable-typescript" || Mode == L"--set-project-startup" || Mode == L"--generate-project-solution";
 		const int Result = bDependencyCommand ? WriteGameDependencyManifest(ArgumentCount, Arguments) :
 			bInputCommand ? ValidateInputActions(ArgumentCount, Arguments) :

@@ -8,6 +8,7 @@
 #include "DynamicMap/CubeMap/DynamicReflectionCubeMap.h"
 #include "RenderLayer/RenderLayerManage.h"
 #include "AmbientOcclusion/ScreenSpace/ScreenSpaceAmbientOcclusion.h"
+#include <array>
 
 class CMeshComponent;
 
@@ -52,6 +53,8 @@ public:
 	const FGeometryMap& GetGeometryMap() const { return GeometryMap; }
 	const FSceneDrawStatistics& GetSceneDrawStatistics() const { return RenderLayer.GetSceneDrawStatistics(); }
 	ID3D12Resource* GetNormalTexture() const { return SSAO.GetNormalTexture(); }
+	bool HasDrawnDeferredLighting() const { return bDrewDeferredLighting; }
+	HRESULT GetDeferredBuildResult() const { return DeferredBuildResult; }
 protected:
 
 	//渲染层级
@@ -63,4 +66,17 @@ protected:
 
 	FDynamicReflectionCubeMap DynamicCubeMap;
 	FScreenSpaceAmbientOcclusion SSAO;
+
+private:
+	HRESULT BuildDeferredPipeline();
+	HRESULT PrepareDeferredTargets();
+	void DrawDeferredOpaque(float DeltaTime);
+
+	std::array<ComPtr<ID3D12Resource>, DeferredRenderTargetCount> DeferredTargets;
+	ComPtr<ID3D12DescriptorHeap> DeferredRTVHeap;
+	ComPtr<ID3D12PipelineState> DeferredStaticGeometry;
+	ComPtr<ID3D12PipelineState> DeferredSkinnedGeometry;
+	ComPtr<ID3D12PipelineState> DeferredLighting;
+	HRESULT DeferredBuildResult = S_OK;
+	bool bDrewDeferredLighting = false;
 };

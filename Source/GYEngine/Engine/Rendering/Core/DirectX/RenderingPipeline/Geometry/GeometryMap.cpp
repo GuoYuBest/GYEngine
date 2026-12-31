@@ -666,8 +666,9 @@ void FGeometryMap::Build()
 	}
 }
 
-void FGeometryMap::BuildDescriptorHeap()
+void FGeometryMap::BuildDescriptorHeap(UINT DeferredDescriptorCount)
 {
+	DeferredDescriptors = DeferredDescriptorCount;
 	//+1摄像机
 	DescriptorHeap.Build(
 		GetDrawTexture2DResourcesNumber() + //Texture2D
@@ -680,7 +681,7 @@ void FGeometryMap::BuildDescriptorHeap()
 		1 + //Noise图
 		1 + //SSAO
 		static_cast<UINT>(EnvironmentLightingSets.size()) * EnvironmentDescriptorStride +
-		1); //双边模糊
+		1 + DeferredDescriptors); //双边模糊和延迟渲染纹理
 }
 
 void FGeometryMap::BuildMeshConstantBuffer()
@@ -802,8 +803,12 @@ void FGeometryMap::BuildTextureConstantBuffer()
 
 UINT FGeometryMap::GetEnvironmentLightingDescriptorIndex() const
 {
-	const UINT End = GetHeap()->GetDesc().NumDescriptors;
-	return End - static_cast<UINT>(EnvironmentLightingSets.size()) * EnvironmentDescriptorStride;
+	return GetDeferredDescriptorIndex() - static_cast<UINT>(EnvironmentLightingSets.size()) * EnvironmentDescriptorStride;
+}
+
+UINT FGeometryMap::GetDeferredDescriptorIndex() const
+{
+	return GetHeap()->GetDesc().NumDescriptors - DeferredDescriptors;
 }
 
 void FGeometryMap::BuildEnvironmentLightingDescriptors()

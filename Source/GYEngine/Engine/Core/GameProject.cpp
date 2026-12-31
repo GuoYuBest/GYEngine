@@ -19,7 +19,8 @@ namespace
 	std::optional<FGameProject> ActiveProject;
 	constexpr auto StarterLevel = L"Content/Levels/Main.gylevel";
 	constexpr auto ShortcutName = L"Open in GYEngine.lnk";
-	constexpr auto ProjectVersion = 1;
+	constexpr unsigned LegacyProjectVersion = 1;
+	constexpr unsigned ProjectVersion = 2;
 	constexpr auto MaximumProjectFileBytes = 65536;
 	constexpr const wchar_t* TypeScriptTemplates[][2] = {
 		{L"tsconfig.json", L"tsconfig.json"},
@@ -238,7 +239,8 @@ namespace
 			std::ofstream Output(Temporary, std::ios::binary);
 			Output << "GYPROJECT " << ProjectVersion << '\n'
 				<< std::quoted(Project.StartupLevel.lexically_relative(Root).generic_u8string()) << '\n'
-				<< std::quoted(Project.EngineExecutable.generic_u8string()) << '\n';
+				<< std::quoted(Project.EngineExecutable.generic_u8string()) << '\n'
+				<< GetRenderPipelineName(Project.RenderPipeline) << '\n';
 			Output.close();
 			bWritten = static_cast<bool>(Output);
 		}
@@ -354,6 +356,12 @@ bool FGameProject::Create(const fs::path& ProjectFile, std::string& Error)
 
 bool FGameProject::Read(const fs::path& ProjectFile, FGameProject& Out, std::string& Error)
 {
+	return ReadDescriptor(ProjectFile, Out, Error, true);
+}
+
+bool FGameProject::ReadDescriptor(const fs::path& ProjectFile, FGameProject& Out,
+	std::string& Error, bool bRequireStartupLevel)
+{
 	Error.clear();
 	std::error_code FileError;
 	const auto Absolute = fs::canonical(ProjectFile, FileError);
@@ -365,10 +373,14 @@ bool FGameProject::Read(const fs::path& ProjectFile, FGameProject& Out, std::str
 		return false;
 	}
 	std::ifstream Input(Absolute, std::ios::binary);
-	std::string Header, LevelText, ExecutableText;
+	std::string Header, LevelText, ExecutableText, RenderPipelineText;
 	unsigned Version = 0;
-	if (!(Input >> Header >> Version) || Header != "GYPROJECT" || Version != ProjectVersion ||
-		!(Input >> std::quoted(LevelText) >> std::quoted(ExecutableText)) || !(Input >> std::ws).eof())
+	ERenderPipeline Pipeline = ERenderPipeline::Forward;
+	if (!(Input >> Header >> Version) || Header != "GYPROJECT" ||
+		(Version != LegacyProjectVersion && Version != ProjectVersion) ||
+		!(Input >> std::quoted(LevelText) >> std::quoted(ExecutableText)) ||
+		(Version == ProjectVersion && (!(Input >> RenderPipelineText) || !ParseRenderPipeline(RenderPipelineText, Pipeline))) ||
+		!(Input >> std::ws).eof())
 	{
 		Error = "Invalid or unsupported GYEngine project descriptor.";
 		return false;
@@ -384,13 +396,13 @@ bool FGameProject::Read(const fs::path& ProjectFile, FGameProject& Out, std::str
 		const auto RelativeLevel = fs::u8path(LevelText);
 		const auto Editor = fs::u8path(ExecutableText);
 		fs::path Level;
-		if (!IsRelativeChild(RelativeLevel) || !ResolveProjectLevel(Root, RelativeLevel, true, Level) ||
+		if (!IsRelativeChild(RelativeLevel) || !ResolveProjectLevel(Root, RelativeLevel, bRequireStartupLevel, Level) ||
 			!Editor.is_absolute() || _wcsicmp(Editor.extension().c_str(), L".exe") != 0)
 		{
 			Error = "The project must name a startup .gylevel under Content and an associated engine executable.";
 			return false;
 		}
-		Out = {Absolute, Level, Editor, Absolute.stem().u8string()};
+		Out = {Absolute, Level, Editor, Absolute.stem().u8string(), Pipeline};
 	}
 	catch (const std::exception&)
 	{
@@ -437,11 +449,39 @@ bool FGameProject::SetStartupLevel(const fs::path& Level, std::string& Error)
 		return false;
 	}
 
-	auto Updated = *ActiveProject;
+	FGameProject Updated;
+	if (!ReadDescriptor(ActiveProject->FilePath, Updated, Error, false))
+	{
+		return false;
+	}
 	Updated.StartupLevel = std::move(Absolute);
 	if (!WriteProject(Updated, true, Error))
 	{
 		return false;
+	}
+	ActiveProject = std::move(Updated);
+	return true;
+}
+
+bool FGameProject::SetRenderPipeline(ERenderPipeline Pipeline, std::string& Error)
+{
+	if (!ActiveProject || !*GetRenderPipelineName(Pipeline))
+	{
+		Error = "Choose a supported render pipeline for the active project.";
+		return false;
+	}
+	FGameProject Updated;
+	if (!Read(ActiveProject->FilePath, Updated, Error))
+	{
+		return false;
+	}
+	if (Updated.RenderPipeline != Pipeline)
+	{
+		Updated.RenderPipeline = Pipeline;
+		if (!WriteProject(Updated, true, Error))
+		{
+			return false;
+		}
 	}
 	ActiveProject = std::move(Updated);
 	return true;

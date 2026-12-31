@@ -150,7 +150,8 @@ struct FGeometryMap :public IDirectXDeviceInterfece_Struct
 	void Build();
 
 	//描述堆
-	void BuildDescriptorHeap();
+	void BuildDescriptorHeap(UINT DeferredDescriptorCount);
+	UINT GetDeferredDescriptorIndex() const;
 
 	//构建Mesh常量缓冲区
 	void BuildMeshConstantBuffer();
@@ -224,6 +225,7 @@ protected:
 	UINT MeshObjectCount = 0;
 	map<int, FGeometry> Geometrys;
 	FDirectXDescriptorHeap DescriptorHeap;
+	UINT DeferredDescriptors = 0;
 
 	FConstantBufferViews MeshConstantBufferViews;
 	FConstantBufferViews MaterialConstantBufferViews;
